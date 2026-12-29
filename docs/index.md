@@ -1,9 +1,9 @@
 ---
 layout: home
-title: NUC Dashboard
+title: Dashboard
 titleTemplate: false
 hero:
-  name: NUC Dashboard
+  name: Dashboard
   text: "Your home server on a small touch screen."
   tagline: "One sentence says whether anything needs you. Behind it are your containers, calendar, music and an AI assistant, and your phone is the remote control."
   actions:

@@ -1,4 +1,4 @@
-# NUC Dashboard documentation
+# Dashboard documentation
 
 Each page answers one question. The [project README](../README.md) is the short version.
 
