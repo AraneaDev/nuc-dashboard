@@ -1,0 +1,39 @@
+"""What every test gets: a screen that isn't there, the bundled fonts, and settings of its own."""
+import os
+import shutil
+import time
+
+import pytest
+
+# Tests draw off-screen, so they run over SSH and never open windows on the kiosk
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from config import ConfigManager
+
+
+@pytest.fixture(scope='session', autouse=True)
+def fonts(qapp):
+    """Sizes and wrapping depend on them, so every test sees what the dashboard shows."""
+    from main import load_fonts
+    load_fonts()
+
+
+@pytest.fixture(autouse=True)
+def reset_config(tmp_path, monkeypatch):
+    """Every test starts on a copy of tests/config.json. The real one holds what people chose on the screen."""
+    copy = tmp_path / 'config.json'
+    shutil.copy(os.path.join(os.path.dirname(__file__), 'config.json'), copy)
+    monkeypatch.setattr(ConfigManager.__new__, '__defaults__', (str(copy),))
+    ConfigManager.reset_instance()
+    monkeypatch.setenv('NUCDASH_SOCKET', str(tmp_path / 'control.sock'))   # Never the running dashboard's
+    import agents
+    monkeypatch.setattr(agents, 'installed', list)      # Nor the real agents
+    monkeypatch.setattr(agents, 'which', lambda _name: None)
+    monkeypatch.setattr(agents, 'sandbox_works', lambda: False)
+    import away  # Nor the firewall, the tunnel or the keys of this machine
+    monkeypatch.setattr(away.Away.__init__, '__defaults__', (str(tmp_path / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.50"))
+    yield
+    from tests.app import OPEN, put_away
+    while OPEN:
+        put_away(OPEN.pop())
+    ConfigManager.reset_instance()

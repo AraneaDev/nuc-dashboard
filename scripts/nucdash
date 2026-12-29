@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""
+Tell the running dashboard what to do: nucdash help
+
+    nucdash page time news 5m
+    nucdash set night.start 22
+    nucdash status --json
+"""
+import json
+import os
+import socket
+import sys
+
+
+def main() -> int:
+    words = sys.argv[1:]
+    as_json = '--json' in words
+    words = ['help' if w in ('--help', '-h') else w for w in words if w != '--json']
+    path = os.environ.get('NUCDASH_SOCKET') or os.path.join(
+        os.environ.get('NUCDASH_HOME') or os.path.expanduser("~/.nuc-dashboard"), "control.sock")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(15)
+            s.connect(path)
+            s.sendall(json.dumps({'command': words}).encode() + b"\n")
+            with s.makefile('rb') as f:
+                line = f.readline()
+        answer = json.loads(line)
+    except (FileNotFoundError, ConnectionRefusedError):
+        print("The dashboard isn't running.", file=sys.stderr)
+        return 2
+    except (OSError, ValueError):
+        print("The dashboard didn't answer.", file=sys.stderr)
+        return 2
+    if as_json:
+        print(json.dumps(answer, indent=2, ensure_ascii=False))
+    else:
+        print(answer['text'], file=sys.stdout if answer['ok'] else sys.stderr)
+    return 0 if answer['ok'] else 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except BrokenPipeError:      # nucdash help | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)

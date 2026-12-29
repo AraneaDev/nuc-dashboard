@@ -1,0 +1,12 @@
+# install.sh puts this in ~/.config/systemd/user, with the folder of the program filled in
+[Unit]
+Description=NUC Dashboard
+After=graphical-session.target
+
+[Service]
+ExecStart="@HERE@/run.sh"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

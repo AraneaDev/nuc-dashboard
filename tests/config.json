@@ -1,0 +1,62 @@
+{
+    "location": {
+        "latitude": 52.0907,
+        "longitude": 5.1214,
+        "name": "Utrecht"
+    },
+    "services": {
+        "check_list": [
+            "apache2",
+            "docker",
+            "ssh"
+        ]
+    },
+    "news": {
+        "feeds": []
+    },
+    "crypto": {
+        "coins": [
+            "bitcoin",
+            "ethereum",
+            "nexo"
+        ]
+    },
+    "alerts": {
+        "cpu_threshold": 90,
+        "ram_threshold": 95,
+        "disk_threshold": 90,
+        "temp_threshold": 85,
+        "cooldown_seconds": 300
+    },
+    "throttle": {
+        "container_stats_seconds": 10,
+        "weather_seconds": 1800,
+        "crypto_seconds": 300,
+        "news_seconds": 600,
+        "fx_seconds": 3600,
+        "public_ip_seconds": 300
+    },
+    "display": {
+        "rotation_interval": 60
+    },
+    "database": {
+        "metrics_retention_days": 7,
+        "crypto_retention_days": 90,
+        "fx_retention_days": 90,
+        "alerts_retention_days": 365,
+        "weather_retention_days": 30,
+        "news_retention_days": 30,
+        "speedtest_retention_days": 365,
+        "connection_stats_retention_days": 7,
+        "container_stats_retention_days": 7,
+        "process_retention_days": 3,
+        "ping_retention_days": 7
+    },
+    "night": {
+        "enabled": true,
+        "start": 23,
+        "end": 7,
+        "idle_minutes": 10
+    },
+    "ui": {}
+}

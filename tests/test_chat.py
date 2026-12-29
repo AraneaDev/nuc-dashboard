@@ -1,0 +1,231 @@
+"""The chat, with a stand-in agent: a small program that speaks as Claude does and uses the real tool server."""
+import json
+import os
+import socket
+import sys
+import textwrap
+import threading
+
+import pytest
+import requests
+import uvicorn
+from PyQt6.QtTest import QTest
+
+import agents
+from agents import Agent, Antigravity, Claude, Codex, Step
+from api_server import ApiServerThread, RemoteBridge
+from chat import Chat
+from ui.chat import ChatPanel
+
+from .app import make_app
+
+# Runs the commands in the message (one JSON list per line) through the tool server, then repeats what came back
+PROGRAM = textwrap.dedent('''
+    import json, subprocess, sys, time
+    say = lambda **m: print(json.dumps(m), flush=True)
+    text = lambda t: say(type="stream_event", event={"type": "content_block_delta", "delta": {"text": t}})
+    prompt = sys.stdin.read()
+    say(type="system", session_id="s1")
+    if "sleep" in prompt:
+        text("Wait")
+        time.sleep(30)
+    if "fail" in prompt:
+        say(type="result", is_error=True, result="No credit")
+        sys.exit(1)
+    if "crash" in prompt:
+        sys.exit(3)
+    calls = [json.loads(l) for l in prompt.splitlines() if l.startswith('["')]
+    lines = [json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": "dashboard", "arguments": {"command": c}}})
+             for i, c in enumerate(calls)]
+    out = subprocess.run([sys.executable, sys.argv[1]], input="\\n".join(lines), capture_output=True, text=True).stdout
+    say(type="stream_event", event={"type": "content_block_start", "content_block": {"type": "text"}})
+    text("Session " + sys.argv[2] + ". ")
+    text(" / ".join(json.loads(l)["result"]["content"][0]["text"] for l in out.splitlines()) or prompt)
+''')
+
+
+class Stand(Claude):
+    def command(self, prompt, session):
+        return [sys.executable, '-c', PROGRAM, agents.SERVER, session or "none"], prompt
+
+
+@pytest.fixture
+def app(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(agents, 'WORK', str(tmp_path / 'work'))
+    door = os.environ['NUCDASH_SOCKET'].replace('control.sock', 'agent.sock')
+    monkeypatch.setattr(agents, 'environment', lambda: {'PATH': os.environ['PATH'], 'NUCDASH_SOCKET': door})
+    window = make_app(tmp_path)
+    window.asked = []
+    window.restart_container = window.asked.append
+    window.chat.agents = {'claude': Stand('claude', "Claude"), 'codex': Stand('codex', "Codex")}
+    window.chat._talks = {key: type(window.chat.talk)() for key in window.chat.agents}
+    window.chat_panel = ChatPanel(window, window.chat, window.looking_at)
+    yield window
+
+
+def say(app, text):
+    assert app.chat.send(text)
+    for _ in range(1500):
+        if not app.chat.busy:
+            break
+        QTest.qWait(10)
+    assert not app.chat.busy
+    return app.chat.talk.messages
+
+
+class TestChat:
+    def test_answers_and_goes_on_with_the_same_conversation(self, app):
+        assert [(m.role, m.text) for m in say(app, "Hello")] == [('you', "Hello"), ('agent', "Session none. Hello")]
+        assert say(app, "Again")[-1].text == "Session s1. Again"
+        app.chat.choose('codex')
+        assert app.chat.talk.messages == [] and say(app, "Hi")[-1].text == "Session none. Hi"
+        app.chat.choose('claude')
+        assert len(app.chat.talk.messages) == 4
+        app.chat.start_over()
+        assert say(app, "New")[-1].text == "Session none. New"
+
+    def test_changes_at_once_and_can_be_undone(self, app):
+        messages = say(app, '["page", "time", "news", "5m"]')
+        assert app.book.seconds('news') == 300
+        assert [m.role for m in messages] == ['you', 'did', 'agent']
+        assert app.chat.snapshot()['messages'][1]['undo']
+        app.chat.undo(messages[1].id)
+        assert app.book.seconds('news') == 600 and not any(m['undo'] for m in app.chat.snapshot()['messages'])
+        assert "pressed Undo" in say(app, "What now?")[-1].text      # The agent hears about it
+
+    @pytest.mark.parametrize("yes", [True, False])
+    def test_acting_on_the_server_waits_for_a_person(self, app, yes):
+        messages = say(app, '["container", "restart", "redis"]\n["container", "restart", "redis"]')
+        asks = [m for m in messages if m.role == 'ask']
+        assert app.asked == [] and len(asks) == 1 and "has not been done" in messages[-1].text
+        app.chat.answer(asks[0].id, yes)
+        app.chat.answer(asks[0].id, True)       # Only the first answer counts
+        assert app.asked == (['redis'] if yes else [])
+
+    @pytest.mark.parametrize("command", [
+        '["update"]', '["restart", "docker"]', '["Container", "stop", "redis"]', '["set", "news.feeds", "tech X http://x/?secret"]',
+        '["set", "radio.stations", "X http://x"]'])
+    def test_what_needs_a_yes(self, app, command):
+        before = app.config.snapshot()
+        assert say(app, command)[1].role == 'ask' and app.config.snapshot() == before
+
+    def test_only_while_someone_asked(self, app):
+        assert not app.chat.from_agent(['page', 'main', 'news'])['ok'] and app.book.main == 'home'
+
+    def test_stopping_and_failing(self, app):
+        app.chat.send("sleep")
+        for _ in range(500):
+            if app.chat.talk.messages[-1].role == 'agent':
+                break
+            QTest.qWait(10)
+        assert not app.chat.send("Another") and app.chat.busy
+        app.chat.stop()
+        QTest.qWait(50)
+        assert not app.chat.busy and app.chat.talk.messages[-1].text == "Stopped"
+        assert say(app, "fail")[-1].text == "Claude didn't answer: No credit"
+        assert "log says why" in say(app, "crash")[-1].text
+
+    def test_a_program_that_is_gone(self, app):
+        app.chat.agents['claude'].command = None
+        object.__setattr__(app.chat.agents['claude'], 'command', lambda p, s: (["/nowhere/claude"], p))
+        assert "didn't answer" in say(app, "Hello")[-1].text
+
+
+class TestPanel:
+    def test_type_send_and_answer(self, app):
+        panel = app.chat_panel
+        panel.open()
+        QTest.qWait(500)
+        app.keyboard.open_for(panel.field)
+        QTest.qWait(300)
+        panel.field.setText('["container", "restart", "redis"]')
+        app.keyboard._type('enter')
+        assert app.chat.busy and panel.field.text() == "" and app.keyboard.field is None
+        for _ in range(1000):
+            if not app.chat.busy:
+                break
+            QTest.qWait(10)
+        QTest.qWait(150)
+        ask = next(e for e in panel._entries.values() if e.buttons)
+        assert all(b.height() >= 64 for b in ask.buttons.values())
+        ask.buttons["Yes, do it"].click()
+        QTest.qWait(150)
+        assert app.asked == ['redis'] and not any(e.buttons for e in panel._entries.values())
+        assert app.rect().contains(panel.panel.geometry().adjusted(14, 14, -14, -14))
+        app.rotation.turn()
+        assert app.stack.currentIndex() == 0       # The page stays while someone chats
+
+    def test_without_agents(self, app):
+        ChatPanel(app, Chat(app.commands, [], app.config, app))
+        assert not Chat(app.commands, [], app.config, app).send("Hello")
+
+
+class TestAgents:
+    def test_claude_gets_only_our_tool(self):
+        args, given = Claude('claude', "Claude", "/bin/claude").command("--help", "s1")
+        assert args[args.index('--tools') + 1] == '' and args[args.index('--allowedTools') + 1] == 'mcp__nuc__dashboard'
+        assert '--strict-mcp-config' in args and '--restricted' in args and args[-2:] == ['--resume', 's1']
+        assert given == "--help" and "--help" not in args       # Never taken for an option
+
+    @pytest.mark.parametrize("make", [Codex, Antigravity])
+    def test_the_others_sit_in_a_sandbox(self, make, tmp_path, monkeypatch):
+        monkeypatch.setattr(agents, 'WORK', str(tmp_path))
+        args, _ = make('x', "X", "/opt/x/bin/x").command("Hi", "")
+        assert args[0] == 'bwrap' and '--unshare-all' in args and '--clearenv' in args
+        shared = [args[i + 1] for i, a in enumerate(args) if a == '--bind']
+        assert shared[0].endswith("agent.sock") and len(shared) == 2      # Its own folder and the agents' door
+        assert not any(a.endswith("control.sock") for a in args)
+        assert args.index('--tmpfs') < args.index('--bind')
+
+    def test_antigravity_may_only_use_our_tool(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(agents, 'WORK', str(tmp_path))
+        args, _ = Antigravity('agy', "A", "/x/agy").command("Hi", "")
+        rules = json.loads(args[args.index('--settings') + 1])['permissions']
+        assert rules['allow'] == ["mcp(nuc/dashboard)"]
+        assert {"command(*)", "unsandboxed(*)", "read_file(*)", "write_file(*)", "read_url(*)"} <= set(rules['deny'])
+
+    def test_reading(self):
+        codex, agy = Codex('codex', "Codex"), Antigravity('agy', "A")
+        said = lambda phase: {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': "Hi", 'phase': phase}}
+        assert codex.read(said('final_answer')) == Step(text="Hi", fresh=True) and codex.read(said('commentary')) == Step()
+        assert codex.read({'type': 'thread.started', 'thread_id': 't'}).session == 't'
+        assert codex.read({'type': 'turn.failed', 'error': {'message': "No"}}).failed == "No"
+        assert agy.read({'event': 'step_update', 'step_update': {'step_type': 'agent_response', 'text_delta': "Hi"}}).text == "Hi"
+        assert agy.read({'event': 'result', 'result': {'status': 'ERROR'}}).failed == "ERROR"
+        assert isinstance(codex, Agent)
+
+
+class TestPhone:
+    def test_the_same_conversation(self, app):
+        app.phone.chat('send', {'text': "Hello"})
+        assert app.bridge.chat['messages'][0]['text'] == "Hello" and app.bridge.chat['busy']
+        app.phone.chat('stop', {})
+        app.phone.chat('new', {})
+        app.phone.chat('agent', {'agent': 'codex'})
+        assert app.bridge.chat['agent'] == 'codex' and app.bridge.chat['messages'] == []
+
+    def test_only_for_paired_phones_and_well_formed(self, qapp):
+        bridge, got = RemoteBridge(), []
+        bridge.sig_chat.connect(lambda action, body: got.append((action, body)))
+        door = socket.create_server(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(ApiServerThread(bridge).app, log_level="error"))
+        threading.Thread(target=lambda: server.run(sockets=[door]), daemon=True).start()
+        try:
+            self._ask(bridge, f"http://127.0.0.1:{door.getsockname()[1]}")
+        finally:
+            server.should_exit = True
+        qapp.processEvents()
+        assert got == [('answer', {'id': 1, 'yes': True}), ('send', {'text': "Hi", 'about': 'news'}), ('send', {'text': "Hi"})]
+
+    @staticmethod
+    def _ask(bridge, address):
+        code = lambda method, path, **more: requests.request(method, address + path, timeout=10, **more).status_code
+        bridge.pairing.check = lambda _cookie: False
+        assert code('GET', "/api/chat") == code('POST', "/api/chat/send", json={'text': "x"}) == 401
+        bridge.pairing.check = lambda _cookie: True
+        for action, body, expected in (('send', {'text': 3}, 422), ('answer', {'id': 1, 'yes': 1}, 422),
+                                       ('send', {'text': "x" * 4001}, 422),
+                                   ('erase', {}, 404), ('answer', {'id': 1, 'yes': True, 'more': 1}, 200),
+                                       ('send', {'text': "Hi", 'about': 'news'}, 200), ('send', {'text': "Hi", 'about': '../x'}, 200)):
+            assert code('POST', f"/api/chat/{action}", json=body) == expected, action
+        assert code('GET', "/api/chat") == 200

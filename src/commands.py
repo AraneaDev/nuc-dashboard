@@ -1,0 +1,520 @@
+"""
+Everything the dashboard can be told to do in words. The command line and the chat use these.
+
+Commands run in the dashboard itself, on the thread of the screen, so a change shows at once. Each has a level:
+'read' looks, 'change' alters the look or the settings and can be undone, 'act' does something to the server.
+An agent in the chat needs a person's yes for the last kind; see needs_yes().
+"""
+
+import json
+import logging
+import re
+import time
+from collections import deque, namedtuple
+from dataclasses import asdict
+
+from PyQt6.QtCore import QTimer
+
+from options import OPTIONS, option, switch, value_of, value_text
+from pagebook import LAYOUTS, WIDGETS, Refused, parse_time, time_text
+from reminders import USE, read_when, when_words
+from ui.dialogs import KINDS, kind_name
+
+logger = logging.getLogger(__name__)
+
+Command = namedtuple('Command', "level usage about run")
+# changes: {(section, key): (before, after)} in the config; back: for what lives elsewhere, takes it back itself
+Undo = namedtuple('Undo', "number what changes back", defaults=(None,))
+MOST_UNDO = 30
+SECTIONS = ('system', 'containers', 'network', 'weather', 'markets', 'crypto_news', 'news', 'logs', 'remote', 'usage', 'timer',
+            'note', 'sites', 'calendar')
+
+
+def _differences(before: dict, after: dict) -> dict:
+    """What changed between two configs, per section and key. None stands for not there."""
+    found = {}
+    for section in {**before, **after}:
+        old, new = before.get(section) or {}, after.get(section) or {}
+        if isinstance(old, dict) and isinstance(new, dict):
+            found.update({(section, k): (old.get(k), new.get(k)) for k in {**old, **new} if old.get(k) != new.get(k)})
+    return found
+
+
+class Commands:
+    """Runs what is typed, or what an agent asks, on the thread of the screen."""
+
+    def __init__(self, app):
+        """app: the main window."""
+        self._app = app
+        self._config, self._book = app.config, app.book
+        self._undo: deque[Undo] = deque(maxlen=MOST_UNDO)
+        self._changes = 0
+        table = [
+            ('read', "help", "This list", self._help),
+            ('read', "status", "How the server is doing, and what the screen shows", self._status),
+            ('read', "checkup", "What this machine offers the dashboard, and how to add what is missing", self._checkup),
+            ('read', f"show <{'|'.join(SECTIONS)}>", "What the dashboard knows about something", self._show),
+            ('read', "page list", "The pages: order, time, main page, hidden ones", self._page_list),
+            ('change', "page open <page>", "Put a page on the screen", self._page_open),
+            ('change', "page time <page> <30s|5m|1h|usual|never>", "How long a page stays; never: only when opened", self._page_time),
+            ('change', "page move <page> <place|before page|after page>", "Another place in the order", self._page_move),
+            ('change', "page show <page>", "Put a hidden page back", self._page_show),
+            ('change', "page hide <page>", "Keep a page out of the bar and the rotation", self._page_hide),
+            ('change', "page main <page>", "The page to start with and to come back to", self._page_main),
+            ('change', "page between <on|off>", "Show the main page between all others", self._page_between),
+            ('read', "widgets", "The widgets and layouts for pages of your own, and what is on them", self._widgets),
+            ('change', "page add <name> [layout] [widget] [widget] [widget] [widget]",
+             "Make a page; one word for the name, or quotes", self._page_add),
+            ('change', "page put <page> <place> <widget|empty>", "A widget in a place of a page of your own, from 1", self._page_put),
+            ('change', "page layout <page> <layout>", "Another layout for a page of your own", self._page_layout),
+            ('change', "page name <page> <name>", "Another name for a page of your own", self._page_name),
+            ('change', "page remove <page>", "Delete a page of your own", self._page_remove),
+            ('read', "get [setting]", "All settings, or one", self._get),
+            ('change', "set <setting> <value...>", "Change a setting", self._set),
+            ('change', "reset <setting>", "Back to the standard value", self._reset),
+            ('change', "undo", "Take back the last change made with a command", self._take_back),
+            ('change', "dark", "Darken the screen until someone touches it", self._dark),
+            ('change', "remote <device> <play-pause|next|previous|stop|volume|station> [value...]",
+             "Control a TV or speaker; volume takes 0 to 100, station a name from “show remote”", self._remote),
+            ('change', "timer <5m|1h30m|add|pause|resume|stop> [time]", "Run the timer; a bare number is minutes, “add 2m” gives it more",
+             self._timer),
+            ('change', "note <text...>", "Write the note, in place of what is there; “note empty” clears it", self._note),
+            ('change', "remind <when...> <text...>",
+             "Remind the person: “remind tomorrow 8:00 Bins out”, “remind in 20m Tea”, “remind every thursday 19:00 Bins”", self._remind),
+            ('read', "reminders", "The reminders, with their numbers", self._reminders),
+            ('change', "reminder <done|later|remove> <number> [time]", "Answer a reminder or remove it; later takes a time such as 1h",
+             self._reminder),
+            ('read', "memory", "What the person asked to remember, with numbers", self._memory),
+            ('change', "remember <text...>", "Remember something about the person or the server from now on", self._remember),
+            ('change', "forget <number>", "Forget one of those", self._forget),
+            ('read', "remarks", "What the dashboard points out, and what it keeps quiet about", self._remarks),
+            ('change', "mute <kind> [on|off]", "No longer point something out; “mute disk off” for after all", self._mute),
+            ('change', "briefing", "Show the morning briefing now", self._briefing),
+            ('change', "speedtest", "Measure the internet connection", self._speedtest),
+            ('act', "container <start|stop|restart> <name>", "Start, stop or restart a container", self._container),
+            ('act', "service restart <name>", "Restart one of the services the dashboard watches", self._service),
+            ('act', "cleanup", "Remove image layers and build files that Docker no longer uses", self._cleanup),
+            ('act', "update", "Install system updates", self._update),
+            ('act', "restart <dashboard|docker>", "Restart the dashboard or Docker", self._restart),
+        ]
+        self.table = {}
+        for level, usage, about, run in table:
+            words = usage.split()
+            name = " ".join(words[:2]) if words[0] == 'page' else words[0]
+            self.table[name] = Command(level, usage, about, run)
+
+    # -- running -------------------------------------------------------------------
+    def find(self, words: list[str]) -> tuple[Command, list[str]]:
+        """The command and what follows it."""
+        if not words:
+            words = ['help']
+        if words == ['page'] or words == ['pages']:
+            words = ['page', 'list']
+        for size in (2, 1):
+            command = self.table.get(" ".join(words[:size]).lower())
+            if command and len(words) >= size:
+                return command, words[size:]
+        if words[0] == 'page':
+            raise Refused(f"There is no “page {words[1]}”. There is page "
+                          f"{', '.join(n.split()[1] for n in self.table if n.startswith('page '))}.")
+        raise Refused(f"There is no command “{words[0]}”. “nucdash help” lists them all.")
+
+    def run(self, words: list[str]) -> dict:
+        """{'ok', 'text', 'data'}: text is for people, data for programs."""
+        try:
+            command, rest = self.find(words)
+            least, most = self._counts(command)
+            if len(rest) < least or most is not None and len(rest) > most:
+                raise Refused(f"Use it like this: nucdash {command.usage}")
+            if command.level != 'read':
+                logger.info("Command: %s", " ".join(words))
+            text, data = command.run(*rest)
+            return {'ok': True, 'text': text, 'data': data}
+        except Refused as e:
+            return {'ok': False, 'text': str(e), 'data': None}
+
+    @property
+    def last_change(self) -> int:
+        """The number of the change that undo would take back; 0 when there is none."""
+        return self._undo[-1].number if self._undo else 0
+
+    def needs_yes(self, words: list[str]) -> bool:
+        """An agent can't do this by itself: it acts on the server, or sends the dashboard to an address of its choosing."""
+        try:
+            command, rest = self.find(words)
+        except Refused:
+            return False       # run() will say what is wrong
+        # What is remembered speaks to every agent from then on, and silence can hide something
+        return command.level == 'act' or command.run in (self._remember, self._mute) or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
+            and OPTIONS[rest[0]].line is not None
+
+    def about(self, words: list[str]) -> str:
+        """What this command does, in words for a person."""
+        return self.find(words)[0].about
+
+    @staticmethod
+    def _counts(command: Command) -> tuple[int, int | None]:
+        """How many words may follow, read from the usage."""
+        if command.usage.startswith('page move'):
+            return 2, 3
+        if command.usage.startswith('service'):
+            return 2, 2
+        usage = command.usage
+        least = usage.count("<")
+        return least, None if "..." in usage or usage.startswith('container') else least + usage.count("[")
+
+    def _change(self, what: str, change):
+        """Do something to the config, put it on the screen and remember how it was."""
+        before = self._config.snapshot()
+        change()
+        changes = _differences(before, self._config.snapshot())
+        if not changes:
+            return f"Nothing to change. {what}", None
+        self._store(changes)
+        self._changes += 1
+        self._undo.append(Undo(self._changes, what, changes))
+        return what, None
+
+    def _store(self, changes: dict):
+        if not self._config.save():
+            for (section, key), (old, _) in changes.items():
+                self._config.put_back(section, key, old)
+            raise Refused("The settings couldn't be saved, so nothing changed. The log says why.")
+        self._app.apply_settings()
+
+    def _take_back(self):
+        if not self._undo:
+            raise Refused("There is nothing to undo. Only changes made with a command since the dashboard started can be.")
+        last = self._undo[-1]
+        if last.back:
+            self._undo.pop()
+            last.back()
+            return f"Undone: {last.what}", None
+        now = self._config.snapshot()
+        if any((now.get(section) or {}).get(key) != after for (section, key), (_, after) in last.changes.items()):
+            self._undo.pop()
+            raise Refused(f"Not undone, because it was changed again on the screen since: {last.what}")
+        for (section, key), (old, _) in last.changes.items():
+            self._config.put_back(section, key, old)
+        self._store({place: (after, old) for place, (old, after) in last.changes.items()})
+        self._undo.pop()
+        return f"Undone: {last.what}", None
+
+    # -- looking -------------------------------------------------------------------
+    def _help(self):
+        wide = max(len(c.usage) for c in self.table.values()) + 2
+        return "\n".join(f"{c.usage:<{wide}}{c.about}" for c in self.table.values()), [
+            {'command': name, 'level': c.level, 'usage': c.usage, 'about': c.about} for name, c in self.table.items()]
+
+    def _state(self) -> dict:
+        state = self._app.remote_state()
+        if not state['ready']:
+            raise Refused("The dashboard is still starting. Try again in a moment.")
+        return state
+
+    def _status(self):
+        state = self._state()
+        system, page = state['system'], self._book.ids[state['kiosk_page']]
+        findings = self._app.findings()
+        data = {'findings': findings, 'page': page, 'paused': value_of(self._config, 'display.paused'), 'system': system}
+        lines = findings or ["Everything is running normally"]
+        return "\n".join([*lines, f"On screen: {self._book.name(page)}" + (", paused" if data['paused'] else "")]), data
+
+    def _checkup(self):
+        checks = self._app.checkup()
+        return "\n".join(f"{'yes' if c.there else 'no ':3} {c.name}: {c.words}" for c in checks), [asdict(c) for c in checks]
+
+    def _show(self, section):
+        if section not in SECTIONS:
+            raise Refused(f"There is no “{section}”. Choose from {', '.join(SECTIONS)}.")
+        data = self._state()[section]
+        return json.dumps(data, indent=2, ensure_ascii=False), data
+
+    # -- pages -----------------------------------------------------------------------
+    def _page_list(self):
+        book, hidden = self._book, self._book.hidden
+        rows = [{'id': p, 'name': book.name(p), 'seconds': book.seconds(p), 'main': p == book.main, 'hidden': p in hidden}
+                for p in book.order]
+        text = [f"{i:>2}  {r['id']:<12}{time_text(r['seconds']):<14}" + ("main" if r['main'] else "hidden" if r['hidden'] else "")
+                for i, r in enumerate(rows, 1)]
+        if book.between:
+            text.append("The main page comes back between all others.")
+        return "\n".join(line.rstrip() for line in text), {'pages': rows, 'between': book.between}
+
+    def _page_open(self, page):
+        page = self._book.ask(page)
+        self._app.show_page(page)
+        return f"{self._book.name(page)} is on the screen", None
+
+    def _page_time(self, page, time):
+        page, seconds = self._book.ask(page), parse_time(time)
+        name = self._book.name(page)
+        shown = self._book.usual_seconds(page) if seconds is None else seconds
+        return self._change(f"{name} stays for {time_text(shown)}" if shown else f"{name} only shows when someone opens it",
+                            lambda: self._book.set_time(page, seconds))
+
+    def _page_move(self, page, place, beside=None):
+        page = self._book.ask(page)
+        if place.isdecimal() and beside is None:
+            place = int(place)
+        elif place in ('before', 'after') and beside:
+            beside = self._book.ask(beside)
+            if beside == page:
+                raise Refused("Choose another page to put it next to.")
+            others = [p for p in self._book.order if p != page]
+            place = others.index(beside) + (1 if place == 'before' else 2)
+        else:
+            raise Refused("Say where: a number, or before or after another page.")
+        return self._change(f"{self._book.name(page)} is now number {place}", lambda: self._book.move(page, place))
+
+    def _page_show(self, page):
+        page = self._book.ask(page)
+        return self._change(f"{self._book.name(page)} is in the bar", lambda: self._book.set_hidden(page, False))
+
+    def _page_hide(self, page):
+        page = self._book.ask(page)
+        return self._change(f"{self._book.name(page)} is hidden", lambda: self._book.set_hidden(page, True))
+
+    def _page_main(self, page):
+        page = self._book.ask(page)
+        return self._change(f"{self._book.name(page)} is the main page", lambda: self._book.set_main(page))
+
+    def _page_between(self, on):
+        on = switch(on)
+        return self._change("The main page comes back between all others" if on else "The pages follow each other",
+                            lambda: self._book.set_between(on))
+
+    # -- pages people make ----------------------------------------------------------------
+    def _widgets(self):
+        own = [{'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in self._book.own]
+        lines = ["Widgets:", *(f"  {k:<12}{name}" for k, name in WIDGETS.items()), "Layouts:",
+                 *(f"  {k:<12}{la.name}, {len(la.places)} place{'s' * (len(la.places) > 1)}" for k, la in LAYOUTS.items())]
+        if own:
+            lines += ["Your pages:", *(f"  {p['id']:<12}{p['layout']}: {', '.join(w or 'empty' for w in p['widgets'])}" for p in own)]
+        return "\n".join(lines), {'widgets': WIDGETS, 'layouts': {k: la.name for k, la in LAYOUTS.items()}, 'pages': own}
+
+    @staticmethod
+    def _widget(word: str) -> str:
+        return "" if word.lower() == 'empty' else word.lower()
+
+    def _page_add(self, name, layout='large-two', *widgets):
+        layout, widgets = layout.lower(), [self._widget(w) for w in widgets]
+        name = self._book.check_new(name, layout, widgets)
+        return self._change(f"{name} is a new page", lambda: self._book.add(name, layout, widgets))
+
+    def _page_put(self, page, place, widget):
+        own, widget = self._book.ask_own(page), self._widget(widget)
+        if not place.isdecimal():
+            raise Refused("Give the place as a number, counted from 1.")
+        shown = WIDGETS.get(widget, widget or "Nothing")
+        return self._change(f"{shown} is in place {place} of {own.name}", lambda: self._book.put(own.id, int(place), widget))
+
+    def _page_layout(self, page, layout):
+        own, layout = self._book.ask_own(page), layout.lower()
+        shown = LAYOUTS[layout].name.lower() if layout in LAYOUTS else layout
+        return self._change(f"{own.name} has the layout {shown}", lambda: self._book.set_layout(own.id, layout))
+
+    def _page_name(self, page, name):
+        own = self._book.ask_own(page)
+        return self._change(f"{own.name} is now called {name}", lambda: self._book.rename(own.id, name))
+
+    def _page_remove(self, page):
+        own = self._book.ask_own(page)
+        return self._change(f"{own.name} is deleted", lambda: self._book.remove(own.id))
+
+    # -- settings -----------------------------------------------------------------------
+    def _get(self, key=None):
+        if key:
+            value = value_of(self._config, key)
+            return "\n".join(value) if option(key).line else value_text(value), value
+        values = {k: value_of(self._config, k) for k in OPTIONS}
+        lines = [f"{k:<34}{f'{len(v)} lines' if OPTIONS[k].line else value_text(v) or '–':<34}{OPTIONS[k].about}, {OPTIONS[k].limits}"
+                 for k, v in values.items()]
+        return "\n".join(lines), {k: {'value': v, 'about': OPTIONS[k].about, 'limits': OPTIONS[k].limits}
+                                  for k, v in values.items()}
+
+    def _set(self, key, *words):
+        value = option(key).read(list(words))
+        shown = f"{len(value)} lines" if option(key).line else value_text(value)
+        return self._change(f"{key} is {shown}", lambda: self._config.set_nested(*key.split("."), value=value))
+
+    def _reset(self, key):
+        usual = option(key).usual
+        section, name = key.split(".")
+        # A list isn't written down, so the standard one can improve with the dashboard
+        return self._change(f"{key} is back to the standard" + ("" if isinstance(usual, list) else f": {value_text(usual)}"),
+                            lambda: self._config.put_back(section, name, None if isinstance(usual, list) else usual))
+
+    # -- doing ---------------------------------------------------------------------------
+    def _dark(self):
+        self._app.darken()
+        return "The screen is dark until someone touches it", None
+
+    def _timer(self, what, time=None):
+        desk, what = self._app.desk, what.lower()
+        if time is not None and what != 'add' or what == 'add' and time is None:
+            raise Refused("Use it like this: nucdash timer 5m, or nucdash timer add 2m")
+        if what in ('pause', 'resume', 'stop'):
+            {'pause': desk.pause, 'resume': desk.resume, 'stop': desk.stop_timer}[what]()
+            return {'pause': "The timer waits", 'resume': "The timer runs again", 'stop': "The timer is off"}[what], None
+        seconds = self._timer_seconds(time or what)
+        (desk.add_time if time else desk.run_timer)(seconds)
+        return f"The timer has {time_text(round(desk.left))} to go", desk.snapshot()['timer']
+
+    @staticmethod
+    def _timer_seconds(text: str) -> int:
+        """Minutes when it is just a number; "1h30m" also counts."""
+        text = text.lower()
+        parts = re.findall(r"[0-9]{1,6}[a-z]*", text)
+        if not parts or "".join(parts) != text:
+            raise Refused(f"“{text}” is not a time. Use something like 30s, 5m or 1h.")
+        return int(text) * 60 if text.isdecimal() else sum(parse_time(p) for p in parts)
+
+    def _note(self, *words):
+        desk, text = self._app.desk, " ".join(words)
+        text, before = "" if text.lower() == 'empty' else text, desk.note
+        desk.write(text)
+        if desk.note == before:
+            return "Nothing to change on the note", None
+
+        def back():
+            if desk.note != text.strip():
+                raise Refused("Not undone, because the note was changed again since.")
+            desk.write(before)
+        what = "The note is written" if text else "The note is empty"
+        return self._did(what, back)
+
+    def _did(self, what: str, back) -> tuple[str, None]:
+        """Remember how to take this back. It isn't in the config."""
+        self._changes += 1
+        self._undo.append(Undo(self._changes, what, {}, back))
+        return what, None
+
+    # -- reminders and what the assistant knows ------------------------------------------------
+    def _remind(self, *words):
+        now, reminders = time.time(), self._app.reminders
+        at, every, text = read_when(list(words), now)
+        new = reminders.add(" ".join(text), at, every)
+        return self._did(f"I will remind you {when_words(at, now, every)}: {new['text']}", lambda: reminders.remove(new['id']))
+
+    def _reminders(self):
+        now, found = time.time(), self._app.reminders.all()
+        rows = [{'id': r['id'], 'text': r['text'], 'when': when_words(r['at'], now, r['every']), 'due': r['due']} for r in found]
+        lines = [f"{r['id']:>3}  {'now, ' if r['due'] else ''}{r['when']}  {r['text']}" for r in rows]
+        return "\n".join(lines) or "There are no reminders. " + USE, rows
+
+    def _reminder(self, action, number, time=None):
+        reminders = self._app.reminders
+        before = next((r for r in reminders.all() if str(r['id']) == number), None)
+        if action not in ('done', 'later', 'remove') or (action == 'later') != (time is not None):
+            raise Refused("Use it like this: nucdash reminder done 3, or nucdash reminder later 3 1h")
+        if not before:
+            raise Refused(f"There is no reminder {number}. “nucdash reminders” lists them.")
+        if action == 'later':
+            reminders.later(number, self._timer_seconds(time))
+        else:
+            (reminders.done if action == 'done' else reminders.remove)(number)
+        said = {'done': "Done", 'later': f"Later, in {time_text(self._timer_seconds(time)) if time else ''}", 'remove': "Removed"}[action]
+        return self._did(f"{said}: {before['text']}", lambda: reminders.put_back(before))
+
+    def _memory(self):
+        lines = self._app.memory.all()
+        return "\n".join(f"{i:>3}  {line}" for i, line in enumerate(lines, 1)) or "Nothing was asked to be remembered.", lines
+
+    def _remember(self, *words):
+        memory = self._app.memory
+        before, text = memory.all(), " ".join(words)
+        memory.add(text)
+        return self._did(f"I will remember: {text}", lambda: memory.keep(before))
+
+    def _forget(self, number):
+        memory = self._app.memory
+        before = memory.all()
+        gone = memory.forget(int(number) if number.isdecimal() else 0)
+        return self._did(f"Forgotten: {gone}", lambda: memory.keep(before))
+
+    def _remarks(self):
+        attention = self._app.attention
+        # An agent may be asking, and those from the calendar aren't always for it
+        rows = [{'kind': r.key, 'text': r.text, 'why': r.why} for r in attention.all() if not r.private]
+        lines = [f"{r['kind']}: {r['text']}. {r['why']}" for r in rows] or ["There is nothing to point out."]
+        if attention.muted:
+            lines.append(f"Quiet about: {', '.join(attention.muted)}")
+        return "\n".join(lines), {'remarks': rows, 'muted': attention.muted}
+
+    def _mute(self, kind, quiet='on'):
+        attention, quiet, kind = self._app.attention, switch(quiet), kind.partition(":")[0].lower() + "".join(kind.partition(":")[1:])
+        if kind.partition(":")[0] not in KINDS:
+            raise Refused(f"There is no kind “{kind}”. Choose from {', '.join(KINDS)}.")
+        if (kind in attention.muted) == quiet:
+            return "That is so already", None
+        attention.mute(kind, quiet)
+        return self._did(f"{kind_name(kind)}: {'no longer pointed out' if quiet else 'pointed out again'}",
+                         lambda: attention.mute(kind, not quiet))
+
+    def _briefing(self):
+        self._app.light()
+        QTimer.singleShot(0, self._app.assistant.open_briefing)       # The sheet returns only when it closes
+        return "The briefing is on the screen", None
+
+    def _speedtest(self):
+        self._app.run_speedtest()
+        return "The speed test is running. The result comes on the Network page.", None
+
+    def _container(self, action, *name):
+        name = " ".join(name)
+        actions = {'start': (self._app.start_container, "Starting"), 'stop': (self._app.stop_container, "Stopping"),
+                   'restart': (self._app.restart_container, "Restarting")}
+        if action not in actions:
+            raise Refused("Choose start, stop or restart.")
+        containers = {c['name']: c['id'] for c in self._state()['containers']}
+        if name not in containers:
+            raise Refused(f"There is no container “{name}”. “nucdash show containers” lists them.")
+        run, word = actions[action]
+        run(containers[name])
+        return f"{word} {name}. The screen says when it's done.", None
+
+    def _remote(self, device, action, *value):
+        state, value = self._state()['remote'], " ".join(value)
+        found = next((d for d in state['devices'] if device.lower() in (d['name'].lower(), d['id'].lower())), None)
+        if not found:
+            names = ", ".join(f"“{d['name']}”" for d in state['devices'])
+            raise Refused(f"There is no “{device}” that is on. " + (f"There is {names}." if names else "Nothing is on now."))
+        if action not in ('play-pause', 'next', 'previous', 'stop', 'volume', 'station'):
+            raise Refused("Choose play-pause, next, previous, stop, volume or station.")
+        if action == 'volume' and not (value.isascii() and value.isdigit() and int(value) <= 100):
+            raise Refused("Give a volume from 0 to 100.")
+        if action == 'station':
+            names = {s['name'].lower(): s['name'] for s in state['stations']}
+            if value.lower() not in names:
+                raise Refused(f"There is no station “{value}”. Choose from {', '.join(names.values())}.")
+            value = names[value.lower()]
+        self._app.control_device(found['id'], action, value)
+        return f"{found['name']}: {action} {value}".rstrip(), None
+
+    def _service(self, action, name):
+        services = self._app.config.get_nested('services', 'check_list') or [s for s in self._state_services() if s != 'database']
+        if action != 'restart' or name not in services:
+            raise Refused(f"Use service restart with one of {', '.join(services)}.")
+        self._app.restart_service(name)
+        return f"Restarting {name}. The screen says when it's done.", None
+
+    def _state_services(self) -> dict:
+        return (self._app.bridge.get_data() or {}).get('services') or {}
+
+    def _cleanup(self):
+        self._app.clean_up_docker()
+        return "Cleaning up Docker. The screen says how much it gave.", None
+
+    def _update(self):
+        self._app.start_system_update()
+        return "Installing updates. The screen says when it's done.", None
+
+    def _restart(self, what):
+        if what == 'docker':
+            self._app.restart_docker()
+            return "Restarting Docker. The screen says when it's done.", None
+        if what != 'dashboard':
+            raise Refused("Choose dashboard or docker.")
+        self._app.restart_soon()
+        return "The dashboard restarts", None

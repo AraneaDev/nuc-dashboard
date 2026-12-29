@@ -1,0 +1,26 @@
+# The dashboard runs from its folder (run.sh) and isn't built as a package; this only holds the tools' settings. The version is in src/version.py.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+src = ["src"]
+extend-include = ["scripts/nucdash", "scripts/nucdash-mcp"]
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "B", "C4", "PIE", "UP", "I", "PERF", "RET", "SIM", "RUF"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",   # Dashes, quotes and signs are meant as they are typed
+    "RUF012",                       # Tables on a class are never changed
+    "PERF203",                      # A try inside a loop is there so one failure doesn't stop the rest
+    "RUF021",                       # "a or b and c" is fine
+]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 170               # Aim for 140; a table or a sentence may run on a little
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures shared between files, short stand-ins, and files read in one go
+"tests/*" = ["B023", "B905", "E731", "F811", "RUF007", "RUF059", "SIM115", "SIM118"]

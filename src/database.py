@@ -1,0 +1,290 @@
+"""
+What the dashboard remembers between starts, in SQLite: figures for the charts, prices, alerts and speed tests.
+
+Weather, news, connections, containers, programs and pings are kept too. No page shows those yet; they are there to look
+back in with sqlite3. Times are in UTC, as SQLite writes them. Each thread has its own connection and closes it when done.
+A failed write or read is logged and never stops the dashboard.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import sqlite3
+import threading
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from config import ConfigManager
+from files import kept
+
+logger = logging.getLogger(__name__)
+
+DATABASE_FILE = kept("dashboard.db")
+VACUUM_FREE_SHARE = 0.2                 # VACUUM only pays off once this share of the file is free pages
+WAL_LIMIT_BYTES = 32 * 1024 * 1024      # The write-ahead log shrinks back to this after each checkpoint
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS system_metrics (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    cpu_percent REAL, ram_percent REAL, disk_percent REAL, temp_cores TEXT, upload_speed REAL, download_speed REAL);
+CREATE INDEX IF NOT EXISTS idx_metrics_ts ON system_metrics(timestamp);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    alert_type TEXT NOT NULL, message TEXT NOT NULL, severity TEXT DEFAULT 'warning');
+CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(timestamp);
+
+CREATE TABLE IF NOT EXISTS crypto_prices (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    coin_name TEXT NOT NULL, price REAL NOT NULL, change_24h REAL, market_cap REAL);
+CREATE INDEX IF NOT EXISTS idx_crypto_ts ON crypto_prices(coin_name, timestamp);
+
+CREATE TABLE IF NOT EXISTS fx_rates (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, pair TEXT NOT NULL, rate REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_fx_ts ON fx_rates(timestamp);
+
+CREATE TABLE IF NOT EXISTS weather_snapshots (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    current_temp REAL, weather_code INTEGER, humidity REAL, forecast_json TEXT);
+
+CREATE TABLE IF NOT EXISTS news_articles (
+    id INTEGER PRIMARY KEY, article_hash TEXT UNIQUE, source TEXT, title TEXT, summary TEXT, link TEXT,
+    fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_news_fetched_at ON news_articles(fetched_at);
+
+CREATE TABLE IF NOT EXISTS speedtest_results (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, download_mbps REAL, upload_mbps REAL, ping_ms REAL);
+
+CREATE TABLE IF NOT EXISTS connection_stats (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    established_count INTEGER, listening_count INTEGER, time_wait_count INTEGER, total_count INTEGER);
+CREATE INDEX IF NOT EXISTS idx_conn_stats_ts ON connection_stats(timestamp);
+
+CREATE TABLE IF NOT EXISTS container_stats (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    container_id TEXT NOT NULL, container_name TEXT NOT NULL, status TEXT, cpu_percent REAL, mem_percent REAL, mem_usage_mb REAL);
+CREATE INDEX IF NOT EXISTS idx_container_stats_ts ON container_stats(timestamp);
+CREATE INDEX IF NOT EXISTS idx_container_stats_name ON container_stats(container_name);
+
+CREATE TABLE IF NOT EXISTS process_history (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    process_name TEXT NOT NULL, cpu_percent REAL, memory_percent REAL);
+CREATE INDEX IF NOT EXISTS idx_process_history_ts ON process_history(timestamp);
+
+CREATE TABLE IF NOT EXISTS ping_history (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, success INTEGER NOT NULL, latency_ms REAL);
+CREATE INDEX IF NOT EXISTS idx_ping_history_ts ON ping_history(timestamp);
+"""
+
+# (table, its time, key in the config section 'database', days when that says nothing)
+RETENTION = (
+    ('system_metrics', 'timestamp', 'metrics_retention_days', 7),
+    ('crypto_prices', 'timestamp', 'crypto_retention_days', 90),
+    ('fx_rates', 'timestamp', 'fx_retention_days', 90),
+    ('alerts', 'timestamp', 'alerts_retention_days', 365),
+    ('weather_snapshots', 'timestamp', 'weather_retention_days', 30),
+    ('news_articles', 'fetched_at', 'news_retention_days', 30),
+    ('speedtest_results', 'timestamp', 'speedtest_retention_days', 365),
+    ('connection_stats', 'timestamp', 'connection_stats_retention_days', 7),
+    ('container_stats', 'timestamp', 'container_stats_retention_days', 7),
+    ('process_history', 'timestamp', 'process_retention_days', 3),
+    ('ping_history', 'timestamp', 'ping_retention_days', 7),
+)
+
+
+def _ago(**span) -> str:
+    """This long ago, written as SQLite's CURRENT_TIMESTAMP does."""
+    return f"{datetime.now(timezone.utc) - timedelta(**span):%Y-%m-%d %H:%M:%S}"
+
+
+def _temps(text: str | None) -> list[float]:
+    try:
+        return json.loads(text) if text else []
+    except (ValueError, TypeError):
+        return []
+
+
+class DatabaseManager:
+    """Any thread may use it."""
+
+    def __init__(self, path: str = DATABASE_FILE):
+        self.config = ConfigManager()
+        self.path = path
+        self._local = threading.local()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._get_connection().executescript(SCHEMA)
+
+    # -- plumbing --------------------------------------------------------------------
+    def _get_connection(self) -> sqlite3.Connection:
+        """This thread's own connection."""
+        connection = getattr(self._local, 'connection', None)
+        if connection is None:
+            connection = self._local.connection = sqlite3.connect(self.path, timeout=30)
+            connection.execute("PRAGMA journal_mode=WAL")       # Reading and writing at the same time
+            connection.execute("PRAGMA synchronous=NORMAL")
+            # Without a limit the log keeps the size of the largest write ever made
+            connection.execute(f"PRAGMA journal_size_limit={WAL_LIMIT_BYTES}")
+            connection.row_factory = sqlite3.Row
+        return connection
+
+    def close(self):
+        """Close this thread's connection. The next question opens a new one."""
+        connection = getattr(self._local, 'connection', None)
+        if connection:
+            connection.close()
+            self._local.connection = None
+
+    def _write(self, table: str, columns: str, rows, how: str = "INSERT"):
+        """Add rows to a table, all in one go."""
+        marks = ", ".join("?" * len(columns.split(",")))
+        try:
+            with self._get_connection() as connection:
+                connection.executemany(f"{how} INTO {table} ({columns}) VALUES ({marks})", rows)
+        except sqlite3.Error as e:
+            logger.error(f"Could not write to {table}: {e}")
+
+    def _read(self, sql: str, *values) -> list[sqlite3.Row]:
+        try:
+            return self._get_connection().execute(sql, values).fetchall()
+        except sqlite3.Error as e:
+            logger.error(f"Could not read the database: {e}")
+            return []
+
+    # -- processor, memory, temperature and traffic --------------------------------------
+    def save_metrics(self, cpu: float, ram: float, disk: float, temps: list[float], upload: float, download: float):
+        """Percentages, degrees and bytes per second."""
+        self._write('system_metrics', "cpu_percent, ram_percent, disk_percent, temp_cores, upload_speed, download_speed",
+                    [(cpu, ram, disk, json.dumps(temps), upload, download)])
+
+    def get_recent_metrics(self, count: int = 300) -> list[dict[str, Any]]:
+        """The last so many samples, oldest first."""
+        rows = self._read("""SELECT timestamp, cpu_percent AS cpu, ram_percent AS ram, disk_percent AS disk, temp_cores AS temps,
+                                    upload_speed AS upload, download_speed AS download
+                             FROM system_metrics ORDER BY timestamp DESC LIMIT ?""", count)
+        return [{**row, 'temps': _temps(row['temps'])} for row in reversed(rows)]
+
+    def get_metrics_buckets(self, hours: int, points: int = 240) -> dict[str, list[Any]]:
+        """The last so many hours, averaged into evenly spaced buckets.
+
+        Buckets without samples (the dashboard was off) are None, so charts can
+        show the gap instead of drawing across it.
+        """
+        keys = ('cpu', 'ram', 'temp', 'upload', 'download')
+        series: dict[str, list[Any]] = {k: [None] * points for k in keys}
+        start = _ago(hours=hours)
+        for row in self._read("""
+                SELECT CAST((julianday(timestamp) - julianday(?)) * 86400.0 / ? AS INTEGER) AS bucket,
+                       AVG(cpu_percent) AS cpu, AVG(ram_percent) AS ram,
+                       AVG((SELECT MAX(value) FROM json_each(temp_cores))) AS temp,
+                       AVG(upload_speed) AS upload, AVG(download_speed) AS download
+                FROM system_metrics WHERE timestamp > ? GROUP BY bucket""", start, hours * 3600 / points, start):
+            if 0 <= row['bucket'] < points:
+                for k in keys:
+                    series[k][row['bucket']] = row[k]
+        return series
+
+    # -- alerts and speed tests ------------------------------------------------------------
+    def get_disk_days(self) -> list[tuple[str, float]]:
+        """How full the system disk was, on average, for each day that is kept: (2026-12-29, percent)."""
+        return [(row['day'], row['disk']) for row in self._read("""SELECT date(timestamp) AS day, AVG(disk_percent) AS disk
+            FROM system_metrics WHERE disk_percent > 0 GROUP BY day ORDER BY day""")]
+
+    def get_container_memory(self, hours: int = 24, parts: int = 6) -> dict[str, list[float]]:
+        """What each container used over the last hours, in MB: averages of equal parts, for those that ran all the time."""
+        rows = self._read("""SELECT container_name AS name, CAST((julianday(timestamp) - julianday(?)) * 24.0 / ? AS INTEGER) AS part,
+            AVG(mem_usage_mb) AS used FROM container_stats WHERE timestamp > ? AND status = 'running' AND mem_usage_mb > 0
+            GROUP BY name, part ORDER BY name, part""", _ago(hours=hours), hours / parts, _ago(hours=hours))
+        found: dict[str, dict[int, float]] = {}
+        for row in rows:
+            found.setdefault(row['name'], {})[min(row['part'], parts - 1)] = row['used']
+        return {name: [by_part[i] for i in range(parts)] for name, by_part in found.items() if len(by_part) == parts}
+
+    def save_alert(self, alert_type: str, message: str, severity: str = 'warning'):
+        """alert_type: see AlertRecord."""
+        self._write('alerts', "alert_type, message, severity", [(alert_type, message, severity)])
+
+    def get_alerts_history(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Newest first, with the time in UTC."""
+        rows = self._read("SELECT timestamp, alert_type AS type, message, severity FROM alerts ORDER BY timestamp DESC, id DESC LIMIT ?",
+                          limit)
+        return [{**row, 'timestamp': datetime.fromisoformat(row['timestamp'])} for row in rows]
+
+    def save_speedtest(self, download_mbps: float, upload_mbps: float, ping_ms: float):
+        """Megabits per second, and milliseconds."""
+        self._write('speedtest_results', "download_mbps, upload_mbps, ping_ms", [(download_mbps, upload_mbps, ping_ms)])
+
+    def get_speedtest_history(self, limit: int = 30) -> list[dict[str, Any]]:
+        """Newest first."""
+        return [dict(row) for row in self._read("""SELECT timestamp, download_mbps, upload_mbps, ping_ms FROM speedtest_results
+                                                   ORDER BY timestamp DESC, id DESC LIMIT ?""", limit)]
+
+    # -- prices ----------------------------------------------------------------------------
+    def save_crypto_price(self, coin: str, price: float, change_24h: float | None = None, market_cap: float | None = None):
+        """In euros; the change in percent."""
+        self._write('crypto_prices', "coin_name, price, change_24h, market_cap", [(coin, price, change_24h, market_cap)])
+
+    def get_crypto_history(self, coin: str, hours: int = 24) -> list[float]:
+        """Prices, oldest first."""
+        return [row['price'] for row in self._read(
+            "SELECT price FROM crypto_prices WHERE coin_name = ? AND timestamp > ? ORDER BY timestamp", coin, _ago(hours=hours))]
+
+    def save_fx_rate(self, pair: str, rate: float):
+        """pair: EUR/USD, for what a euro is worth in dollars."""
+        self._write('fx_rates', "pair, rate", [(pair, rate)])
+
+    def get_fx_history(self, pair: str, hours: int = 24) -> list[float]:
+        """Rates, oldest first."""
+        return [row['rate'] for row in self._read(
+            "SELECT rate FROM fx_rates WHERE pair = ? AND timestamp > ? ORDER BY timestamp", pair, _ago(hours=hours))]
+
+    # -- kept to look back in ------------------------------------------------------------------
+    def save_weather(self, temp: float, code: int, humidity: float, forecast: dict | None = None):
+        """code: the kind of weather, by the WMO's numbers."""
+        self._write('weather_snapshots', "current_temp, weather_code, humidity, forecast_json",
+                    [(temp, code, humidity, json.dumps(forecast) if forecast else None)])
+
+    def save_news(self, source: str, articles: list[dict[str, Any]]):
+        """Each headline once. source: for articles that don't name their own."""
+        self._write('news_articles', "article_hash, source, title, summary, link", [
+            (hashlib.md5(a.get('title', '').encode()).hexdigest(), a.get('source') or source, a.get('title', ''),
+             a.get('summary', ''), a.get('link', '')) for a in articles], how="INSERT OR IGNORE")
+
+    def save_connection_stats(self, established: int, listening: int, time_wait: int, total: int):
+        """How many connections were in each state."""
+        self._write('connection_stats', "established_count, listening_count, time_wait_count, total_count",
+                    [(established, listening, time_wait, total)])
+
+    def save_container_stats(self, containers: list[dict[str, Any]]):
+        """containers: as DockerManager.get_containers gives them."""
+        self._write('container_stats', "container_id, container_name, status, cpu_percent, mem_percent, mem_usage_mb", [
+            (c.get('id', ''), c.get('name', ''), c.get('status', ''), c.get('cpu_perc', 0), c.get('mem_perc', 0),
+             (c.get('mem_usage') or 0) / (1024 * 1024)) for c in containers])
+
+    def save_process_history(self, processes: list[dict[str, Any]]):
+        """processes: as SystemMonitor.get_detailed_processes gives them."""
+        self._write('process_history', "process_name, cpu_percent, memory_percent", [
+            (p.get('name') or '', p.get('cpu_percent', 0), p.get('memory_percent', 0)) for p in processes])
+
+    def save_ping_result(self, success: bool, latency_ms: float | None = None):
+        """latency_ms: None without an answer."""
+        self._write('ping_history', "success, latency_ms", [(int(success), latency_ms)])
+
+    # -- cleaning up -----------------------------------------------------------------------------
+    def cleanup_old_data(self):
+        """Delete what is older than its retention, and shrink the file when that leaves much room."""
+        retention = self.config.get('database') or {}
+        try:
+            connection = self._get_connection()
+            with connection:
+                for table, time, key, days in RETENTION:
+                    connection.execute(f"DELETE FROM {table} WHERE {time} < ?", (_ago(days=retention.get(key, days)),))
+            # VACUUM rewrites the whole file through the write-ahead log, so only
+            # do it when there is real space to win, then fold the log back in
+            free, pages = (connection.execute(f"PRAGMA {what}").fetchone()[0] for what in ('freelist_count', 'page_count'))
+            if pages and free / pages > VACUUM_FREE_SHARE:
+                connection.execute("VACUUM")
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            logger.info("Database cleanup completed")
+        except sqlite3.Error as e:
+            logger.error(f"Error during database cleanup: {e}")

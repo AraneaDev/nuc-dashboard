@@ -1,0 +1,456 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+NUC Dashboard is a fullscreen, touch-friendly PyQt6 dashboard for small home servers with a screen, made for an Intel NUC. It monitors system resources, manages Docker containers, displays weather/news/crypto data, and provides system control capabilities.
+
+### Target Display
+- **Screen:** 8" touch display
+- **Resolution:** 1280x720. Other screens get the same drawing, scaled (`main.scale_for`), so everything is laid out for this size
+- **Input:** Touch-primary (no keyboard/mouse expected)
+- UI elements should be touch-friendly: tap targets are 64 px high (`theme.TOUCH`, about 9 mm on this screen)
+
+## Commands
+
+### Run the application
+```bash
+./run.sh
+# Or manually:
+source venv/bin/activate && PYTHONPATH=$PYTHONPATH:$(pwd)/src python3 src/main.py
+```
+
+Data goes to `~/.nuc-dashboard`, or to `NUCDASH_HOME`. To try something beside a dashboard that runs, give both that and
+`NUCDASH_SOCKET` another place, and add `--window`.
+
+### Run tests and check the style
+```bash
+source venv/bin/activate
+pytest                           # All tests, about 3 minutes
+pytest tests/test_logic.py       # One file
+ruff check .                     # Rules in pyproject.toml (pip install -r requirements-dev.txt)
+```
+
+### Install dependencies
+```bash
+./install.sh --no-start       # System packages, venv, certificate; without --no-start also the systemd service
+```
+
+## Architecture
+
+### Directory Structure
+```
+src/
+├── main.py              # Entry point and DashboardApp: builds the window, starts the rest, night mode
+├── rotation.py          # Rotation: pages turning by themselves, and a touch that holds one
+├── phone_link.py        # PhoneLink: does in the window what phones ask
+├── api_server.py        # Phone app and API (FastAPI on 8081), RemoteBridge
+├── phone_state.py       # build_state(): the snapshot a phone (and an agent) gets
+├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own
+├── version.py           # VERSION; what changed is in CHANGELOG.md
+├── upgrade.py           # Bringing settings along from before 1.0
+├── checkup.py           # What this machine offers, for the welcome sheet and `nucdash checkup`
+├── files.py             # ~/.nuc-dashboard: kept() and write_private() (0600, swapped in whole)
+├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
+├── options.py           # Every setting with its limits, for the command line
+├── commands.py          # Commands: what the dashboard can be told in words, with undo
+├── control.py           # The sockets: one for the command line, one for AI agents
+├── agents.py            # Claude, Codex and Antigravity: how each is found, run and kept to our commands
+├── context.py           # What a page tells an agent when someone asks about it
+├── chat.py              # Chat: the conversation, and what waits for a person's yes
+├── pairing.py           # Phone pairing: codes, device tokens, limits
+├── away.py              # Phones away from home: the WireGuard tunnel, its filter, and the PIN there
+├── desk.py              # Desk: the timer and the note, kept in ~/.nuc-dashboard/desk.json
+├── calendars.py         # Calendars through private iCal links: CalendarBook, CalendarMonitor
+├── photos.py            # The pictures in ~/.nuc-dashboard/photos
+├── night.py             # When the screen goes dark (NightWatch)
+├── screen_remote.py     # ScreenRemote: the phone as a remote control for the screen, and sharing to it
+├── reminders.py         # Reminders: reading times in words, repeating, appointments ahead
+├── assistant.py         # Assistant: reminders, remarks, the briefing and the dark screen, tied to the window
+├── attention.py         # The rules for what is worth pointing out, and what people don't want to hear
+├── briefing.py          # What the morning briefing says
+├── errands.py           # Single questions the dashboard asks an agent by itself, without any tool
+├── memory.py            # What people asked the assistant to remember
+├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
+├── tvremote.py          # TvRemote: Android TV remote control and its pairing
+├── lock.py              # PinStore: the PIN, kept as a hash
+├── logic/               # Core business logic
+│   ├── system.py        # SystemMonitor, SystemControl (CPU, RAM, disk, processes, pending updates)
+│   ├── docker.py        # DockerManager (containers, stats, logs)
+│   ├── network.py       # NetworkMonitor (connections, interfaces, ping, services), run_speedtest()
+│   ├── usage.py         # What is left of the AI agents' limits (UsageMonitor)
+│   ├── sites.py         # Are people's websites up? (SiteMonitor)
+│   ├── coins.py         # The coins people follow: names, tickers, quotes
+│   ├── radio.py         # Radio stations: the standard ones and finding others
+│   ├── news.py          # News feeds, choosing stories, article text
+│   └── external.py      # InfoManager (weather, crypto, FX; news through news.py)
+├── config.py            # ConfigManager: config.json, one for the whole program
+├── database.py          # DatabaseManager: SQLite, its tables and how long each keeps its rows
+├── styles.py            # QSS stylesheet (board_theme())
+├── theme.py             # Colours, fonts, corner radius, touch size, text size (px())
+├── services/
+│   ├── data_worker.py       # DataWorker: the loop that collects everything into one snapshot
+│   ├── alert_service.py     # Which figures give an alert, and how often
+│   ├── external_data.py     # Downloads, each source at its own pace
+│   └── history_manager.py   # The live charts' series, and what the database still had of them
+└── ui/
+    ├── layers.py        # Slab: everything that slides over the pages, and what lies on top of what
+    ├── base.py          # TouchDialog, the sheet every dialog is built on
+    ├── gestures.py      # TouchRouter: decides what each drag moves
+    ├── pager.py         # Pager: the pages, following the finger
+    ├── scrolling.py     # Kinetic: scrolling with a flick
+    ├── sorting.py       # SortGrid: hold and carry to another place
+    ├── shade.py         # The shade under the top edge
+    ├── chat.py          # ChatPanel: the assistant, on the right half of the screen
+    ├── keyboard.py      # Keyboard and number pad
+    ├── lock.py          # Lock screen, PIN pad, ask_pin()
+    ├── reminder.py      # The card of a reminder that is due
+    ├── pointer.py       # The pointer of a phone used as trackpad
+    ├── boot.py          # Start screen
+    ├── alerts.py        # AlertOverlay (toasts, in turn) and Notices (past ones)
+    ├── board/           # The ten pages and their parts (see below)
+    ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
+    └── templates/       # Phone app: mobile.html, sw.js, manifest.json
+install.sh               # Installs, updates (`git pull && ./install.sh`) and removes the service
+scripts/
+├── nucdash              # The command line (`scripts/nucdash help`)
+├── nucdash-mcp          # The one tool an AI agent gets: it passes commands on
+├── screenshots.py       # The pictures in docs/, with made-up data
+├── compact-db.py        # Back up and thin out the database (dashboard stopped)
+└── make-certs.sh        # Local CA and certificate for the phone app
+```
+
+### UI Carousel (10 pages, big and calm)
+The owner asked for one large main item per page, big type, few or no boxes and details on tap. Type sits
+straight on the "Black Signal" wallpaper of their desktop theme
+([AraneaDev/aranea-desktop](https://github.com/AraneaDev/aranea-desktop)), whose colours are in `theme.py`:
+mint is active or healthy, violet the second chart line, amber and red need attention. The pages themselves have no
+panels. Inter everywhere; JetBrains Mono only for logs, addresses, commands, readouts and the name of a sheet.
+
+Everything you press and everything that slides over the pages is "Straylight", the language of that desktop theme
+(its `docs/develop/visual-language.md`): green glass with the top left and bottom right corner cut, a mint outline, a
+top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM // Processes`. No round corners.
+
+| Page | Module | Content |
+|------|--------|---------|
+| 0 Home | `home.py` | Giant clock, weather with rain outlook, verdict on the server with four figures (tap to drill in) |
+| 1 Remote | `remote.py` | What plays on the chosen TV or speaker, large controls, radio stations, TV remote. Only when opened |
+| 2 System | `system.py` | CPU, memory, temperature and disk figures, one chart (10 min, 24 h, 7 days), busiest programs |
+| 3 Containers | `containers.py` | Two-column list, stopped ones first; a tap opens `ContainerDialog` with Restart / Stop-Start / Logs |
+| 4 Network | `network.py` | Down and up figures, traffic chart (same ranges), addresses, speed test |
+| 5 Markets | `markets.py` | One large quote with its chart, the quotes to choose from (up to three coins and the euro), a crypto headline |
+| 6 News | `news.py` | One story at a time over its full-screen photo, 30 s each, with the next three to tap |
+| 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`), pending updates, `ControlsDialog`. Only when opened |
+| 8 AI | `own.py` | What is left of the AI agents' limits, the server and a clock: a page of widgets that can't be changed |
+| 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
+
+People can add up to four pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
+widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
+change. `DashboardApp._place_own_pages` rebuilds them when the page book says something else. A new widget is a `Part` that
+fits every place of every layout (`test_every_widget_in_every_place`); a tap opens what is behind it, holding it swaps it.
+
+- `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
+  `EmptyState`, `text_font`, `draw_text`), `board/controls.py` the signs, `SignButton` and `Tile`; `board/kit.py` adds
+  `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. Use those rather than styling a `QFrame`.
+- `board/wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
+  The phone uses the same ones, so both screens say the same.
+- Inter's figures stand in line, which makes its hyphen as wide as a digit. `lbl()` and `draw_text` set a narrow one while painting
+  (`draw.typeset`); `text()` stays as it was. On the phone only figures get `tabular-nums`, for the same reason.
+- `styles.board_theme()` sets the type scale through `QLabel[role=...]`. Reading text is at least 20 px, and pages
+  keep a `SIDE` margin. `FAINT` is too dim for reading text.
+- Set button heights through `button()`, not with `min-height` in QSS, which overrides them.
+- Pages have loading, empty and stale states: `EmptyState`, and `stale_note()` when a source hasn't
+  answered for a while.
+- Fonts (OFL) are bundled in `src/assets/fonts/` and loaded by `main.load_fonts()`.
+- `status.assess()` turns a DataWorker snapshot into the findings on Home and in the bar.
+- The phone app (`src/ui/templates/mobile.html`) mirrors the tokens in its `:root`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
+
+### News
+`logic/news.py` reads 17 feeds (world, tech and AI only) side by side and keeps the 8 best per topic: recent, with
+a picture, at most two per source and no story twice. The topics take turns. Feeds without pictures get the
+article's preview picture. `article_text()` fetches the full text when a story is opened; some sites refuse, and
+then the reader shows the summary. `news.feeds` in the config holds lines like `tech Wired https://...`; empty
+means the standard list.
+
+### Usage of the AI agents
+`UsageMonitor` asks each agent's own program every 10 minutes, on a side thread; that costs no tokens and must leave no
+files behind. They only give percentages. Antigravity runs in the chat's sandbox, else it looks for its login in the desktop's
+keyring. Claude's tokens are counted from its conversations on this machine. A limit that drops under 20 or 5 percent gives
+a message once. Tests never run the real programs (`conftest.py`).
+
+### Timer, note and websites
+`Desk` holds one timer and one note. A timer survives a restart;
+when it is over the message stays until someone touches it, also at night. Widgets get it as `data['desk']`, added in
+`update_ui`; the phone gets what is left in seconds, as its clock may differ. `undo` also works for a note (`Undo.back`).
+`SiteMonitor` looks at the addresses in `sites.list` every minute on a side thread. A site is down after two misses in a
+row; without internet only addresses on the home network are judged, and there the certificate isn't checked.
+
+### Calendar and photos
+A private iCal link opens a whole calendar, so links live only in `~/.nuc-dashboard/calendars.json` (0600) and never go to a
+phone, an agent, `config.json` or the log: log the kind of an exception, not its text, which holds the link. An agent may
+read events only when `CalendarBook.may_read` says so (off by default); `Chat.from_agent` guards `show calendar` and
+`looking_at` leaves it out of what a page tells. Anything new that shows events to an agent needs the same check.
+`CalendarMonitor` reads from last month to six months ahead (`read_span`), repeats written out, every 10 minutes on a side thread.
+`Photos` looks in its folder every 30 seconds. Phones send photos there and can remove only those (`phone-*.jpg`); other files
+are somebody's own. Phones get a smaller copy without what the camera wrote in it. `photo_now` picks the same photo everywhere.
+
+### Layers and sheets
+Nothing opens a window of its own: sheets, shade, keyboard, toasts, lock, night and start screen are children of the
+main window with a `layer` number, and `layers.restack()` keeps them in order. A `Slab` slides in from an edge and
+follows the finger; `TouchDialog` is the sheet version, with `exec()`, `accept()` and `reject()` as in a `QDialog`.
+
+Sheets must fit this small screen without scrolling, also with Large text; `test_fits_the_screen_without_scrolling`
+checks it. So: the name and the close button share one row (`add_header_button` adds to it), there is no Close button
+at the foot (a sheet whose content changes while open calls `refit()`, and `LEAST` keeps a short list from being a strip), tabs stand on a rail at the left (`parts.with_tabs`), content goes side by side, and lists become compact
+rows in columns (`parts.line`, `in_columns`). A sheet without a height is as high as its content. Only text of any
+length (articles, logs) scrolls; `PageTurner` then shows by itself in the header.
+
+Don't name anything in a subclass like one of Slab's own (`_place`, `_animate`, `_move`, `_landed`, `rest`, `panel`).
+
+Pages and slabs move as pictures of themselves (`utils.picture_of`, not `grab()`, which fills with white), which
+keeps a frame under 16 ms. Painted widgets on `charts.Drawing` cache their picture: call `redraw()`, not `update()`.
+
+### Taps and drags
+`DashboardApp.eventFilter` hands every press to `TouchRouter`, which decides once what a drag moves: a slab, a list,
+the page or something carried. A press that became a drag never counts as a tap. Widgets take part through
+attributes: `owns_drag = True` (volume bar, arrow ring, keyboard) keeps drags to itself, `on_hold(point)` answers a
+long press. On News only the words open a story, so the photo is free to swipe on.
+
+### Arranging
+`SortGrid` holds things that can be carried elsewhere: containers, stations, quotes, pages and the figures on Home.
+
+The phone turns through them in the same order (`shown` in its state).
+
+Pages go by id (`news`) in the config, the phone API and the commands; `PageBook` in `pagebook.py` is the only place
+that reads or changes their order, time and main page. A page's number is its place in `PageBook.ids` and only counts
+inside the running window. Home is always first and always there. Hidden pages can still be opened by a phone or a command.
+
+### Command line
+`scripts/nucdash` sends words to the running dashboard over `~/.nuc-dashboard/control.sock`, which only this user can
+open. `Commands` runs them on the screen's thread, saves the config and calls `DashboardApp.apply_settings()`, so a
+change shows at once; `undo` takes back only what the command changed. A new setting goes into `options.OPTIONS`, with
+the same limits as on the Settings sheet (a test compares them). Each command has a level (`read`, `change`, `act`).
+Rebooting, the PIN and pairing are left out on purpose. Tests set `NUCDASH_SOCKET`, so they never reach the real one.
+
+### Assistant
+`Chat` runs an agent's program once per message (`agents.py`), resuming its session; the conversation itself lives in
+memory. The agent gets one tool, `scripts/nucdash-mcp`, which talks to `agent.sock`. Everything on that socket goes through
+`Chat.from_agent`: looking and changing happen at once (with Undo), `Commands.needs_yes()` decides what waits for a
+person's yes: level `act`, and lists with web addresses. Never let an agent near `control.sock`, a shell or files: it reads
+news and logs that others wrote, and this user has sudo without a password. Claude runs without any built-in tools; Codex
+and Antigravity run in `bwrap` with only their own folder. A new agent needs the same proof before it goes in the list.
+`agents.look()` says of each whether it is installed, logged in and can be kept in its sandbox, every five minutes and on the "AI agents" sheet
+(`DashboardApp.look_for_agents`); `Chat.set_agents` keeps the conversations of one that is gone for a while.
+A tap with two fingers opens and closes the chat on any page or sheet, also on the phone (`gestures.TwoFingers`). Then "About
+<page>" is chosen: what the page shows (`context.about_page`, or `about()` of a `parts.Readable` sheet) goes along with the
+message; "Just chat" sends only the words. Sheets marked `private` (PIN, pairing) and the lock screen keep it closed.
+The phone holds the same conversation through `/api/chat`. Tests use a stand-in program and never call a real agent.
+
+### Speaking up by itself
+`Assistant` ties four things to the window. Rules decide *when* there is something to say; an agent only writes sentences or looks
+for a cause (`Errands`, `Agent.once`): it has no tools, gets everything in the question, and can only choose from what we offer.
+What helps is a button for a person.
+- `Reminders` stay due until Done or Later; their card lies over the pages and under sheets. Repeats keep their own times.
+- `Attention` holds remarks (`filling_disk`, `growing_memory`, …): at most three new ones a day, `mute` and `put_away` by key or by
+  kind. A container or service that stops is a problem: shown at once, looked into at most three times a day. A new rule is a
+  function that gives a `Remark`; with `private=True` when it comes from a calendar.
+- The briefing comes with the first touch between `night.end` and noon. `briefing.question` leaves appointments out unless the
+  agent may read them, and sheets that hold any set `tells_events`.
+- Logs go through `redact()` before an agent gets them. `Memory` speaks to every agent, so an agent adds to it only with a yes.
+These things show on the NUC; phones get no notifications.
+
+### Lock
+The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. Reboot and shutdown on the screen go
+through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
+
+### Page turning
+Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Remote and Logs
+only show when opened unless someone gives them one. The dashboard starts with the main page and returns to it when a
+hold ends, and with `between` on also between all other pages. Any touch, or a page chosen
+on the phone, holds the page for `hold_minutes`; a story someone taps is held as long. The shade can pause it for good. The kiosk never opens
+other programs: there is no way back from them.
+
+### Remote page
+`CastHub` finds cast devices by their own announcements (mDNS) and holds a connection to each; a device shows
+while that connection stands, so it appears when it turns on. Library callbacks come from other threads: they only
+replace a frozen `Device` and emit `changed`, and commands run one by one on the hub's own thread. `TvRemote` speaks
+Google's TV remote protocol; the TV shows a six-character code once, and the certificate stays in
+`~/.nuc-dashboard/tv-*.pem`. Radio starts on its own
+thread (`_start_station`): an idle TV refuses the first request to open its player, so it is asked again after a
+pause; `Device.starting` shows meanwhile and `failed` puts a message on screen. The page's painted controls are in
+`board/controls.py`, the TV remote in `board/tvpanel.py`, station logos in `logic/radio.py`. Stations are chosen on Settings' Radio tab: `StationDialog` searches radio-browser.info
+and keeps only what every cast device plays. An untouched list is saved as empty, so it improves with the dashboard. The phone has the same
+page through `/api/remote/{device}/{action}`. Tests never touch real devices; don't start or change anything on them without asking.
+
+### Night mode
+Between `night.start` and `night.end` the screen goes dark after `night.idle_minutes` without a touch
+(`night.NightWatch` decides). `board/night.py` draws a dim, slowly moving clock with `NightNews` under it: the verdict, the figures of
+Home, due reminders and what went wrong and is over. Urgent alerts and reminders light it up for a moment (`flare`). A touch wakes it
+and opens the page of what is wrong. Over the lock screen it shows nothing personal.
+
+### Other people's machines
+Nothing may be taken for granted: `SystemControl.available`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
+find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
+`WelcomeDialog` shows once (`ui.welcomed`). Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`
+rather than a unit or a number of degrees. Coins go through `logic/coins.py`, never by a fixed name. No name, address or place of our own in the code.
+
+### Phone access
+The server needs the certificate from `scripts/make-certs.sh`; without one, or with its port taken, it logs why and the dashboard goes
+on. Nothing may leave `ApiServerThread.run`: an exception that leaves a QThread ends the whole program.
+Every phone pairs once: it asks for a code, the code appears on the NUC's screen, and the phone gets a
+long-lived cookie. All of `/api/` except pairing answers 401 without it. Paired phones are listed, and can
+be removed, in Settings.
+
+Away from home a phone comes in through WireGuard (`away.py`), never straight to 8081: don't forward that port. The tunnel is
+`wg-quick@nucdash0`, turned on in Settings, Phones; both `ufw` and `firewalld` run here and both have to open its UDP port. An nftables
+filter in front of Docker's rules lets tunnel addresses (10.86.53.x) reach 8081 on this machine and nothing else; systemd loads it before the
+tunnel, as AppArmor keeps `wg-quick` and `wg` from most files. The kept file (`~/.nuc-dashboard/away.json`) holds this machine's key; a
+phone's own key is only in the code it scans. `Away.lets_in` ties a phone's pairing to its own tunnel address. Whatever interrupts the
+server calls `ApiServerThread._needs_pin`, also a yes to an agent and a tap of the trackpad: a new route that does so needs it too, and a
+place in `test_away.INTERRUPTS`. It is left out of `options.OPTIONS` and the commands on purpose. Tests never touch the real system.
+
+The phone is a remote control, not a second way to look at the same things: Screen, Media and Chat in `mobile.html`. `/api/live`
+(server-sent events) carries what changes from moment to moment (`phone_state.build_live`), `/api/state` the rest. The page turns
+its own card at once and expects the NUC to follow (`expect()`). From 600 px wide it is laid out for a tablet, from 900 px with a rail and the
+chat alongside; `--gutter` keeps everything on one line. What a phone can do with the screen is in
+`screen_remote.SCREEN_ACTIONS`; a new page needs a part in `PARTS`. `ScreenRemote` refuses everything while the screen is locked or a
+`private` sheet is open, except closing it (or a phone could lock itself out), and never types in a password field. What another app shares goes through `sw.js` to a sheet that asks
+first, as any website can open that address. The template is read from disk: changing it reaches phones at once, also with an older
+dashboard running.
+
+### Threading Model
+- **DataWorker (QThread):** Main loop every 2 seconds, emits `data_ready` with a snapshot that nobody changes afterwards
+- **Side threads in DataWorker (`_aside`):** downloads, the apt check, the agents' usage, websites, calendars and photos, so a slow
+  answer never holds up the live figures; the loop reads what they found
+- **AsyncActionWorker (QThread):** Does something to the server (reboot, restart a container) and says how it went; start it through
+  `DashboardApp._execute_async_action`
+- **DataLoaderWorker (QThread):** Fetches something (a speed test, logs, a day of history); start it through `DashboardApp._load`,
+  which also closes that thread's database connection
+
+Never call `terminate()` on a thread: killed while holding Python's lock, it freezes the process. `closeEvent`
+asks the worker to stop and `main()` leaves with `os._exit`.
+
+### Throttle Intervals (in DataWorker cycles, 1 cycle = 2s)
+| Operation | Cycles | Interval |
+|-----------|--------|----------|
+| System metrics | 1 | 2s |
+| Container stats | 5 | 10s (`throttle.container_stats_seconds`) |
+| Top processes | 5 | 10s |
+| Disk details | 15 | 30s |
+| Network info | 5 | 10s |
+| Service status (`services.check_list`) | 30 | 60s |
+| Ping check | 30 | 60s |
+| System logs | 15 | 30s |
+| DB save | 15 | 30s |
+| Connection counts to the DB | 900 | 30min |
+| Pending updates | 1800 | 1 hour |
+
+### External API Throttling (in ExternalDataService)
+`throttle.<source>_seconds` in the config changes these; a source that failed is asked again after a minute.
+
+| Source | Interval |
+|--------|----------|
+| Weather | 30 min |
+| News | 10 min |
+| Crypto | 5 min |
+| Crypto news | 5 min |
+| Price histories (CoinGecko, Frankfurter) | 1 and 2 hours |
+| FX rates | 1 hour |
+| Public IP | 5 min |
+| AI agents' usage (UsageMonitor) | 10 min |
+| Websites people watch (SiteMonitor) | 1 min |
+| Calendars (CalendarMonitor) | 10 min |
+
+## Key Patterns
+
+### UI Widgets
+- Charts are painted by `charts.LineChart` and `charts.Sparkline` over 300-point rolling history; longer ranges come from the database
+- A `Stepper` in seconds shows "30 min" where it can, and seconds again while someone types; the config keeps seconds
+- Touch targets are at least 64 px high; text sizes go through `theme.px()`, so Large text reaches them
+- Use `addStretch()` at end of layouts to align content to top
+
+### Data Flow
+```
+DataWorker (QThread)
+    → SystemMonitor, NetworkMonitor, DockerManager (the live figures)
+    → ExternalDataService and the other side threads (what they found last)
+    → HistoryManager (rolling series) and DatabaseManager (what is kept)
+    → AlertService (what is worth a message)
+    → data_ready with the snapshot
+DashboardApp.update_ui
+    → the page that shows, through its update_data()
+    → RemoteBridge, for the phones
+```
+
+### Docker Containers
+- Measuring them takes Docker a second or two, so in between `DockerManager` gives the last figures
+- Running containers show CPU/memory, stopped show "stopped" label
+
+### Configuration
+`~/.nuc-dashboard/config.json` (tests: `tests/config.json`) supports:
+- `location`: `name`, `latitude` and `longitude` for the weather, `units` (`metric` or `imperial`)
+- `alerts`: CPU/RAM/disk/temp thresholds
+- `throttle`: Per-source intervals
+- `display`: Seconds per page (`rotation_interval`), `story_seconds`, `hold_minutes`, `paused`
+- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
+- `night`: Night mode on/off, start and end hour, idle minutes
+- `assistant`: `remarks`, `briefing` and `ai` (let the agent help), each on or off
+- `reminders`: `before`, minutes an appointment shows ahead (0 = not)
+- `sites`: `list`, lines with a name and an address (at most 10)
+- `photos`: `seconds` each photo stays
+- `radio`: `stations`, lines with a name and an address (empty = standard list)
+- `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
+- `services`: `check_list`, the systemd services that give an alert when they stop (of the usual ones only those installed)
+- `news`: Feeds, one line each (empty = standard list)
+- `database`: Days each table keeps its rows (`database.RETENTION` has the usual ones)
+
+## External APIs
+| Service | Purpose | URL |
+|---------|---------|-----|
+| Open-Meteo | Weather, finding a place | api.open-meteo.com, geocoding-api.open-meteo.com |
+| Radio Browser | Finding stations | all.api.radio-browser.info |
+| CoinGecko | Crypto prices | api.coingecko.com |
+| Frankfurter | FX history | api.frankfurter.app |
+| ExchangeRate-API | FX rates | api.exchangerate-api.com |
+| Cointelegraph | Crypto news | cointelegraph.com/rss |
+| ipify | Public IP | api.ipify.org |
+| RSS feeds | News | 17 feeds, listed in `logic/news.py` |
+
+## Testing
+Windows made with `make_app` are put away by `conftest.py`. Everything runs on `tests/config.json` and stand-ins; `conftest.py` sees to that. New behaviour gets a test, and so does every bug.
+Import modules as the program does (`from logic.system import …`, never `src.logic`): under two names they load twice.
+- `test_logic.py`, `test_network_info.py`, `test_system_logs.py`: This machine, its containers and network, and the downloads
+- `test_services.py`, `test_alerts.py`: The worker's loop, downloads, histories and alerts
+- `test_database.py`, `test_config.py`: What is kept
+- `test_foundations.py`: The journal, background loading and `compact-db.py`
+- `test_board.py`, `test_design.py`: Pages, dialogs, night mode, touch sizes, contrast
+- `test_ui_components.py`, `test_dialog_triggers.py`, `test_settings.py`: Messages, sheets and the Settings sheet
+- `test_actions.py`: Containers, updates, speed tests and logs, from a tap to the message
+- `test_docs.py`: Everything public has a docstring
+- `test_glitches.py`: Things that once went wrong on the pages and sheets
+- `test_polish.py`: Times in words, things in line with each other, empty sheets
+- `test_touch.py`: A finger on the whole window, made by `tests/app.py` with stand-ins: swipes, sheets, shade, keyboard, order, lock
+- `test_commands.py`: Page order and turning, settings and their limits, commands, the command line
+- `test_two_fingers.py`: Touches made through Qt itself, and what the assistant hears about a page
+- `test_desk.py`: The timer, the note and the websites, everywhere they show
+- `test_calendar_photo.py`: Calendars and photos, and that links and events stay private
+- `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
+- `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API
+- `test_reminders.py`: Times in words, repeating, being due, appointments
+- `test_assistant.py`: Remarks and their rules, the briefing, the dark screen, memory, looking into problems
+- `test_phone_screen.py`: The phone as a remote control, typing, trackpad, sharing, `/api/live`, and that the page knows the same words
+- `test_remote.py`: Remote page, cast devices, TV pairing (with stand-ins)
+- `test_news.py`: Reading feeds, choosing stories, article text
+- `test_api.py`, `test_pairing.py`: Phone API and pairing
+- `test_release.py`: First start, settings from before 1.0, machines that miss things, places, coins, stations, agents, other screens
+- `test_away.py`: Phones away from home: keys, firewalls, who gets in, and what asks for the PIN
+
+### Documentation
+`test_docs.py` checks that every module, class and public function has a docstring; an override may lean on the one it overrides. Short plain sentences about what isn't obvious, no lists of arguments. Layout and commands are described here, use in `README.md`, the phone app in `MOBILE.md`.
+
+## Important Notes
+- Requires passwordless sudo for reboot/shutdown/update operations
+- Database uses WAL mode for concurrent access
+- All times are local timezone
+- Network speeds calculated from byte deltas between samples

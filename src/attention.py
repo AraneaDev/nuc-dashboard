@@ -1,0 +1,379 @@
+"""
+What the dashboard points out by itself: trends, loose ends and practical matters.
+
+Plain rules decide whether something is worth saying, so it costs nothing and is the same every time. At most a few new
+ones a day, each until it is over or someone puts it away; "Not again" silences a kind for good. An agent only looks into
+what went wrong, with the facts that are gathered here, and what it finds is shown next to the problem.
+"""
+
+import json
+import logging
+import os
+import re
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import date, datetime
+from itertools import pairwise
+
+from cryptography import x509
+from PyQt6.QtCore import QObject, pyqtSignal
+
+from context import fenced
+from files import kept, write_private
+from ui.board.wording import freezing
+
+logger = logging.getLogger(__name__)
+
+ATTENTION_FILE = kept("attention.json")
+NEW_A_DAY, LOOKS_A_DAY = 3, 3
+AWAY_S = 3 * 86400              # How long "Not now" keeps something away
+FOUND_S = 24 * 3600             # How long what an agent found stays, at most
+AGAIN_S = 6 * 3600              # Before the same problem is looked into once more
+LOOK_EVERY_S, TRENDS_EVERY_S = 60, 1800
+UPDATES_DAYS, REBOOT_DAYS, FULL_DAYS, CERTIFICATE_DAYS = 14, 3, 30, 21
+RESTARTS = 3
+FINE_EXITS = (0, 130, 137, 143)     # Ended by itself, or because someone stopped it
+
+
+@dataclass(frozen=True)
+class Remark:
+    """Something worth pointing out."""
+
+    key: str                    # Its kind and what it is about: "memory:postgres"
+    text: str
+    why: str = ""
+    page: str = ""              # Where to look
+    does: tuple = ()            # A command that helps
+    label: str = ""             # What the button for that says
+    tone: str = ""              # '' for a tip, 'warn' or 'fault'
+    private: bool = False       # From the calendar: not for an agent
+
+
+@dataclass
+class Facts:
+    """What takes a moment to find out, gathered on a side thread."""
+
+    disk: list = None           # DatabaseManager.get_disk_days()
+    memory: dict = None         # DatabaseManager.get_container_memory()
+    certificate: float = 0      # When the phone app's certificate ends, unix time
+
+
+# ------------------------------------------------------------------------------------ the rules
+def _days(count: float) -> str:
+    count = round(count)
+    return "a day" if count <= 1 else f"{count} days" if count < 14 else f"{round(count / 7)} weeks"
+
+
+def filling_disk(days: list) -> Remark | None:
+    """A straight line through the last days that reaches the top within a month."""
+    if not days or len(days) < 4:
+        return None
+    first = date.fromisoformat(days[0][0])
+    points = [((date.fromisoformat(d) - first).days, full) for d, full in days]
+    middle_x, middle_y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
+    across = sum((x - middle_x) ** 2 for x, _ in points)
+    growth = sum((x - middle_x) * (y - middle_y) for x, y in points) / across if across else 0
+    now = points[-1][1]
+    if growth < 0.15 or now < points[0][1] + 1 or (100 - now) / growth > FULL_DAYS:
+        return None
+    return Remark("disk", f"The system disk will be full in about {_days((100 - now) / growth)}",
+                  f"It went from {points[0][1]:.0f}% to {now:.0f}% in {_days(points[-1][0])}.", 'system',
+                  ('cleanup',), "Clean up Docker", 'warn')
+
+
+def growing_memory(memory: dict) -> list[Remark]:
+    """Containers whose memory only went up over the last day, and by a lot."""
+    found = []
+    for name, parts in (memory or {}).items():
+        if parts[-1] - parts[0] >= 200 and parts[-1] >= parts[0] * 1.5 and all(b >= a * 0.98 for a, b in pairwise(parts)):
+            found.append(Remark(f"memory:{name}", f"{name} keeps using more memory",
+                                f"From {parts[0]:.0f} to {parts[-1]:.0f} MB in a day, without going down. A restart gives it back.",
+                                'containers', ('container', 'restart', name), f"Restart {name}", 'warn'))
+    return found
+
+
+def loose_ends(updates: dict, since: dict, facts: Facts, now: float) -> list[Remark]:
+    """Updates, a reboot and the certificate. since: when updates and a reboot began to wait."""
+    found, waited = [], {k: (now - since[k]) / 86400 for k in ('updates', 'reboot') if since.get(k)}
+    if updates.get('reboot') and waited.get('reboot', 0) >= REBOOT_DAYS:
+        found.append(Remark("reboot", "The server is waiting for a reboot", f"Updates have needed one for {_days(waited['reboot'])}.",
+                            'logs'))
+    elif updates.get('count') and waited.get('updates', 0) >= UPDATES_DAYS:
+        count = updates['count']
+        found.append(Remark("updates", f"{count} update{'s have' if count > 1 else ' has'} waited for {_days(waited['updates'])}",
+                            "They install in the background.", 'logs', ('update',), "Install them"))
+    left = (facts.certificate - now) / 86400
+    if facts.certificate and left <= CERTIFICATE_DAYS:
+        found.append(Remark("certificate", "The phone app's certificate ends " + (f"in {_days(left)}" if left > 0 else "now"),
+                            "Run scripts/make-certs.sh on the server and restart the dashboard. Phones don't need anything new.", "",
+                            tone='warn'))
+    return found
+
+
+def weather_and_day(weather: dict, events: list, now: float) -> list[Remark]:
+    """Rain around an appointment, and the first frost of a night."""
+    hourly, here, found = weather.get('hourly') or {}, datetime.fromtimestamp(now), []
+    rain, cold = hourly.get('precipitation_probability') or [], hourly.get('temperature_2m') or []
+    midnight = datetime.combine(here.date(), datetime.min.time()).timestamp()
+    for e in sorted(events or [], key=lambda e: e['start']):
+        hour = int((e['start'] - midnight) // 3600)
+        if e['whole'] or not now + 900 < e['start'] < now + 10 * 3600 or hour >= len(rain):
+            continue
+        chance = max(c or 0 for c in rain[max(0, hour - 1):hour + 1])
+        if chance >= 60:
+            found.append(Remark(f"rain:{e['start']:.0f}", f"Rain is likely around “{e['title']}”",
+                                f"{chance}% chance just before {datetime.fromtimestamp(e['start']):%H:%M}.", 'home', private=True))
+            break
+    night = [t for t in cold[here.hour:here.hour + 14] if t is not None]
+    if here.hour >= 17 and night and min(night) <= freezing(weather) - 1:
+        found.append(Remark(f"frost:{here.date()}", f"It freezes tonight, down to {min(night):.0f}°", "Something for the car or the plants?", 'home'))
+    return found
+
+
+def certificate_end(path: str) -> float:
+    """When a certificate ends; 0 when there is none."""
+    try:
+        with open(path, 'rb') as f:
+            return x509.load_pem_x509_certificate(f.read()).not_valid_after_utc.timestamp()
+    except (OSError, ValueError):
+        return 0
+
+
+# -------------------------------------------------------------------------------- remembering them
+class Attention(QObject):
+    """Holds what is worth saying now. Runs on the thread of the screen."""
+
+    changed = pyqtSignal()
+    crashed = pyqtSignal(str, str)      # A container stopped by itself: its id and name
+
+    def __init__(self, path: str = ATTENTION_FILE, enabled: Callable[[], bool] = lambda: True, parent=None, clock=time.time):
+        super().__init__(parent)
+        self._path, self._enabled, self._clock = path, enabled, clock
+        self.facts = Facts()
+        self._remarks: list[Remark] = []
+        self._problems: dict[str, tuple[Remark, float]] = {}        # What was looked into, and when
+        self._looked_at: dict[str, float] = {}
+        self._containers: dict[str, dict] = {}      # As they were at the last look
+        self._restarts: dict[str, tuple[str, int]] = {}     # By name: the day, and how many restarts it began with
+        self._handled: dict[str, float] = {}        # Containers someone here stops or starts
+        self._last_look = self._last_facts = 0.0
+        self._kept = {'muted': [], 'away': {}, 'told': {}, 'since': {}, 'looks': [], 'briefed': ""}
+        try:
+            with open(path) as f:
+                found = json.load(f)
+            self._kept.update({k: found[k] for k, usual in self._kept.items() if isinstance(found.get(k), type(usual))})
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError) as e:
+            logger.error(f"Could not read what was pointed out before: {type(e).__name__}")
+
+    def _save(self):
+        try:
+            write_private(self._path, self._kept)
+        except OSError as e:
+            logger.error(f"Could not keep what was pointed out: {e}")
+
+    # -- what there is to say ---------------------------------------------------------------------
+    def all(self) -> list[Remark]:
+        """Problems first."""
+        return [r for r, _ in self._problems.values()] + self._remarks if self._enabled() else []
+
+    @property
+    def current(self) -> Remark | None:
+        """The one to show."""
+        return next(iter(self.all()), None)
+
+    @property
+    def muted(self) -> list[str]:
+        """The kinds nobody wants to hear about."""
+        return list(self._kept['muted'])
+
+    def mute(self, key: str, on: bool = True):
+        """Not again, or after all."""
+        rest = [k for k in self._kept['muted'] if k != key]
+        self._kept['muted'] = [*rest, key] if on else rest
+        self._put_out(key)
+
+    def put_away(self, key: str):
+        """Not now."""
+        self._kept['away'][key] = self._clock() + AWAY_S
+        self._put_out(key)
+
+    def _put_out(self, key: str):
+        def gone(k: str) -> bool:
+            return key in (k, k.partition(":")[0])
+
+        self._problems = {k: p for k, p in self._problems.items() if not gone(k)}
+        self._remarks = [r for r in self._remarks if not gone(r.key)]
+        self._last_look = 0
+        self._save()
+        self.changed.emit()
+
+    def silent(self, key: str) -> bool:
+        """Whether someone put this away. Muting "rain" also covers "rain:123"."""
+        muted = self._kept['muted']
+        return key in muted or key.partition(":")[0] in muted or self._kept['away'].get(key, 0) > self._clock()
+
+    # -- looking around -----------------------------------------------------------------------------
+    @property
+    def wants_facts(self) -> bool:
+        """Whether it is time to gather Facts again."""
+        return self._enabled() and self._clock() - self._last_facts >= TRENDS_EVERY_S
+
+    def expect_facts(self):
+        """They are being gathered."""
+        self._last_facts = self._clock()
+
+    def learn(self, facts: Facts):
+        """They came in."""
+        self.facts, self._last_look = facts, 0
+
+    def look(self, data: dict):
+        """data: a snapshot of the DataWorker."""
+        self._watch_containers(data.get('containers') or [])
+        now = self._clock()
+        if now - self._last_look < LOOK_EVERY_S:
+            return
+        self._last_look = now
+        self._count_waiting(data.get('updates') or {}, now)
+        found = [filling_disk(self.facts.disk), *growing_memory(self.facts.memory), *self._restarting(data.get('containers') or []),
+                 *loose_ends(data.get('updates') or {}, self._kept['since'], self.facts, now),
+                 *weather_and_day(data.get('weather') or {}, (data.get('calendar') or {}).get('events') or [], now)]
+        self._admit([r for r in found if r and not self.silent(r.key)], now)
+
+    def _admit(self, found: list[Remark], now: float):
+        """New ones only while there is room for them today."""
+        told, today = self._kept['told'], str(date.fromtimestamp(now))
+        room = NEW_A_DAY - sum(day == today for day in told.values())
+        shown = []
+        for r in found:
+            if r.key not in told:
+                if room <= 0:
+                    continue
+                told[r.key] = today
+                room -= 1
+            shown.append(r)
+        old = str(date.fromtimestamp(now - 30 * 86400))
+        self._kept['told'] = {k: day for k, day in told.items() if day > old}
+        self._kept['away'] = {k: at for k, at in self._kept['away'].items() if at > now}
+        problems = {k: p for k, p in self._problems.items() if now - p[1] < FOUND_S}
+        if shown != self._remarks or problems != self._problems:
+            self._remarks, self._problems = shown, problems
+            self._save()
+            self.changed.emit()
+
+    def _count_waiting(self, updates: dict, now: float):
+        since = self._kept['since']
+        for key, waits in (('updates', bool(updates.get('count'))), ('reboot', bool(updates.get('reboot')))):
+            if waits and key not in since:
+                since[key] = now
+                self._save()
+            elif not waits and key in since and updates:
+                del since[key]
+                self._save()
+
+    # -- containers ------------------------------------------------------------------------------------
+    def handled(self, container: str):
+        """Someone here does something to this container, so what it does next is no surprise. "" for all of them."""
+        self._handled[container] = self._clock()
+
+    def _watch_containers(self, containers: list[dict]):
+        now = self._clock()
+        for c in containers:
+            before = self._containers.get(c['id'])
+            ours = max(self._handled.get(c['id'], 0), self._handled.get("", 0)) > now - 120
+            if before and before['status'] == 'running' and c['status'] == 'exited' and not ours \
+                    and c.get('exit_code') not in FINE_EXITS:
+                self.crashed.emit(c['id'], c['name'])
+            elif c['status'] == 'running' and f"container:{c['name']}" in self._problems:
+                self.solved(f"container:{c['name']}")
+        self._containers = {c['id']: c for c in containers}
+
+    def _restarting(self, containers: list[dict]) -> list[Remark]:
+        today, found = str(date.fromtimestamp(self._clock())), []
+        for c in containers:
+            count = c.get('restarts')
+            if not isinstance(count, int):
+                continue
+            day, first = self._restarts.get(c['name'], ("", count))
+            if day != today or count < first:       # Made anew, it counts from zero
+                self._restarts[c['name']] = today, count
+            elif count - first >= RESTARTS:
+                found.append(Remark(f"restarts:{c['name']}", f"{c['name']} restarted {count - first} times today",
+                                    "Docker keeps starting it again. Its log may say why.", 'containers', tone='warn'))
+        return found
+
+    # -- what went wrong ----------------------------------------------------------------------------------
+    def may_look_into(self, key: str) -> bool:
+        """Whether an agent should be asked about this; counts it when so."""
+        now = self._clock()
+        looks = [at for at in self._kept['looks'] if at > now - 86400]
+        if not self._enabled() or self.silent(key) or len(looks) >= LOOKS_A_DAY or now - self._looked_at.get(key, 0) < AGAIN_S:
+            return False
+        self._looked_at[key] = now
+        self._kept['looks'] = [*looks, now]
+        self._save()
+        return True
+
+    def report(self, problem: Remark):
+        """Something is wrong, or more is known about it."""
+        if not self.silent(problem.key):
+            self._problems[problem.key] = problem, self._clock()
+            self.changed.emit()
+
+    def solved(self, key: str):
+        """It is over."""
+        if self._problems.pop(key, None):
+            self.changed.emit()
+
+    # -- the briefing ----------------------------------------------------------------------------------------
+    @property
+    def briefed(self) -> str:
+        """The last day that had its briefing."""
+        return self._kept['briefed']
+
+    def note_briefing(self, day: str):
+        """This day had it."""
+        self._kept['briefed'] = day
+        self._save()
+
+    def snapshot(self) -> dict | None:
+        """The current remark for the pages, as a dict."""
+        now = self.current
+        return asdict(now) if now else None
+
+
+# ------------------------------------------------------------------------------ asking an agent about it
+def question(problem: str, facts: str, choices: dict[str, str], memory: str = "") -> str:
+    """choices: what the person could do, by a word for it. The agent picks a word; it can't come up with something else."""
+    listed = "\n".join(f"- {word}: {what}" for word, what in choices.items())
+    return (f"This just went wrong on the server: {problem}\n{memory}\nWhat the dashboard knows:\n{fenced(facts)}\n"
+            "Say in one or two short sentences, together at most 220 characters, what most likely caused it. When the facts don't show "
+            "that, say only what they do show. Then choose what would help, or none.\n"
+            f"{listed}\n- none: nothing here helps\n"
+            'Answer with only this JSON: {"cause": "...", "choice": "..."}')
+
+
+def read_answer(answer: str, choices) -> tuple[str, str]:
+    """The cause and the chosen word; both empty when the answer is no use."""
+    found = re.search(r"\{.*\}", answer, re.S)
+    try:
+        said = json.loads(found[0]) if found else {}
+        cause = " ".join(str(said.get('cause') or "").split())
+    except (ValueError, AttributeError):
+        return "", ""
+    choice = said.get('choice')
+    return (cause if len(cause) <= 300 else cause[:297] + "…"), choice if isinstance(choice, str) and choice in choices else ""
+
+
+def redact(log: str) -> str:
+    """A log without what looks like a password or a key: it goes to the company that runs the agent."""
+    log = re.sub(r"(?i)([a-z0-9_.-]*(?:passw(?:or)?d|passwd|pwd|secret|token|api[_-]?key|authorization|credential)[a-z0-9_.-]*[\"']?\s*[=:]\s*)"
+                 r"(?:(?:bearer|basic)\s+)?[\"']?[^\s\"',;&]+", r"\1***", log)
+    return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1***@", log)
+
+
+def certificate_file() -> str:
+    """The phone app's certificate."""
+    return os.path.join(kept("certs"), "cert.pem")

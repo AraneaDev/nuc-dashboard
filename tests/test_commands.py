@@ -1,0 +1,253 @@
+"""Pages by id, the settings with their limits, and the commands: on a whole window and through the command line."""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+import pytest
+from PyQt6.QtTest import QTest
+
+import options
+from config import ConfigManager
+from control import ControlServer
+from options import OPTIONS, Refused, option
+from pagebook import PageBook, parse_time, time_text
+from ui.board.home import FIGURES
+from ui.dialogs import SettingsDialog
+
+from .app import make_app
+
+CLI = os.path.join(os.path.dirname(__file__), '..', 'scripts', 'nucdash')
+
+
+@pytest.fixture
+def book():
+    return PageBook(ConfigManager())
+
+
+class TestPageBook:
+    def test_home_is_always_first_and_nonsense_is_passed_over(self, book):
+        ui = book._config.set_nested
+        ui('ui', 'pages', value=["News", "Home", "what", 3, "News", "logs"])     # Older configs hold names
+        ui('ui', 'hidden', value=["Markets", "Home"])
+        ui('ui', 'main', value="gone")
+        ui('ui', 'times', value={'news': "x", 'system': -4, 'logs': True, 'markets': 1})
+        assert book.order == ['home', 'news', 'logs', 'remote', 'system', 'containers', 'network', 'markets', 'ai', 'calendar']
+        assert book.hidden == ['markets'] and book.main == 'home'
+        assert [book.seconds(p) for p in ('news', 'system', 'logs', 'markets')] == [600, 60, 0, 10]
+
+    def test_moving(self, book):
+        book.move('news', 2)
+        assert book.order[:3] == ['home', 'news', 'remote']
+        for page, place in (('home', 3), ('news', 1), ('news', 11)):
+            with pytest.raises(Refused):
+                book.move(page, place)
+
+    def test_older_news_minutes_still_count(self, book):
+        book._config.set_nested('display', 'news_minutes', value=4)
+        assert book.seconds('news') == 240
+        book.set_time('news', 30)
+        assert book.seconds('news') == 30
+
+    def test_the_main_page_always_shows(self, book):
+        book.set_hidden('remote', True)
+        book.set_main('remote')
+        assert book.hidden == [] and book.seconds('remote') == 60
+        with pytest.raises(Refused):
+            book.set_hidden('remote', True)
+        with pytest.raises(Refused):
+            book.set_time('remote', 0)
+
+    def test_turning(self, book):
+        assert book.following('home') == 'system'            # Remote only shows when opened
+        assert book.following('news') == 'ai' and book.following('ai') == 'calendar' and book.following('calendar') == 'home'
+        assert book.following('news', touched=True) == 'home' and book.following('containers', touched=True) == 'home'
+        book.set_main('news')
+        assert book.following('home', touched=True) == 'news'
+        book.set_between(True)
+        seen, page, before = [], 'news', None
+        for _ in range(12):
+            if page != 'news':
+                before = page
+            page = book.following(page, before)
+            seen.append(page)
+        assert seen[::2] == ['ai', 'calendar', 'home', 'system', 'containers', 'network'] and set(seen[1::2]) == {'news'}
+
+    def test_turning_with_nothing_to_turn_to(self, book):
+        for page in book.ids[1:]:
+            book.set_time(page, 0)
+        assert book.following('home') == 'home'
+
+    def test_times(self):
+        assert [parse_time(t) for t in ("90", "30s", "5m", "1h", "never", "usual")] == [90, 30, 300, 3600, 0, None]
+        assert time_text(90) == "1 min 30 s" and time_text(3600) == "1 h" and time_text(0) == "When opened"
+        for wrong in ("", "-5", "5 days", "²"):
+            with pytest.raises(Refused):
+                parse_time(wrong)
+
+
+class TestOptions:
+    def test_the_same_limits_as_on_the_settings_sheet(self, qapp):
+        sheet = SettingsDialog(ConfigManager())
+        for key, widget in (
+            ('alerts.cpu_threshold', sheet.cpu_slider), ('alerts.ram_threshold', sheet.ram_slider),
+            ('alerts.disk_threshold', sheet.disk_slider), ('alerts.temp_threshold', sheet.temp_slider),
+            ('alerts.cooldown_seconds', sheet.cooldown_spin), ('display.rotation_interval', sheet.rotation_spin),
+            ('display.story_seconds', sheet.story_spin), ('display.hold_minutes', sheet.hold_spin),
+            ('night.start', sheet.night_start_spin), ('night.end', sheet.night_end_spin),
+            ('night.idle_minutes', sheet.night_idle_spin), ('throttle.weather_seconds', sheet.weather_spin),
+            ('throttle.crypto_seconds', sheet.crypto_spin), ('throttle.news_seconds', sheet.news_spin),
+            ('throttle.fx_seconds', sheet.fx_spin), ('throttle.container_stats_seconds', sheet.container_spin),
+        ):
+            assert (OPTIONS[key].low, OPTIONS[key].high) == (widget.minimum(), widget.maximum()), key
+        assert set(options.FIGURE_KEYS) == set(FIGURES)
+
+    @pytest.mark.parametrize("key, words", [
+        ('night.start', ["24"]), ('night.start', ["late"]), ('night.enabled', ["maybe"]), ('ui.text_size', ["huge"]),
+        ('ui.figures', ["cpu"]), ('ui.figures', ["cpu", "ram", "disk", "nope"]), ('news.feeds', ["tech Wired"]),
+        ('location.latitude', ["nan"]), ('crypto.coins', [","]), ('radio.stations', ["A http://a"] * 16), ('what', ["1"]),
+    ])
+    def test_refuses(self, key, words):
+        with pytest.raises(Refused):
+            option(key).read(words)
+
+    def test_reads(self):
+        assert option('night.enabled').read(["off"]) is False
+        assert option('location.name').read(["Den", "Haag"]) == "Den Haag"
+        assert option('crypto.coins').read(["bitcoin,solana", "bitcoin"]) == ['bitcoin', 'solana']
+
+
+@pytest.fixture
+def app(qapp, tmp_path):
+    window = make_app(tmp_path)
+    yield window
+
+
+@pytest.fixture
+def tell(app):
+    from commands import Commands
+    commands = Commands(app)
+
+    def tell(line, ok=True):
+        answer = commands.run(line.split())
+        assert answer['ok'] is ok, answer['text']
+        json.dumps(answer['data'])
+        return answer
+    return tell
+
+
+class TestCommands:
+    def test_pages(self, app, tell):
+        tell("page move news 2")
+        tell("page hide markets")
+        tell("page time news 5m")
+        assert app.stack.order == [app.book.number(p) for p in
+                                   ('home', 'news', 'remote', 'system', 'containers', 'network', 'logs', 'ai', 'calendar')]
+        assert json.load(open(app.config._config_path))['ui']['times'] == {'news': 300}
+        tell("page move logs before system")
+        tell("page move remote after logs")
+        assert app.book.order[:5] == ['home', 'news', 'logs', 'remote', 'system']
+        tell("page open markets")
+        QTest.qWait(500)
+        assert app.stack.currentIndex() == app.book.number('markets') and app.rotation.held
+        assert "hidden" in tell("page list")['text']
+        for wrong in ("page move home 3", "page hide home", "page time news 5s", "page open what", "page what", "page move news up",
+                      "page time news", "page move news after news"):
+            tell(wrong, ok=False)
+
+    def test_the_page_that_shows_gets_its_new_time(self, app, tell):
+        tell("page time home 2m")
+        assert app.rotation.timer.interval() == 120_000
+
+    def test_settings(self, app, tell):
+        tell("set display.paused on")
+        assert app.rotation.paused
+        tell("set ui.figures up down cpu ram")
+        assert app.home_page.figure_row.keys == ['up', 'down', 'cpu', 'ram']
+        tell("set ui.quotes nexo eurusd bitcoin ethereum")
+        assert app.markets_page.quotes.keys == ['nexo', 'eurusd', 'bitcoin', 'ethereum']
+        assert tell("get night.start")['data'] == 23
+        tell("set night.start 0")
+        assert tell("get night.start")['data'] == 0
+        tell("reset night.start")
+        assert tell("get night.start")['data'] == 23
+        assert set(tell("get")['data']) == set(OPTIONS)
+        assert "night.start" in tell("get start", ok=False)['text']
+
+    def test_undo(self, app, tell):
+        before = app.config.snapshot()
+        tell("page main news")
+        tell("set ui.text_size large")
+        tell("set ui.text_size large")          # Changes nothing, so there is nothing to take back
+        tell("undo")
+        tell("undo")
+        assert app.config.snapshot() == before
+        tell("undo", ok=False)
+
+    def test_undo_leaves_later_choices_alone(self, app, tell):
+        tell("set display.paused on")
+        app.rotation.pause(False)
+        assert "changed again" in tell("undo", ok=False)['text']
+        assert not app.rotation.paused
+
+    def test_a_change_that_cannot_be_saved_is_not_made(self, app, tell, monkeypatch):
+        monkeypatch.setattr(app.config, 'save', lambda: False)
+        tell("page main news", ok=False)
+        assert app.book.main == 'home'
+        tell("undo", ok=False)
+
+    def test_looking(self, tell):
+        assert tell("status")['data']['page'] == 'home'
+        assert len(tell("show containers")['data']) == 12
+        assert {c['level'] for c in tell("help")['data']} == {'read', 'change', 'act'}
+        tell("show secrets", ok=False)
+
+    def test_containers(self, app, tell):
+        app.restart_container = lambda cid: setattr(app, 'asked', cid)
+        tell("container restart redis")
+        assert app.asked == 'redis'
+        for wrong in ("container restart what", "container eat redis", "container restart"):
+            tell(wrong, ok=False)
+
+    def test_starts_with_the_main_page(self, qapp, tmp_path):
+        PageBook(ConfigManager()).set_main('markets')
+        window = make_app(tmp_path)
+        assert window.stack.currentIndex() == window.rail._current == window.book.number('markets')
+
+
+class TestCommandLine:
+    @staticmethod
+    def call(qapp, *words):
+        """Run it next to the event loop that has to answer."""
+        done = {}
+        thread = threading.Thread(target=lambda: done.update(result=subprocess.run(
+            [sys.executable, CLI, *words], capture_output=True, text=True, timeout=20)))
+        thread.start()
+        while thread.is_alive():
+            QTest.qWait(10)
+        return done['result']
+
+    def test_there_and_back(self, app, qapp):
+        result = self.call(qapp, "page", "time", "news", "5m")
+        assert (result.returncode, result.stdout) == (0, "News stays for 5 min\n")
+        assert app.book.seconds('news') == 300
+        result = self.call(qapp, "page", "hide", "home")
+        assert result.returncode == 1 and "always there" in result.stderr
+        assert json.loads(self.call(qapp, "status", "--json").stdout)['data']['page'] == 'home'
+        assert os.stat(os.environ['NUCDASH_SOCKET']).st_mode & 0o077 == 0     # Only for this user
+
+    def test_no_dashboard(self, qapp):
+        result = self.call(qapp, "status")
+        assert result.returncode == 2 and "isn't running" in result.stderr
+
+    def test_a_second_dashboard_leaves_the_first_one_its_socket(self, app):
+        assert not ControlServer(lambda words: {}).start()
+
+    def test_what_is_not_a_command(self, qapp):
+        def broken(_words):
+            raise RuntimeError("secret")
+        server = ControlServer(broken)
+        for line in (b"x\n", b"[]\n", b'{"command": "help"}\n', b'{"command": [1]}\n'):
+            assert "not a command" in server._answer(line)['text']
+        assert "secret" not in server._answer(b'{"command": ["help"]}')['text']

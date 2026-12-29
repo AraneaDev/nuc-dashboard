@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.idea/
+.claude/
+.playwright-mcp/
+*.log
+# Settings live in ~/.nuc-dashboard; until 1.0 they were here
+/config.json
