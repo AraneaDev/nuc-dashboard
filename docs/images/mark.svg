@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <title>NUC Dashboard · 宅</title>
+  <title>Dashboard · 宅</title>
   <rect width="64" height="64" rx="8" fill="#08090b"/>
   <path d="M8 27V14H56V27M43 23L17 31M11 42L53 36M30 28V55H54V46" fill="none" stroke="#3bff9e" stroke-width="4" stroke-linejoin="miter"/>
   <circle cx="32" cy="7" r="3" fill="#957aff"/>

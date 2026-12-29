@@ -1,6 +1,6 @@
 # Install
 
-NUC Dashboard was made for an Intel NUC with an 8 inch touch screen, and runs on any Linux PC with a screen.
+The dashboard was made for an Intel NUC with an 8 inch touch screen, and runs on any Linux PC with a screen.
 
 ## What you need
 
