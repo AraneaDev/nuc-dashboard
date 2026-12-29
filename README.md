@@ -3,7 +3,7 @@
 
 <h1><picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
-  <img src="docs/images/banner.svg" alt="NUC Dashboard: Your home server on a small touch screen." width="100%">
+  <img src="docs/images/banner.svg" alt="Dashboard: Your home server on a small touch screen." width="100%">
 </picture></h1>
 
 [Install](#install) · [Documentation](https://nuc-dashboard.aranea.dev) · [All tools](https://aranea.dev/tools)
@@ -15,7 +15,7 @@
 </div>
 <!-- aranea-top:end -->
 
-NUC Dashboard turns a small touch screen into the face of your home server. One sentence says whether anything needs you, and a tap shows why. The same screen has your calendar, the weather, the news and your music, and it goes dark at night.
+This dashboard turns a small touch screen into the face of your home server. One sentence says whether anything needs you, and a tap shows why. The same screen has your calendar, the weather, the news and your music, and it goes dark at night.
 
 ![Home: a large clock, the weather, and the sentence "Everything is running normally" above four figures](docs/images/home.webp)
 
