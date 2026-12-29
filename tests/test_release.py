@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -233,7 +234,7 @@ class TestAgents:
         assert app.chat.talk.messages[0].text == "Hello"        # It kept the conversation
 
     def test_nobody_leaves_in_the_middle_of_an_answer(self, app):
-        app.chat.agents, app.chat._process = {'claude': None}, object()
+        app.chat.agents, app.chat._process = {'claude': SimpleNamespace(id='claude', name="Claude")}, object()
         app.chat.set_agents([])
         assert app.chat.agents
         app.chat._process = None
