@@ -15,7 +15,7 @@ to fit other screens; wide ones (16:9) are filled completely.
 
 ## Install
 
-You need Ubuntu 22.04 or newer, or Debian 12 or newer, with a desktop that logs in by itself. Others work too, but there you install the system
+You need Ubuntu 24.04 or newer, or Debian 12 or newer, with a desktop that logs in by itself. Others work too, but there you install the system
 packages yourself.
 
 ```bash

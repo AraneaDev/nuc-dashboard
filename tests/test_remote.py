@@ -1,5 +1,4 @@
 """The Remote page, the TV remote and the code that talks to devices. No real device is touched."""
-import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -300,7 +299,7 @@ class TestTvRemote:
 
     def test_a_tv_that_does_not_answer(self, tv, page, hub, qtbot):
         fake = tv._remotes[TV.host] = FakeTv()
-        fake.async_connect = MagicMock(side_effect=asyncio.TimeoutError())
+        fake.async_connect = MagicMock(side_effect=TimeoutError())
         hub.put(TV)
         page.tv_tab.click()
         qtbot.waitUntil(lambda: "doesn't answer" in page.tv_panel.message.text())

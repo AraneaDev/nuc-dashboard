@@ -11,7 +11,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
@@ -749,7 +749,7 @@ class DashboardApp(QMainWindow):
         last = history[-1]
         when = None
         with contextlib.suppress(ValueError, TypeError):
-            when = datetime.fromisoformat(str(last['timestamp'])).replace(tzinfo=timezone.utc).timestamp()
+            when = datetime.fromisoformat(str(last['timestamp'])).replace(tzinfo=UTC).timestamp()
         self.network_page.update_speedtest_results(
             last['download_mbps'], last['upload_mbps'], last.get('ping_ms') or 0, when)
         self.bridge.set_speedtest(down=round(last['download_mbps'] or 0), up=round(last['upload_mbps'] or 0),
@@ -926,7 +926,7 @@ class DashboardApp(QMainWindow):
         """Speed tests and alerts from before the restart. The charts' history is up to the worker."""
         self._load_speedtest_history()
         # SQLite wrote these times in UTC
-        self.notices.preload([(a['message'], a['timestamp'].replace(tzinfo=timezone.utc).timestamp())
+        self.notices.preload([(a['message'], a['timestamp'].replace(tzinfo=UTC).timestamp())
                               for a in self.db.get_alerts_history(limit=30)])
 
     # ------------------------------------------------------------------ gestures

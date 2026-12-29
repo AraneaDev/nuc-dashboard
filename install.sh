@@ -50,7 +50,7 @@ else
     echo "Install the counterparts of these packages yourself if something is missing: ${PACKAGES[*]}"
 fi
 
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || fail "Python 3.10 or newer is needed; this is $(python3 --version)."
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Python 3.11 or newer is needed; this is $(python3 --version)."
 
 say "Installing the Python packages"
 [ -x venv/bin/python ] || python3 -m venv venv

@@ -12,7 +12,7 @@ import logging
 import os
 import sqlite3
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from config import ConfigManager
@@ -95,7 +95,7 @@ RETENTION = (
 
 def _ago(**span) -> str:
     """This long ago, written as SQLite's CURRENT_TIMESTAMP does."""
-    return f"{datetime.now(timezone.utc) - timedelta(**span):%Y-%m-%d %H:%M:%S}"
+    return f"{datetime.now(UTC) - timedelta(**span):%Y-%m-%d %H:%M:%S}"
 
 
 def _temps(text: str | None) -> list[float]:
