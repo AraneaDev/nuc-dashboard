@@ -1,5 +1,5 @@
 # For the tests and the style check
 -r requirements.txt
 pytest>=8,<10
-pytest-qt>=4.4,<5
+pytest-qt>=4.5.0,<5
 ruff
