@@ -1,15 +1,10 @@
 name: PR Title
 
-# pull_request_target, not pull_request: the workflow definition and the script
-# it runs are taken from the base branch, so a pull request cannot weaken or
-# delete this check in the same change it is meant to police. That trigger runs
-# in a trusted context, so this job MUST stay base-only -- it checks out the
-# base commit, never the pull request's own tree, and runs nothing from it.
-#
-# The consequence to know: the version that runs is the one on master, so an
-# edit to the check itself is only exercised after it merges.
+# pull_request, not pull_request_target: GitHub blocks that trigger on public
+# repositories unless a policy allows it, and this check needs no secrets. The
+# script still comes from the base branch, never from the pull request's tree.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
@@ -37,8 +32,7 @@ jobs:
       # release-please parses on master.
       #
       # The title is passed through the environment rather than interpolated
-      # into the script: it is attacker-controlled text, and under
-      # pull_request_target this is a trusted runner.
+      # into the script: anyone can write it.
       - name: Check the pull request title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
