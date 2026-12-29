@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Refuse a commit made directly on master, and one that breaks the style check.
+#
+# Work belongs on a branch, so that it can become a pull request. Install by
+# copying, as CONTRIBUTING.md says: a tracked hook would be missing on every
+# branch from before it existed. Bypass once with --no-verify.
+set -eu
+
+branch="$(git symbolic-ref --quiet --short HEAD || true)"
+if [ "$branch" = master ]; then
+  printf '\n  Refusing to commit directly on master.\n\n    git switch -c some-branch-name\n\n' >&2
+  exit 1
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+if [ -x venv/bin/ruff ]; then
+  exec venv/bin/ruff check --quiet .
+fi

@@ -1,0 +1,65 @@
+name: Documentation site
+
+# Builds the site on every pull request that touches it, so a dead link or an
+# unlisted page is caught before merge. Only a manual run from master deploys;
+# release-please.yml starts one for each release.
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "website/**"
+      - "*.md"
+      - ".release-please-manifest.json"
+      - ".github/workflows/docs-site.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The tag or branch whose docs to publish, such as v1.0.0. Run the workflow from master.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          # The date below each page comes from its last commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Nothing here needs an install script.
+      - run: npm --prefix website ci --ignore-scripts
+      # Fails on a dead link, and on a page that docs/README.md does not list.
+      - run: npm --prefix website run build
+      - if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: website/.vitepress/dist
+
+  deploy:
+    name: Deploy the site
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

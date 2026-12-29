@@ -1,0 +1,35 @@
+# NUC Dashboard documentation
+
+Each page answers one question. The [project README](../README.md) is the short version.
+
+## Get started
+
+- [Install](get-started/install.md): what you need, the one line that installs it, and how to try it in a window first
+- [First steps](get-started/first-steps.md): getting around with a finger, and what to set first
+- [Update and remove](get-started/update-and-remove.md): bring it up to date, or take it off
+
+## Use it
+
+- [The pages](use/pages.md): what each of the ten pages shows, and what a tap opens
+- [Music, TV and radio](use/media.md): control TVs, Chromecasts and speakers, and choose the radio stations
+- [The assistant](use/assistant.md): which AI agents work, what they may do, and what they get to see
+- [Reminders, briefing and night](use/reminders.md): what the dashboard says by itself, and when it keeps quiet
+- [The phone app](use/phone.md): pair a phone or tablet and use it as a remote control
+- [Away from home](use/away.md): reach the phone app from anywhere through WireGuard
+
+## Make it yours
+
+- [Settings](customize/settings.md): what is on each tab of the Settings sheet
+- [Your own pages](customize/own-pages.md): widgets, layouts, the order of the pages and how long each one stays
+- [Command line](customize/command-line.md): change everything from a terminal or a script, and take it back
+
+## Help
+
+- [Allow it more](help/permissions.md): Docker, rebooting and updates, and the sandbox for AI agents
+- [Troubleshooting](help/troubleshooting.md): it doesn't start, a phone can't connect, or a page stays empty
+- [Privacy and network](help/privacy.md): what goes over the internet, and where your data is kept
+
+## Develop
+
+- [Phone API](develop/phone-api.md): the requests a paired phone can make
+- [Work on the code](develop/development.md): run it beside your own dashboard, test it and release it

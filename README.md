@@ -1,165 +1,93 @@
-# NUC Dashboard
+<!-- aranea-top:start -->
+<div align="center">
 
-A calm, full-screen dashboard for a small home server with a touch screen. It shows how the server is doing, runs your containers, and has the
-weather, your calendar, the news, your TVs and speakers, and an AI assistant if you want one. Your phone becomes its remote control.
+<h1><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
+  <img src="docs/images/banner.svg" alt="NUC Dashboard: Your home server on a small touch screen." width="100%">
+</picture></h1>
 
-![Home: a large clock, the weather, and one sentence about the server](docs/home.png)
+[Install](#install) · [Documentation](https://nuc-dashboard.aranea.dev) · [All tools](https://aranea.dev/tools)
 
-| | |
-|---|---|
-| ![System](docs/system.png) | ![Containers](docs/containers.png) |
-| ![Calendar](docs/calendar.png) | ![Markets](docs/markets.png) |
+[![Release](https://img.shields.io/github/v/release/AraneaDev/nuc-dashboard?label=release&labelColor=191d26&color=00744a)](https://github.com/AraneaDev/nuc-dashboard/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/AraneaDev/nuc-dashboard/ci.yml?branch=master&label=CI&labelColor=191d26)](https://github.com/AraneaDev/nuc-dashboard/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/AraneaDev/nuc-dashboard?label=license&labelColor=191d26&color=5b3fe0)](LICENSE)
 
-It was made for an Intel NUC with an 8 inch screen of 1280x720, and runs on any Linux PC with a screen. Everything is drawn larger or smaller
-to fit other screens; wide ones (16:9) are filled completely.
+</div>
+<!-- aranea-top:end -->
+
+NUC Dashboard turns a small touch screen into the face of your home server. One sentence says whether anything needs you, and a tap shows why. The same screen has your calendar, the weather, the news and your music, and it goes dark at night.
+
+![Home: a large clock, the weather, and the sentence "Everything is running normally" above four figures](docs/images/home.webp)
+
+It was made for an Intel NUC with an 8 inch screen, and runs on any Linux PC with a desktop. Every picture here shows made-up data.
 
 ## Install
 
-You need Ubuntu 24.04 or newer, or Debian 12 or newer, with a desktop that logs in by itself. Others work too, but there you install the system
-packages yourself.
+On Ubuntu 24.04 or Debian 12, or newer, as the user who logs in on the screen:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/AraneaDev/nuc-dashboard/main/install.sh | bash
+wget -qO- https://raw.githubusercontent.com/AraneaDev/nuc-dashboard/master/install.sh | bash
 ```
 
-That puts the program in `~/nuc-dashboard`, installs what it needs, makes a certificate for the phone app, and starts the dashboard on the screen, now and after every login. The first
-start asks where the weather is for and shows what your machine offers. `scripts/nucdash checkup` in that folder shows this again.
+This downloads the program to `~/nuc-dashboard`, installs what it needs, and starts it on the screen, now and after every login. Run the same line again to update. [Install](docs/get-started/install.md) says how to try it in a window first.
 
-**Only trying it out?** End that line with `| bash -s -- --no-start`. Then `~/nuc-dashboard/run.sh --window` opens it in a window on your desktop.
+Docker, rebooting and the sandbox for AI agents need your permission: see [Allow it more](docs/help/permissions.md).
 
-**Rather look first?** Clone this repository, read `install.sh`, and run it from there. It does the same.
+## Look after your server
 
-**A screen that is always on:** turn on automatic login, and turn off the screen lock and the blank screen in your desktop's settings. The
-dashboard goes dark at night by itself.
+| | |
+| --- | --- |
+| ![System: processor, memory, temperature and disk, with a chart](docs/images/system.webp) | ![Containers: twelve names in two columns, the stopped one first](docs/images/containers.webp) |
+| ![Network: download and upload with a chart, addresses, and a speed test](docs/images/network.webp) | ![Logs: lines of the system journal, with a bar beside warnings and errors](docs/images/logs.webp) |
 
-### Update and remove
+Swipe between the pages, or let them turn by themselves. Restart a container, read its logs, install updates, or look back a week. You get an alert when something is too hot, too full or stopped, and a remark when a disk is going to fill up.
 
-To update, run the same line again; your settings and history stay. `~/nuc-dashboard/install.sh --remove` keeps it from starting by itself.
+## Use your phone as the remote control
 
-To remove everything, also delete `~/nuc-dashboard` and `~/.nuc-dashboard`. Did you use it away from home? Turn that off first in Settings, Phones.
+![Three screens of the phone app: the page the dashboard shows, the music with radio stations, and the conversation with the assistant](docs/images/phone.webp)
 
-### Containers
+Pair a phone or tablet once with a code from the screen. Swipe a page, type into a field, share a photo to the screen, or change the music. [The phone app](docs/use/phone.md) also works [away from home](docs/use/away.md), through WireGuard.
 
-They show when your user may use Docker: `sudo usermod -aG docker $USER`, then restart the machine. Who may use Docker can become root on that
-machine, so decide whether you want that for this user.
+## Ask the assistant
 
-### Rebooting and updates
+![The assistant beside Home: a question, an answer, a change with Undo, and a container that waits for a yes](docs/images/chat.webp)
 
-Buttons for rebooting, shutting down, installing updates and restarting services need `sudo` without a password. Everything else works
-without it. To allow only these, run `sudo visudo -f /etc/sudoers.d/nuc-dashboard` and put this in it, with your own user name:
-
-```
-you ALL=(root) NOPASSWD: /usr/bin/true, /usr/sbin/reboot, /usr/sbin/shutdown now, /usr/bin/apt-get update, /usr/bin/apt-get upgrade -y, /usr/bin/systemctl restart *
-```
-
-Then restart the dashboard. Use away from home sets up a VPN and a firewall and needs more than this: full `sudo` without a password.
-
-## What it does
-
-**The pages.** Swipe between them, or let them turn by themselves.
-
-| Page | Shows |
-|------|-------|
-| Home | Clock, weather, and one sentence that says whether anything needs you |
-| Remote | TVs, Chromecasts and speakers on your network: what plays, volume, radio, and a remote for Android TV |
-| System | Processor, memory, temperature and disks over 10 minutes, a day or a week, and the busiest programs |
-| Containers | Every Docker container, with start, stop, restart and logs |
-| Network | Traffic, addresses, open ports and a speed test |
-| Markets | Up to three coins you choose, in euros, and the euro in dollars |
-| News | One story at a time over its photo: world, tech and AI |
-| Logs | The system journal, with lines that say the same together, and the controls |
-| AI | What is left of your limits at Claude, Codex and Antigravity |
-| Calendar | Today and what is coming, from Google, Outlook or any other calendar with a private iCal link |
-
-Add up to four pages of your own from widgets such as a timer, a note, photos, or websites to watch.
-
-**It speaks up.** An alert when something is too hot, too full or stopped. A few times a day at most, a remark: a disk that fills up, a container that
-leaks memory, rain around an appointment. In the morning, a short briefing.
-
-**It remembers.** Reminders on the screen, from your phone, the chat or the command line.
-
-**It goes dark at night,** and lights up only for something urgent.
-
-**On your phone.** An app you pair once: swipe the page on the screen, type into it, control the music, share a photo or a link to it.
-See the [guide to the phone app](MOBILE.md), also for using it away from home.
-
-**An assistant.** Tap anywhere with two fingers and ask. It answers about what you see, and changes the dashboard for you. Anything that acts on the
-server waits for your yes.
-
-## Getting around
-
-- **Swipe left or right:** another page.
-- **Pull down from the top:** dark, volume, large text, reminders, settings, power and past alerts.
-- **Tap** a figure, a list or a story: the details. Push a sheet down, or tap beside it, to close it.
-- **Hold and carry** pages, containers, stations, quotes and the figures on Home to another place.
-- **Tap with two fingers:** the assistant.
-
-A page you touch stays for an hour; change that in Settings. With a keyboard: P for settings, S for power, Q to quit, Esc to close a sheet.
+Tap anywhere with two fingers. [The assistant](docs/use/assistant.md) uses the agent you already have: Claude Code, Codex or Antigravity. It answers about what you see and changes the dashboard for you. It gets no shell and no files, and what acts on your server waits for your yes.
 
 ## Make it yours
 
-Most of it is on the Settings sheet:
+| | |
+| --- | --- |
+| ![Calendar: today with its hours as a bar, and the coming days beside it](docs/images/calendar.webp) | ![Remote: what plays in the kitchen, with large controls and radio stations](docs/images/remote.webp) |
+| ![News: one story over its photo, with the next three below](docs/images/news.webp) | ![A page of its own with a clock, the weather, a note and three websites](docs/images/own-page.webp) |
 
-- **Data:** the place for the weather, Celsius or Fahrenheit, the coins, and the news feeds.
-- **Radio:** the stations. Search a public list by name or kind of music, or give the address of a stream.
-- **Assistant:** what it points out by itself, and which agents it found.
-- **Display, Alerts, Refresh, Phones, Lock:** page times, large text, night hours, limits, paired phones and a PIN.
-
-Everything can also be done with a command while it runs, and taken back:
+Choose your town, coins, news feeds and radio stations, put the pages in your own order, and [build pages](docs/customize/own-pages.md) from widgets. Everything can also be done [from a terminal](docs/customize/command-line.md), and taken back:
 
 ```bash
-scripts/nucdash help
-scripts/nucdash set crypto.coins BTC ETH SOL
-scripts/nucdash set services.check_list nginx docker
 scripts/nucdash page time news 5m
 scripts/nucdash undo
 ```
 
-`scripts/nucdash get` lists every setting with its limits. They are kept in `~/.nuc-dashboard/config.json`. The dashboard writes to that
-file, so stop it before you edit it by hand. Photos for the photo widget go in `~/.nuc-dashboard/photos`.
+## Find your way
 
-## The assistant
+| You want to | Read |
+| --- | --- |
+| Get around with a finger | [First steps](docs/get-started/first-steps.md) |
+| See every page | [The pages](docs/use/pages.md) |
+| Play music and radio | [Music, TV and radio](docs/use/media.md) |
+| Allow Docker, reboots or the sandbox | [Allow it more](docs/help/permissions.md) |
+| Know what goes over the internet | [Privacy and network](docs/help/privacy.md) |
+| Fix a problem | [Troubleshooting](docs/help/troubleshooting.md) |
+| Work on the code | [Contributing](CONTRIBUTING.md) |
 
-It uses a program you already have, with your own subscription: [Claude Code](https://code.claude.com), Codex or Antigravity. Install one,
-run it once in a terminal to log in, and the dashboard finds it within a few minutes. **Settings, Assistant, AI agents** shows for each whether it
-is ready and what it misses.
+The code is under the MIT license. Fonts, libraries and services have [their own terms](THIRD-PARTY.md).
 
-- They get one tool: the dashboard's own commands. No shell, no files.
-- Codex and Antigravity run in a sandbox and need `sudo apt install bubblewrap`. Ubuntu 23.10 and newer can refuse such sandboxes; the
-  dashboard then says so. This allows it for bubblewrap alone:
-  ```bash
-  sudo apt install apparmor-profiles
-  sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
-  sudo systemctl reload apparmor
-  ```
-- What you ask, and the page you ask about, go to the company behind that agent. "Let the agent help" also sends the end of a log, without
-  passwords, when something stops; turn it off on the same sheet. Your calendar stays out of it unless you allow it.
+<!-- aranea-end:start -->
 
-## What goes over the internet
+---
 
-No account, no tracking, and nothing is sent to the makers of this dashboard. It asks these for data:
+[Documentation](https://nuc-dashboard.aranea.dev) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-| For | From |
-|-----|------|
-| Weather, finding a place | open-meteo.com (your place) |
-| Prices | coingecko.com, frankfurter.app, exchangerate-api.com, cointelegraph.com |
-| News and its photos | The feeds in Settings |
-| Your public address, and whether the internet answers | ipify.org, and a ping to 8.8.8.8 |
-| Radio: stations, logos, search | The stations themselves, radio-browser.info when you search |
-| Calendars, websites to watch, the speed test, the assistant | Only when you set them up or start them |
+See the other [Aranea tools](https://aranea.dev/tools).
 
-## When something is wrong
-
-- **It doesn't start:** `systemctl --user status dashboard.service`, or `./run.sh` to see what it says. The log is `~/.nuc-dashboard/dashboard.log`.
-- **"could not connect to display":** it needs a desktop session on the machine itself, also when you start it over SSH.
-- **No phone app:** run `scripts/make-certs.sh` and restart the dashboard. More in the [guide](MOBILE.md#troubleshooting).
-- **No TVs or speakers:** they have to be on the same network, and the firewall has to let their announcements in (UDP port 5353).
-- **It closed and came back:** systemd starts it again whenever it stops. `systemctl --user stop dashboard.service` keeps it closed.
-- **The database is large:** stop the service, run `venv/bin/python scripts/compact-db.py`, and start it again.
-
-## Join in
-
-Reports, ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). How the code is put together is in [CLAUDE.md](CLAUDE.md), what changed in
-[CHANGELOG.md](CHANGELOG.md), and how it is kept safe in [SECURITY.md](SECURITY.md).
-
-[MIT licence](LICENSE). Fonts, libraries and services have their own terms: [THIRD-PARTY.md](THIRD-PARTY.md).
+<!-- aranea-end:end -->

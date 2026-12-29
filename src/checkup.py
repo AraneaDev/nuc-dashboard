@@ -34,7 +34,7 @@ def checkup(docker: bool, sudo: bool, agents: list[str], which=shutil.which, exi
         Check('phone', "Phone app", phone, "Ready to pair a phone" if phone else
               "Run scripts/make-certs.sh and restart the dashboard."),
         Check('sudo', "Reboot and updates", sudo, "Shut down, reboot, restart services" if sudo else
-              "Need sudo without a password; see README.md."),
+              "Need sudo without a password; see docs/help/permissions.md."),
         Check('apt', "Waiting updates", bool(which('apt-get')), "Counted every hour" if which('apt-get') else
               "Only counted on Ubuntu, Debian and others with apt."),
         Check('agents', "Assistant", bool(agents), ", ".join(agents) if agents else

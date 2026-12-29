@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Refuse a push straight to master. GitHub refuses it as well; this says so
+# sooner, and what to do. Bypass once with --no-verify.
+set -euo pipefail
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = refs/heads/master ]; then
+    printf '\n  Refusing to push straight to master. Changes go through pull requests:\n\n' >&2
+    printf '    git push -u origin some-branch-name\n    gh pr create --fill\n\n' >&2
+    exit 1
+  fi
+done
