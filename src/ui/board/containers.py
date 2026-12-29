@@ -100,7 +100,7 @@ class ContainersPage(QWidget):
             if (data.get('services') or {}).get('docker') is False:
                 self.empty.set_text("Docker is not running", "Restart it from the Logs page.")
             elif data.get('docker') is False:
-                self.empty.set_text("Docker doesn't answer", "It isn't installed, or this user may not use it. README.md says how to add it.")
+                self.empty.set_text("Docker doesn't answer", "It isn't installed, or this user may not use it. docs/help/permissions.md says how to add it.")
             else:
                 self.empty.set_text("No containers here", "Containers show up as soon as Docker has some.")
         elif running == len(containers):

@@ -1,0 +1,37 @@
+# Reminders, briefing and night
+
+## Reminders
+
+Pull down the shade and tap **Reminders**, or say it to the assistant or a terminal:
+
+```bash
+scripts/nucdash remind tomorrow 8:00 Bins out
+scripts/nucdash remind in 20m Tea
+scripts/nucdash remind every thursday 19:00 Bins out
+```
+
+![Reminders: three of them, one every week](../images/reminders.webp)
+
+A reminder stays on the screen until you tap **Done** or **Later**. Appointments from your calendar show 30 minutes ahead; Settings, **Assistant** changes that.
+
+## The morning briefing
+
+The first touch after the night opens it: your day, the weather, and what happened while you slept.
+
+![The briefing: a sentence about the day, today's appointments, the weather, and what happened at night](../images/briefing.webp)
+
+## What it points out
+
+An **alert** comes when the processor is too hot or too busy, when memory or a disk is too full, and when a service stops. Set the limits in Settings, **Alerts**.
+
+A **remark** is less urgent, and there are at most three new ones a day: a disk that fills up, a container that keeps using more memory, a reboot that waits. Tell it which kind you don't want to hear about again.
+
+These messages show on the screen and in the phone app while it is open. Phones get no notifications.
+
+## The dark screen
+
+Between 23:00 and 7:00 the screen goes dark after ten minutes without a touch. A dim clock stays, and moves slowly to spare the screen.
+
+![The dark screen: a dim green clock and the sentence about the server](../images/night.webp)
+
+Something urgent lights it up for a moment. A touch wakes it, and opens the page of what is wrong. Change the hours in Settings, **Display**.

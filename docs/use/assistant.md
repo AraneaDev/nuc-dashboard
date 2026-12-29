@@ -1,0 +1,38 @@
+# The assistant
+
+Tap anywhere with two fingers, and ask. The assistant sees the page or sheet you are looking at, answers about it, and changes the dashboard for you.
+
+![The assistant beside Home: a question, an answer, a change with Undo, and a container that waits for a yes](../images/chat.webp)
+
+**About Home** sends along what the page shows. **Just chat** sends only your words.
+
+## Give it an agent
+
+The assistant is a program you already have, with your own subscription: [Claude Code](https://code.claude.com), Codex or Antigravity. Install one and run it once in a terminal to log in. The dashboard finds it within five minutes.
+
+Settings, **Assistant**, **AI agents** shows what each one still needs:
+
+![AI agents: Claude is ready, Codex isn't logged in, Antigravity isn't installed](../images/agents.webp)
+
+Codex and Antigravity run in a sandbox and need [bubblewrap](../help/permissions.md#the-sandbox-for-ai-agents).
+
+## What it may do
+
+It has one tool: the [commands](../customize/command-line.md) of the dashboard. It gets no shell and no files.
+
+| It wants to | What happens |
+| --- | --- |
+| Look something up | It does |
+| Change the dashboard | It does, and you can undo it |
+| Act on the server or a TV, such as restarting a container | It waits for your yes |
+| Reboot, change the PIN or pair a phone | It can't |
+
+## What it gets to see
+
+Your question, and the page you ask about, go to the company behind the agent. Your calendar stays out of it until you allow that agent to read it: tap the calendar, then **Calendars**.
+
+With **Let the agent help** on, it also writes a few sentences for the briefing. When a container or service stops, it gets the end of that log to look for a cause. Passwords and keys that the dashboard recognizes are taken out first. Turn it off in Settings, **Assistant**.
+
+## Let it remember something
+
+Say "remember that the backup runs at night". It asks for your yes, because every agent reads this from then on. Settings, **Assistant**, **What it remembers** shows the list.

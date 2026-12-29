@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-Make the pictures in docs/ again, from made-up figures: venv/bin/python scripts/screenshots.py
+Make the pictures in docs/images/ again, from made-up figures: venv/bin/python scripts/screenshots.py [name ...]
 
-It draws off-screen on settings of its own, so nothing of this machine is in them.
+It draws off-screen on settings of its own, so nothing of this machine is in them. The phone app is photographed in Chrome while this
+script serves it, which needs `pip install playwright`; without it only the pictures of the screen are made.
 """
+import math
 import os
 import random
 import shutil
+import socket
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -19,8 +25,12 @@ FOLDER = Path(tempfile.mkdtemp(prefix="nucdash-"))
 os.environ['NUCDASH_HOME'], os.environ['NUCDASH_SOCKET'] = str(FOLDER), str(FOLDER / 'control.sock')
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT)]
 
+from PyQt6.QtCore import QPointF, Qt  # noqa: E402
+from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
+
+from pairing import PairingManager  # noqa: E402
 
 DAY = 86400
 QUOTES = {'bitcoin': 81234, 'ethereum': 2890.4, 'solana': 142.6}
@@ -56,55 +66,300 @@ def usage(now: float) -> list[dict]:
                 ('codex', "Codex", 3.1e6, (("5 hours", 96, 3), ("Week", 64, 50))))]
 
 
+STORIES = (
+    ("A small computer in the hallway now runs the whole house", "tech", "Example Tech"),
+    ("Night trains return to six more cities next spring", "world", "Example World"),
+    ("Open models get better at saying what they don't know", "ai", "Example AI"),
+    ("The first full map of a river under the ice", "world", "Example World"),
+    ("Why old phones make good weather stations", "tech", "Example Tech"))
+TALK = (
+    ('you', "Is anything wrong with the server?", {'about': "Home"}),
+    ('agent', "No. The processor is at 23% and memory at 44%. The container **paperless** has stopped, and 3 updates are waiting.", {}),
+    ('you', "Let News stay for 5 minutes, and restart paperless", {}),
+    ('did', "News now stays for 5 minutes", {'words': ['page', 'time', 'news', '5m']}),
+    ('ask', "Start the container paperless?", {'words': ['container', 'start', 'paperless'], 'state': 'open'}))
+JOURNAL = (
+    ('INFO', "systemd", "Started Daily apt upgrade and clean activities"), ('INFO', "dockerd", "Container grafana is healthy"),
+    ('WARNING', "kernel", "usb 1-4: device descriptor read took longer than expected"), ('INFO', "sshd", "Server listening on port 22"),
+    ('ERROR', "paperless", "Could not open the consume folder: no such file"), ('INFO', "systemd", "Finished Rotate log files"),
+    ('INFO', "NetworkManager", "eno1: connected"), ('INFO', "cron", "Backup finished in 42 seconds"),
+    ('WARNING', "smartd", "sda: temperature changed from 39 to 41"), ('INFO', "systemd", "Reached target Timer Units"))
+STAGE = 2       # Seconds the slowest thing needs to come to rest
+
+
+class Studio:
+    """The dashboard with made-up figures, and a camera in front of it."""
+
+    def __init__(self, only: list[str]):
+        """only: the names of the pictures to make; empty for all."""
+        self.only, self.out = only, ROOT / 'docs' / 'images'
+        self.out.mkdir(parents=True, exist_ok=True)
+        import agents
+        import away
+        from config import ConfigManager
+        from main import load_fonts
+        agents.installed = list
+        agents.look = lambda: self.found
+        away.Away.__init__.__defaults__ = (str(FOLDER / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.10")
+        self.found = [agents.Found("Claude", "Ready", SimpleNamespace(id='claude', name="Claude", path="")),
+                      agents.Found("Codex", "Not logged in. Run “codex” once in a terminal.", None), agents.Found("Antigravity", "Not installed", None)]
+        self.config = ConfigManager()
+        self.config.set_nested('crypto', 'coins', value=list(QUOTES))
+        self.config.set_nested('reminders', 'before', value=0)
+        load_fonts()
+        from tests.app import SPEAKER, make_app, put_devices, snapshot
+        self.window = make_app(FOLDER)
+        self.window.look_for_agents = lambda then=None: then and then(self.found)
+        self.window._load = lambda work, then=None, failed=None: then and then(work())
+        put_devices(self.window, replace(SPEAKER, title="Slow Rivers", artist="The Example Band"))
+        self.data = self._data(snapshot)
+        self._words()
+        self.window.update_ui(self.data)
+        self.window.bridge.update_data(self.data)
+        self.window.show()
+
+    def _data(self, snapshot) -> dict:
+        now = time.time()
+        calendar = self.window.calendars.add("Home", "https://example.org/calendar.ics")
+        prices = {coin: walk(price, price * 0.0025, trend=0.03, seed=i) for i, (coin, price) in enumerate(QUOTES.items())}
+        data = snapshot(
+            coins=tuple(QUOTES), coin_histories=prices, eurusd_history=walk(1.07, 0.002, trend=0.03), fx={'usd': 1.1012},
+            crypto={coin: {'eur': line[-1], 'eur_24h_change': (line[-1] / line[0] - 1) * 100, 'eur_24h_vol': 1e9, 'eur_market_cap': 1e12}
+                    for coin, line in prices.items()},
+            cpu_history=walk(22, 3, seed=5), ram_history=walk(44, 0.3, seed=6), net_download_history=walk(2.2e6, 3e5, seed=7),
+            net_upload_history=walk(4e5, 6e4, seed=8), usage=usage(now), docker=True, placed=True,
+            news=[{'title': title, 'topic': topic, 'source': source, 'link': f"https://example.org/{i}", 'published': now - 1500 * (i + 1),
+                   'image_url': str(i), 'summary': "A few sentences about what happened, and why it matters to the people who live there."}
+                  for i, (title, topic, source) in enumerate(STORIES)],
+            calendar={'calendars': [{**c, 'why': "", 'at': now} for c in self.window.calendars.all()], 'events': appointments(calendar)},
+            sites=[{'name': name, 'url': f"https://{name.lower()}.example.org", 'up': True, 'ms': ms, 'why': "", 'since': now - 9e5}
+                   for name, ms in (("Blog", 84), ("Shop", 132), ("Photos", 41))])
+        data['system_logs'] = [{'timestamp': datetime.now() - timedelta(minutes=7 * i), 'level': level, 'source': source, 'message': message}
+                               for i, (level, source, message) in enumerate(JOURNAL)]
+        data['weather']['hourly']['temperature_2m'] = [6 - 4 * math.cos((i % 24 - 3) / 24 * 2 * math.pi) for i in range(80)]
+        data['weather']['daily']['time'] = [(date.today() + timedelta(days=i)).isoformat() for i in range(5)]
+        data['weather']['hourly']['precipitation_probability'] = [10] * 80
+        return data
+
+    def _words(self):
+        """What people said to it and asked of it."""
+        window = self.window
+        window.chat.agents = {f.agent.id: f.agent for f in self.found if f.agent}
+        window.chat._talks = {key: type(window.chat.talk)() for key in window.chat.agents}
+        for role, text, more in TALK:
+            window.chat._add(role, text, **more)
+        tomorrow = datetime.combine(date.today() + timedelta(days=1), datetime.min.time()).timestamp()
+        window.reminders.add("Bins out", tomorrow + 8 * 3600, "week")
+        window.reminders.add("Call the plumber", tomorrow + 10.5 * 3600)
+        window.reminders.add("Water the plants", tomorrow + 2 * DAY + 18 * 3600)
+        window.desk.write("Milk\nBatteries for the doorbell\nBirthday card")
+        photos = [dusk(seed) for seed in range(len(STORIES))]
+        window.news_page._pictures.get = lambda url: photos[int(url)] if url else None
+        window.notices.add("Restarted grafana")
+        window.notices.add("The internet connection is back")
+
+    def _wants(self, name: str) -> bool:
+        return not self.only or name in self.only
+
+    def page(self, name: str, page: str = ""):
+        """A picture of a page."""
+        if self._wants(name):
+            self.window.stack.setCurrentIndex(self.window.book.number(page or name))
+            self.window.update_ui(dict(self.data))
+            self._snap(name)
+
+    def sheet(self, name: str, make, page: str = 'home', ready=lambda _sheet: None):
+        """A picture of something that lies over a page. make: gives it; ready: does the rest once it is there."""
+        if self._wants(name):
+            self.window.stack.setCurrentIndex(self.window.book.number(page))
+            sheet = make()
+            sheet.open()
+            ready(sheet)
+            self._snap(name)
+            sheet.reject()
+            QTest.qWait(500)
+
+    def _snap(self, name: str):
+        QTest.qWait(900)
+        self.window.grab().toImage().save(str(self.out / f"{name}.webp"), quality=90)
+
+    def screen(self):
+        """Every picture of the screen itself."""
+        from checkup import checkup
+        from ui.dialogs import (
+            AgentsDialog,
+            BriefingDialog,
+            ContainerDialog,
+            RemindersDialog,
+            SettingsDialog,
+            StationDialog,
+            WeatherDetailDialog,
+            WelcomeDialog,
+        )
+        window = self.window
+        for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai'):
+            self.page(name)
+        window.commands.run(['page', 'add', "Kitchen", 'quarters', 'clock', 'weather', 'note', 'sites'])
+        self.page('own-page', window.book.ids[-1])
+        window.commands.run(['page', 'remove', "Kitchen"])
+
+        def settings(tab):
+            sheet = SettingsDialog(self.config, window, pairing=window.bridge.pairing)
+            sheet.tabs.setCurrentIndex(next(i for i in range(sheet.tabs.count()) if sheet.tabs.tabText(i) == tab))
+            return sheet
+
+        def search(sheet):
+            sheet.words.setText("jazz")
+            sheet.search()
+        found = [{'name': name, 'where': where, 'url': "https://example.org"} for name, where in (
+            ("Example Jazz", "France, 192 kbps"), ("Late Night Jazz", "Canada, 128 kbps"), ("Jazz by the Sea", "Portugal, 128 kbps"),
+            ("Swing Street", "United States, 192 kbps"), ("Piano Bar", "Italy, 128 kbps"), ("Blue Hour", "Germany, 256 kbps"))]
+        brief = window.assistant._brief()
+        for name, make, *more in (
+                ('welcome', lambda: WelcomeDialog(checkup(True, True, ["Claude"], exists=lambda _: True), window)),
+                ('briefing', lambda: BriefingDialog(brief, "A quiet day. Dinner is the only thing left tonight, and it stays dry.", window)),
+                ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
+                ('weather', lambda: WeatherDetailDialog(self.data['weather'], window)),
+                ('reminders', lambda: RemindersDialog(window.reminders, window)),
+                ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Radio")),
+                ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
+                ('agents', lambda: AgentsDialog(window.look_for_agents, window))):
+            self.sheet(name, make, *more)
+        if self._wants('chat'):
+            window.stack.setCurrentIndex(0)
+            window.chat_panel.ask(True)
+            self._snap('chat')
+            window.chat_panel.reject()
+        if self._wants('shade'):
+            QTest.qWait(500)
+            window.shade.open()
+            self._snap('shade')
+            window.shade.reject()
+        if self._wants('night'):
+            QTest.qWait(500)
+            window.darken()
+            self._snap('night')
+            window.light()
+            QTest.qWait(500)
+
+    def phone(self):
+        """The phone app, served by this script and opened in Chrome."""
+        try:
+            import playwright.sync_api  # noqa: F401
+        except ImportError:
+            print("No pictures of the phone: pip install playwright")
+            return
+        import uvicorn
+
+        from api_server import ApiServerThread
+        window = self.window
+        window.stack.setCurrentIndex(0)
+        window.bridge.pairing = PairingManager(str(FOLDER / 'devices.json'))
+        self.cookie = window.bridge.pairing.confirm(*window.bridge.pairing.start("Phone"))
+        with socket.socket() as free:
+            free.bind(('127.0.0.1', 0))
+            self.port = free.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(ApiServerThread(window.bridge).app, host="127.0.0.1", port=self.port, log_level="error"))
+        Thread(target=server.run, daemon=True).start()
+        self.shots, self.trouble = {}, None
+        visit = Thread(target=self._visit, daemon=True)
+        visit.start()
+        while visit.is_alive():
+            QTest.qWait(50)     # The app asks this thread for things
+        if self.trouble:
+            raise self.trouble
+        for name, *parts in (('phone', 'screen', 'media', 'chat'), ('phone-pages', 'containers', 'calendar', 'more'), ('tablet', 'tablet')):
+            if self._wants(name):
+                self._side_by_side([QImage.fromData(self.shots[part]) for part in parts]).save(str(self.out / f"{name}.webp"), quality=90)
+
+    @staticmethod
+    def _side_by_side(images: list[QImage]) -> QImage:
+        gap = 48 if len(images) > 1 else 0
+        whole = QImage(sum(i.width() for i in images) + gap * (len(images) - 1), images[0].height(), QImage.Format.Format_ARGB32)
+        whole.fill(0)
+        p, x = QPainter(whole), 0
+        for image in images:
+            p.drawImage(x, 0, image)
+            x += image.width() + gap
+        p.end()
+        return whole
+
+    def _visit(self):
+        """On a thread of its own: open the app the way a phone does."""
+        from playwright.sync_api import sync_playwright
+        try:
+            with sync_playwright() as play:
+                browser = play.chromium.launch(channel='chrome')
+                for tablet in (False, True):
+                    context = browser.new_context(viewport={'width': 1180, 'height': 760} if tablet else {'width': 390, 'height': 844},
+                                                  device_scale_factor=1.5 if tablet else 2, has_touch=True, is_mobile=not tablet, service_workers='block')
+                    context.add_cookies([{'name': "nuc_device", 'value': self.cookie, 'domain': "127.0.0.1", 'path': "/"}])
+                    view = context.new_page()
+
+                    def plain(route):
+                        # Without a certificate here, the page may not insist on one
+                        answer = route.fetch()
+                        route.fulfill(response=answer, body=answer.text().replace("upgrade-insecure-requests", ""))
+                    # No logos of real stations: only this script answers
+                    view.route(lambda url: "127.0.0.1" not in url, lambda route: route.abort())
+                    view.route(f"http://127.0.0.1:{self.port}/", plain)
+                    view.goto(f"http://127.0.0.1:{self.port}/")
+                    view.wait_for_timeout(STAGE * 1000)
+                    if tablet:
+                        self.shots['tablet'] = view.screenshot()
+                        continue
+                    self.shots['screen'] = view.screenshot()
+                    for place in ('media', 'chat'):
+                        view.click(f'#dock [data-view="{place}"]')
+                        view.wait_for_timeout(STAGE * 500)
+                        self.shots[place] = view.screenshot()
+                    view.click('#dock [data-view="screen"]')
+                    for page in ('containers', 'calendar'):
+                        view.request.post(f"http://127.0.0.1:{self.port}/api/control/page/{page}", headers={'Cookie': f"nuc_device={self.cookie}"})
+                        view.wait_for_timeout(STAGE * 1000)
+                        self.shots[page] = view.screenshot()
+                    view.click('#more')
+                    view.wait_for_timeout(STAGE * 500)
+                    self.shots['more'] = view.screenshot()
+                browser.close()
+        except Exception as e:
+            self.trouble = e
+
+
+def dusk(seed: int) -> QPixmap:
+    """A made-up photo: hills under an evening sky."""
+    chance, photo = random.Random(seed), QPixmap(1280, 720)
+    p = QPainter(photo)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    sky, warm = QLinearGradient(0, 0, 0, 560), (18 + 74 * seed) % 360
+    for at, color in ((0, QColor.fromHsv((warm + 215) % 360, 150, 70)), (0.6, QColor.fromHsv((warm + 330) % 360, 120, 170)),
+                      (1, QColor.fromHsv(warm, 140, 245))):
+        sky.setColorAt(at, color)
+    p.fillRect(photo.rect(), sky)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 240, 215, 230))
+    p.drawEllipse(QPointF(880 - 60 * seed, 330), 46, 46)
+    for depth in range(4):
+        hills, base, phase = QPainterPath(), 400 + 75 * depth, chance.uniform(0, 6)
+        hills.moveTo(0, 720)
+        for x in range(0, 1281, 16):
+            hills.lineTo(x, base + 38 * math.sin(x / (170 - 22 * depth) + phase) + 16 * math.sin(x / 61 + 2 * phase))
+        hills.lineTo(1280, 720)
+        p.fillPath(hills, QColor.fromHsv((warm + 230) % 360, 130, 105 - 24 * depth))
+    p.end()
+    return photo
+
+
 def main():
-    """One picture for each page worth showing, and a few sheets."""
-    config = FOLDER / 'config.json'
-    shutil.copy(ROOT / 'tests' / 'config.json', config)
+    """All pictures, or the ones that were named."""
+    shutil.copy(ROOT / 'tests' / 'config.json', FOLDER / 'config.json')
     qt = QApplication([])
-    import agents
-    import away
-    from config import ConfigManager
-    from main import load_fonts
-    agents.installed = list
-    away.Away.__init__.__defaults__ = (str(FOLDER / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.10")
-    ConfigManager(str(config)).set_nested('crypto', 'coins', value=list(QUOTES))
-    ConfigManager().set_nested('reminders', 'before', value=0)
-    load_fonts()
-    from tests.app import SPEAKER, make_app, put_devices, snapshot
-
-    from checkup import checkup
-    from ui.dialogs import WelcomeDialog
-
-    window, now = make_app(FOLDER), time.time()
-    calendar = window.calendars.add("Home", "https://example.org/calendar.ics")
-    put_devices(window, SPEAKER)
-    prices = {coin: walk(price, price * 0.0025, trend=0.03, seed=i) for i, (coin, price) in enumerate(QUOTES.items())}
-    data = snapshot(
-        coins=tuple(QUOTES), coin_histories=prices, eurusd_history=walk(1.07, 0.002, trend=0.03), fx={'usd': 1.1012},
-        crypto={coin: {'eur': line[-1], 'eur_24h_change': (line[-1] / line[0] - 1) * 100, 'eur_24h_vol': 1e9, 'eur_market_cap': 1e12}
-                for coin, line in prices.items()},
-        cpu_history=walk(22, 3, seed=5), ram_history=walk(44, 0.3, seed=6), net_download_history=walk(2.2e6, 3e5, seed=7),
-        net_upload_history=walk(4e5, 6e4, seed=8),
-        usage=usage(now), docker=True, placed=True,
-        calendar={'calendars': [{**c, 'why': "", 'at': now} for c in window.calendars.all()], 'events': appointments(calendar)})
-    data['weather']['daily']['time'] = [(date.today() + timedelta(days=i)).isoformat() for i in range(5)]
-    data['weather']['hourly']['precipitation_probability'] = [10] * 80
-    window.update_ui(data)
-    window.show()
-    out = ROOT / 'docs'
-    out.mkdir(exist_ok=True)
-    for name in ('home', 'system', 'containers', 'network', 'markets', 'calendar', 'remote', 'ai'):
-        window.stack.setCurrentIndex(window.book.ids.index(name))
-        window.update_ui(dict(data))
-        QTest.qWait(900)
-        window.grab().save(str(out / f"{name}.png"))
-    window.stack.setCurrentIndex(0)
-    for name, sheet in (('welcome', WelcomeDialog(checkup(True, True, ["Claude"], exists=lambda _: True), window)),):
-        sheet.show()
-        QTest.qWait(900)
-        window.grab().save(str(out / f"{name}.png"))
+    studio = Studio(sys.argv[1:])
+    studio.screen()
+    if any(studio._wants(name) for name in ('phone', 'phone-pages', 'tablet')):
+        studio.phone()
     shutil.rmtree(FOLDER, ignore_errors=True)
-    print(f"The pictures are in {out}")
+    print(f"The pictures are in {studio.out}")
     qt.processEvents()
     sys.stdout.flush()
     os._exit(0)      # Without waiting for anything that still runs

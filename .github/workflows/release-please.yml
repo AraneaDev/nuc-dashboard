@@ -1,0 +1,67 @@
+name: Release Please
+
+on:
+  push:
+    branches: [master]
+  # A way back for a release pull request that went stale, or a run that failed.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queued, never cancelled: a run that is tagging a release must finish.
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Nothing is released before every check passed on that very commit.
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  release-please:
+    name: Release PR, and tag and release on merge
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # GitHub starts no checks on a pull request that GITHUB_TOKEN opened, and
+      # master requires them. With the secret RELEASE_PLEASE_TOKEN they start by
+      # themselves; without it, close that pull request and open it again once.
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - if: ${{ steps.release.outputs.release_created }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The released version is the one the dashboard says it is
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: grep -q "^VERSION = \"${TAG#v}\"" src/version.py
+
+  docs-site:
+    name: Publish the documentation of the release
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run docs-site.yml --repo "$GITHUB_REPOSITORY" --ref master -f ref="$TAG"

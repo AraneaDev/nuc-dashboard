@@ -1,0 +1,15 @@
+{
+  "name": "nuc-dashboard-docs-site",
+  "private": true,
+  "description": "Builds the documentation under docs/ as a static site with VitePress.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vitepress build",
+    "dev": "vitepress dev",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

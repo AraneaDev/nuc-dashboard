@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the dashboard for this user, or bring an installed one up to date. Safe to run again.
 #
-#   wget -qO- https://raw.githubusercontent.com/AraneaDev/nuc-dashboard/main/install.sh | bash
+#   wget -qO- https://raw.githubusercontent.com/AraneaDev/nuc-dashboard/master/install.sh | bash
 #                             fetches the program into ~/nuc-dashboard (or NUCDASH_DIR) first, or updates it there
 #   ./install.sh              everything it needs, the phone app's certificate, and starting by itself
 #   ./install.sh --no-start   the same, without starting it by itself
@@ -107,4 +107,4 @@ fi
 id -nG | tr ' ' '\n' | grep -qx docker || ! command -v docker >/dev/null \
     || echo "To see your containers: sudo usermod -aG docker $USER, then restart the machine."
 sudo -n true 2>/dev/null \
-    || echo "Rebooting and installing updates from the screen need sudo without a password. README.md says how, and what it means."
+    || echo "Rebooting and installing updates from the screen need sudo without a password. docs/help/permissions.md says how, and what it means."

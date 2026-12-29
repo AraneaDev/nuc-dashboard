@@ -10,3 +10,6 @@ __pycache__/
 *.log
 # Settings live in ~/.nuc-dashboard; until 1.0 they were here
 /config.json
+node_modules/
+website/.vitepress/dist/
+website/.vitepress/cache/

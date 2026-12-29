@@ -275,7 +275,7 @@ def look(where=None, exists=os.path.exists, sandbox=None) -> list[Found]:
                 boxed = sandbox()
             ready = make is Claude or boxed
             found.append(Found(name, "Ready", make(key, name, path)) if ready else
-                         Found(name, "This system refuses its sandbox (bwrap). README.md says how to allow it."))
+                         Found(name, "This system refuses its sandbox (bwrap). docs/help/permissions.md says how to allow it."))
     return found
 
 

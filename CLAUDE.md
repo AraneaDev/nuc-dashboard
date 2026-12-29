@@ -116,7 +116,8 @@ install.sh               # Installs, updates and removes the service; piped from
 scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
 ├── nucdash-mcp          # The one tool an AI agent gets: it passes commands on
-├── screenshots.py       # The pictures in docs/, with made-up data
+├── screenshots.py       # The pictures in docs/images/, of the screen and the phone, with made-up data
+├── check-doc-kit.mjs    # From the doc-kit: is the README whole, and do the texts follow its rules
 ├── compact-db.py        # Back up and thin out the database (dashboard stopped)
 └── make-certs.sh        # Local CA and certificate for the phone app
 ```
@@ -447,7 +448,14 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_away.py`: Phones away from home: keys, firewalls, who gets in, and what asks for the PIN
 
 ### Documentation
-`test_docs.py` checks that every module, class and public function has a docstring; an override may lean on the one it overrides. Short plain sentences about what isn't obvious, no lists of arguments. Layout and commands are described here, use in `README.md`, the phone app in `MOBILE.md`.
+`test_docs.py` checks that every module, class and public function has a docstring; an override may lean on the one it overrides. Short plain sentences about what isn't obvious, no lists of arguments. Layout and commands are described here, use in `docs/`: one question per page, listed in `docs/README.md`. `README.md` is the short version.
+The site in `website/` is built from the same pages. The banner, the marked top and end of the README and `website/kit/` are made by the doc-kit of
+`AraneaDev/aranea-marketplace` (`npm run sync:doc-kit`); never change them here. Its rules for writing are checked: "you" and "I", never "we", no em dashes,
+no brochure words. This tool has no page on aranea.dev, on purpose. A change of the look means `scripts/screenshots.py` again.
+
+### GitHub
+`master` is protected: work on a branch, open a pull request with a conventional commit as its title (`feat:`, `fix:`, `docs:`, ...), squash it.
+release-please writes `CHANGELOG.md`, the tag and `src/version.py` from those titles, so none of them are changed by hand. `CONTRIBUTING.md` has the rest.
 
 ## Important Notes
 - Requires passwordless sudo for reboot/shutdown/update operations

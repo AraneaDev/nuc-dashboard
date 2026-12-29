@@ -223,7 +223,7 @@ class SystemControl:
     def _run(self, what: str, done: str, *steps: tuple[list[str], int]) -> tuple[bool, str]:
         """Run commands one after the other. steps: each command without sudo, and the seconds it may take."""
         if not self._sudo_available:
-            return False, f"{what} needs sudo without a password. README.md says how."
+            return False, f"{what} needs sudo without a password. docs/help/permissions.md says how."
         try:
             for command, seconds in steps:
                 subprocess.run(['sudo', *command], check=True, timeout=seconds, capture_output=True)

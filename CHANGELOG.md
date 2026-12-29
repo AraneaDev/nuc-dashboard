@@ -1,14 +1,11 @@
 # Changelog
 
-## Unreleased
-- Installing and updating take one line, which also fetches the program.
-
-## 1.0.0
+## 1.0.0 (2026-12-29)
 
 The first version meant for other people's machines.
 
 ### New
-- `install.sh` installs everything for one user, brings an installed version up to date, and can take it out again.
+- One line installs everything for one user, and brings an installed version up to date. `install.sh --remove` takes it out again.
 - The first start shows how to get around, what this machine offers, and asks where the weather is for. `nucdash checkup` shows the same.
 - Choose a place by its name, on Home or in Settings, and Fahrenheit and miles for who wants those.
 - Markets shows the coins you follow, by name or ticker, instead of three fixed ones.
