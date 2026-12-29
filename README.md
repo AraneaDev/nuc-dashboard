@@ -19,27 +19,24 @@ You need Ubuntu 24.04 or newer, or Debian 12 or newer, with a desktop that logs 
 packages yourself.
 
 ```bash
-git clone https://github.com/AraneaDev/nuc-dashboard.git
-cd nuc-dashboard
-./install.sh
+wget -qO- https://raw.githubusercontent.com/AraneaDev/nuc-dashboard/main/install.sh | bash
 ```
 
-That installs what it needs, makes a certificate for the phone app, and starts the dashboard on the screen, now and after every login. The first
-start asks where the weather is for and shows what your machine offers. `scripts/nucdash checkup` shows that again.
+That puts the program in `~/nuc-dashboard`, installs what it needs, makes a certificate for the phone app, and starts the dashboard on the screen, now and after every login. The first
+start asks where the weather is for and shows what your machine offers. `scripts/nucdash checkup` in that folder shows this again.
 
-**Only trying it out?** `./install.sh --no-start`, then `./run.sh --window` opens it in a window on your desktop.
+**Only trying it out?** End that line with `| bash -s -- --no-start`. Then `~/nuc-dashboard/run.sh --window` opens it in a window on your desktop.
+
+**Rather look first?** Clone this repository, read `install.sh`, and run it from there. It does the same.
 
 **A screen that is always on:** turn on automatic login, and turn off the screen lock and the blank screen in your desktop's settings. The
 dashboard goes dark at night by itself.
 
 ### Update and remove
 
-```bash
-git pull && ./install.sh       # Your settings and history stay
-./install.sh --remove          # No longer starts by itself
-```
+To update, run the same line again; your settings and history stay. `~/nuc-dashboard/install.sh --remove` keeps it from starting by itself.
 
-To remove everything, also delete this folder and `~/.nuc-dashboard`. Did you use it away from home? Turn that off first in Settings, Phones.
+To remove everything, also delete `~/nuc-dashboard` and `~/.nuc-dashboard`. Did you use it away from home? Turn that off first in Settings, Phones.
 
 ### Containers
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Installing and updating take one line, which also fetches the program.
+
 ## 1.0.0
 
 The first version meant for other people's machines.

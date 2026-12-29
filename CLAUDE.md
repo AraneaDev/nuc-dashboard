@@ -112,7 +112,7 @@ src/
     ├── board/           # The ten pages and their parts (see below)
     ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
     └── templates/       # Phone app: mobile.html, sw.js, manifest.json
-install.sh               # Installs, updates (`git pull && ./install.sh`) and removes the service
+install.sh               # Installs, updates and removes the service; piped from the internet it fetches the program first
 scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
 ├── nucdash-mcp          # The one tool an AI agent gets: it passes commands on

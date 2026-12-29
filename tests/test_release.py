@@ -1,5 +1,8 @@
 """What other people run into: a first start, another machine, another screen, their own choices."""
 import json
+import os
+import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -313,3 +316,45 @@ class TestWelcome:
         dialog = WelcomeDialog(checkup(True, True, []), app)
         dialog.show_place("Oslo")
         assert dialog.place.text() == "Weather for Oslo"
+
+
+class TestOneLineInstall:
+    """install.sh read from a pipe, with a stand-in for the repository."""
+
+    ROOT = Path(__file__).parent.parent
+
+    @pytest.fixture
+    def pipe(self, tmp_path):
+        repo, home = tmp_path / "repo", tmp_path / "home"
+        (repo / "src").mkdir(parents=True)
+        home.mkdir()
+        (repo / "src" / "main.py").write_text("")
+        (repo / "install.sh").write_text('#!/bin/sh\necho "ran in $(dirname "$0") with $*"\n')
+        (repo / "install.sh").chmod(0o755)
+
+        def git(*words):
+            subprocess.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@example.org', *words], cwd=repo, check=True, capture_output=True)
+
+        def run(*words):
+            return subprocess.run(['bash', '-s', '--', *words], input=(self.ROOT / "install.sh").read_text(), text=True, capture_output=True,
+                                  cwd=home, env={'HOME': str(home), 'PATH': os.environ['PATH'], 'NUCDASH_REPO': str(repo)})
+        git('init', '-q')
+        git('add', '-A')
+        git('commit', '-qm', "one")
+        run.git, run.repo, run.to = git, repo, home / "nuc-dashboard"
+        return run
+
+    def test_fetches_and_later_updates(self, pipe):
+        first = pipe('--no-start')
+        assert first.returncode == 0 and f"ran in {pipe.to} with --no-start" in first.stdout, first.stderr
+        (pipe.repo / "new").write_text("")
+        pipe.git('add', '-A')
+        pipe.git('commit', '-qm', "two")
+        assert pipe().returncode == 0 and (pipe.to / "new").exists()
+
+    def test_leaves_another_folder_alone(self, pipe):
+        pipe.to.mkdir()
+        (pipe.to / "mine").write_text("keep")
+        answer = pipe()
+        assert answer.returncode == 1 and "isn't the dashboard" in answer.stderr
+        assert [f.name for f in pipe.to.iterdir()] == ["mine"]
