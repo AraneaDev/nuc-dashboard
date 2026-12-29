@@ -484,7 +484,7 @@ class TestAgents:
     def test_only_with_permission(self, app, tell):
         tell('page add Desk one calendar')
         app.update_ui(snapshot(calendar=with_events(app.calendars)))
-        app.chat.agents, app.chat._process = {'claude': None}, object()       # As if someone just asked it something
+        app.chat.agents, app.chat._process = {'claude': SimpleNamespace(id='claude', name="Claude")}, object()       # As if someone just asked it something
         try:
             for words in (['show', 'calendar'], ['Show', 'Calendar'], ['SHOW', 'calendar', '']):
                 assert "Dentist" not in json.dumps(app.chat.from_agent(words))
