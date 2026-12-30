@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/AraneaDev/nuc-dashboard/compare/v1.0.0...v1.0.1) (2026-12-30)
+
+
+### Fixes
+
+* keep the window as wide as the screen ([#11](https://github.com/AraneaDev/nuc-dashboard/issues/11)) ([d6540bc](https://github.com/AraneaDev/nuc-dashboard/commit/d6540bccab0273a9d08c1adcb2e9d7c31e574e8e))
+
 ## 1.0.0 (2026-12-29)
 
 The first version meant for other people's machines.
