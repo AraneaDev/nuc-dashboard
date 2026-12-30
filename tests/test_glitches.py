@@ -6,9 +6,11 @@ import pytest
 from PyQt6.QtCore import QByteArray, QObject, QPoint, QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
 from pagebook import Refused
 from phone_state import _state_of_weather
+from tests.app import make_app, snapshot
 from tests.test_touch import app, finger, settle, sheet  # noqa: F401
 from theme import FONT
 from ui.board import HomePage, NavRail, NetworkPage, NewsPage, SystemPage
@@ -242,3 +244,49 @@ def test_adding_a_calendar_keeps_what_is_known_of_the_others(app):
     d.address.setText("https://example.org/b.ics")
     d.add.click()
     assert d._states[key].text().startswith("Read ")
+
+
+def _laid_out():
+    """A size a page asks for reaches the window one layout at a time."""
+    for _ in range(10):
+        QApplication.processEvents()
+
+
+def _on_screen(window, page):
+    window.stack.setCurrentWidget(page)
+    _laid_out()
+
+
+def test_long_program_names_leave_the_window_as_wide_as_the_screen(qapp, tmp_path):
+    """Three busy programs with long names once made the window wider than the screen, and it stayed that way."""
+    window = make_app(tmp_path)
+    page = window.system_page
+    _on_screen(window, page)
+    busy = [{'name': "node-MainThread", 'cpu_percent': cpu, 'memory_percent': 2.6, 'pid': cpu} for cpu in (156, 105, 103)]
+    page.update_data(snapshot(detailed_processes=busy))
+    _laid_out()
+    assert window.width() == 1280
+    assert page.minimumSizeHint().width() <= 1280
+    for _name, share in page._programs:     # The names give way, not the figures
+        assert share.width() >= share.sizeHint().width()
+
+
+def test_a_fast_speed_test_leaves_the_window_as_wide_as_the_screen(qapp, tmp_path):
+    """Long addresses beside a long result."""
+    window = make_app(tmp_path)
+    page = window.network_page
+    _on_screen(window, page)
+    page.update_data(snapshot(local_ip="192.168.100.100", public_ip="203.100.113.117"))
+    page.update_speedtest_results(1940, 1940, 3)
+    _laid_out()
+    assert window.width() == 1280
+    assert page.minimumSizeHint().width() <= 1280
+
+
+def test_no_page_can_stretch_the_window(qapp, tmp_path):
+    """Whatever a page asks for, the screen is as large as it is."""
+    window = make_app(tmp_path)
+    _on_screen(window, window.home_page)
+    window.home_page.setMinimumSize(1500, 900)
+    _laid_out()
+    assert (window.width(), window.height()) == (1280, 720)

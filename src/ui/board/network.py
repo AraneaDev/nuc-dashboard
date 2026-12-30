@@ -60,8 +60,8 @@ class NetworkPage(QWidget):
         foot.addStretch()
         test = QVBoxLayout()
         test.setSpacing(2)
-        self.test_down = lbl("No speed test yet", "title")
-        self.test_detail = lbl("", "note")
+        self.test_down = lbl("No speed test yet", "title", elided=True)
+        self.test_detail = lbl("", "note", elided=True)
         for w in (self.test_down, self.test_detail):
             w.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             test.addWidget(w)
