@@ -5,7 +5,7 @@ While they move, two pictures of the pages slide and the pages themselves stand 
 a frame costs two blits however much is on them. A new drag takes over a running turn.
 """
 
-from PyQt6.QtCore import QEasingCurve, QVariantAnimation, pyqtSignal
+from PyQt6.QtCore import QEasingCurve, QSize, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QPainter, QRegion
 from PyQt6.QtWidgets import QStackedWidget, QWidget
 
@@ -53,6 +53,10 @@ class Pager(QStackedWidget):
         self._turn.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._turn.valueChanged.connect(lambda x: self._place(x))
         self._turn.finished.connect(self._arrived)
+
+    def minimumSizeHint(self) -> QSize:
+        """Nothing: pages fit the screen. A window grows for a page that asks for more, and never shrinks back."""
+        return QSize(0, 0)
 
     # -- which page --------------------------------------------------------------
     def pages(self) -> list[int]:

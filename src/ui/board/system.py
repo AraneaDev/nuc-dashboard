@@ -75,7 +75,7 @@ class SystemPage(QWidget):
         row.addWidget(lbl("Busiest now", "note"), 0, Qt.AlignmentFlag.AlignBottom)
         self._programs = []
         for _ in range(self.BUSIEST):
-            name, share = lbl("", "title"), lbl("", "note")
+            name, share = lbl("", "title", elided=True), lbl("", "note")
             box = QHBoxLayout()
             box.setSpacing(12)
             box.addWidget(name)
