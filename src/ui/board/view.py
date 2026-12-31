@@ -8,7 +8,7 @@ import logging
 
 from PyQt6.QtCore import QRect, QRectF, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QAbstractButton, QWidget
 
 from pagebook import Page
 from readings import KINDS, Value, label, live, split, value
@@ -94,6 +94,13 @@ class _Painted(Drawing):
             draw_text(p, QRectF(0, top + i * high, self.width(), high), line, ink)
 
 
+class _Tap(QAbstractButton):
+    """Lies over a block with a command, so a tap opens what it does."""
+
+    def paintEvent(self, event):
+        """What is under it shows."""
+
+
 class FigureBlock(_Painted):
     """One large number with its name under it."""
 
@@ -115,7 +122,7 @@ class FigureBlock(_Painted):
         p.setFont(name)
         draw_text(p, QRectF(0, high, self.width(), small), self.block.title, MUTED)
         if note:
-            draw_text(p, QRectF(0, high + small, self.width(), small), note, MUTED)
+            draw_text(p, QRectF(0, high + small, self.width(), small), note, _ink(found))
 
 
 class TextBlock(_Painted):
@@ -129,7 +136,7 @@ class TextBlock(_Painted):
             return
         found = self._seen[0] if self._seen else Value(state='waiting')
         good = found.state == 'ok' and not found.lines
-        self.lines(p, top, "\n".join(found.lines) or said(found), _ink(found), px(28 if good else 21))
+        self.lines(p, top, "\n".join(filter(None, [found.text, *found.lines])) or said(found), _ink(found), px(28 if good else 21))
 
 
 class ListBlock(_Painted):
@@ -142,7 +149,7 @@ class ListBlock(_Painted):
             pairs = self.block.reads and split(self.block.reads[0])[0] in ('containers', 'processes')
             return [(*line.rpartition(": ")[::2], MUTED) if pairs else (line, "", TEXT) for line in seen[0].lines]
         if len(seen) == 1:
-            return [(said(seen[0]), "", _ink(seen[0]))]
+            return [(line, "", _ink(seen[0])) for line in (said(seen[0]), *seen[0].lines)]
         return [(label(r), said(found), _ink(found)) for r, found in zip(self.block.reads, seen, strict=True)]
 
     def draw(self, p):
@@ -246,6 +253,7 @@ class ViewPage(QWidget):
 
     wanted = pyqtSignal(str, object)      # Passed on from the widgets
     pressed = pyqtSignal(list)            # The command of a button, as words
+    asked = pyqtSignal(object)            # The Ask of a block that was tapped
 
     def __init__(self, page: Page, thresholds=None, parent=None):
         super().__init__(parent)
@@ -253,6 +261,7 @@ class ViewPage(QWidget):
         self.history_at = 0.0             # When the longer charts were read last
         self.blocks = read(page.blocks)
         self.parts = [self._part(block, thresholds) for block in self.blocks]
+        self.taps = [(self._tap(block.ask), part) for block, part in zip(self.blocks, self.parts, strict=True) if block.ask and not block.wrong]
         self._lay_out()
 
     def _part(self, block: Block, thresholds) -> QWidget:
@@ -267,12 +276,20 @@ class ViewPage(QWidget):
         part.setParent(self)
         return part
 
+    def _tap(self, ask) -> _Tap:
+        tap = _Tap(self)
+        tap.setAccessibleName("What this block runs")
+        tap.clicked.connect(lambda: self.asked.emit(ask))
+        return tap
+
     def _lay_out(self):
         for block, part in zip(self.blocks, self.parts, strict=True):
             place = place_of(block, self.width(), self.height())
             if block.type == 'button' and not block.wrong:
                 place = QRect(place.x(), place.center().y() - TOUCH // 2, place.width(), TOUCH)
             part.setGeometry(place)
+        for tap, part in self.taps:
+            tap.setGeometry(part.geometry())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

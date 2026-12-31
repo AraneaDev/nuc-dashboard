@@ -144,10 +144,11 @@ class Approvals:
         with self._lock:
             self._keep(self._approved, {**self._refused, mark(asks): {'of': [a.print for a in asks], 'used': self._now()}})
 
-    def refused(self, of: str) -> bool:
-        """Whether a person said no to what has this mark."""
+    def refused(self, asks: Iterable[Ask]) -> bool:
+        """Whether a person said no to these together, or to one of them by itself."""
+        marks = {mark(asks := list(asks)), *(mark([a]) for a in asks)}
         with self._lock:
-            return of in self._refused
+            return bool(marks & self._refused.keys())
 
     def used(self, asks: Iterable[Ask]):
         """These stand on a view. What didn't for a month is forgotten."""

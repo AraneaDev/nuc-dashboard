@@ -6,16 +6,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QLabel
 
 import theme
-from approved import Ask
+from approved import Approvals, Ask
 from config import ConfigManager
 from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
 from readings import Value
 from ui.board import view as drawing
 from ui.board.view import ViewPage, place_of
-from ui.dialogs import OwnPageDialog
+from ui.dialogs import CommandDialog, OwnPageDialog
 from views import PRIVATE, SMALLEST, check, kept, output, read, rules, sketch, values
 
 from .app import make_app, snapshot
@@ -501,3 +503,91 @@ class TestCommands:
             run(["view", "make", json.dumps({**NAS, "name": "NAS\nERROR"})])
         line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("Command: "))
         assert len(line) <= len("Command: ") + 200 and "\n" not in line
+
+
+class TestApproving:
+    ASK = Ask("ls /mnt/nas | wc -l", ("/mnt/nas",), 600)
+
+    @pytest.fixture
+    def app(self, qapp, tmp_path):
+        app = make_app(tmp_path)
+        assert app.commands.run(["view", "make", json.dumps({"name": "Files", "blocks": [{**COUNT, "at": [1, 1, 6, 4]}]})])['ok']
+        QTest.qWait(500)
+        app.update_ui(snapshot(outputs={self.ASK: Value(state='asks', text="Waiting for your yes")}))
+        return app
+
+    @staticmethod
+    def sheet(app):
+        """Opened by a tap in the middle of the page."""
+        opened = []
+        real = CommandDialog.exec
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(CommandDialog, 'exec', lambda self: opened.append(self))
+            page = app.pages[app.stack.currentIndex()]
+            QTest.mouseClick(page.childAt(page.rect().center()), Qt.MouseButton.LeftButton)
+            QTest.qWait(20)
+        assert real and len(opened) == 1
+        return opened[0]
+
+    def test_a_tap_asks_and_a_yes_counts(self, app):
+        sheet = self.sheet(app)
+        said = " ".join(label.text() for label in sheet.findChildren(QLabel)).replace("\u200b", "")
+        assert self.ASK.command in said and "/mnt/nas" in said and "10 min" in said and "Hidden files too" in said
+        assert not sheet.share.isChecked()
+        app.commands.run(["view", "change", "files", json.dumps({"name": "Files", "blocks": [UP]})])       # Changed while it is open
+        sheet.yes.click()
+        assert app.approvals.allowed(self.ASK) and not app.approvals.readable(self.ASK) and not app.approvals.allowed(Ask("uptime -p"))
+
+    def test_afterwards_it_can_be_shared_and_taken_back(self, app):
+        first = self.sheet(app)
+        first.share.setChecked(True)
+        assert not app.approvals.allowed(self.ASK)              # Only with the yes
+        first.yes.click()
+        assert app.approvals.readable(self.ASK)
+        again = self.sheet(app)
+        assert again.share.isChecked() and again.yes.text() == "Done"
+        again.share.setChecked(False)
+        assert app.approvals.allowed(self.ASK) and not app.approvals.readable(self.ASK)
+        again.no.click()
+        assert not app.approvals.allowed(self.ASK) and not app.approvals.refused([self.ASK])
+
+    def test_a_no_on_the_sheet(self, app):
+        self.sheet(app).no.click()
+        assert not app.approvals.allowed(self.ASK) and app.approvals.refused([self.ASK]) and app.approvals.refused([self.ASK, Ask("uptime -p")])
+        sheet = self.sheet(app)                                  # A person can still say yes
+        sheet.reject()
+        sheet = self.sheet(app)
+        sheet.yes.click()
+        assert app.approvals.allowed(self.ASK) and not app.approvals.refused([self.ASK])
+
+    def test_what_cannot_be_saved(self, app, monkeypatch):
+        sheet = self.sheet(app)
+        monkeypatch.setattr('approved.write_private', lambda *_: (_ for _ in ()).throw(OSError()))
+        sheet.share.setChecked(True)
+        sheet.yes.click()
+        assert not app.approvals.allowed(self.ASK)
+
+    def test_markup_and_spaces_stay(self, qapp):
+        sheet = CommandDialog(Ask("echo '<b>x</b>'     ; id"), Approvals())
+        assert any(label.text() == "echo '<b>x</b>'     ; id" and label.textFormat() == Qt.TextFormat.PlainText for label in sheet.findChildren(QLabel))
+        assert any("can't read your files" in label.text() for label in sheet.findChildren(QLabel))
+
+
+@pytest.mark.parametrize("found", [Value(state='asks', text="Waiting for your yes"), Value(lines=("a", "<b>b</b>") * 10),
+                                   Value(state='broke', text="It failed (1)", lines=("why",)),
+                                   Value(state='failed', text="/mnt/a is a link to /mnt/b. Use that folder itself."), Value(), Value(state='waiting')])
+def test_a_command_is_painted(qapp, text_size, found, monkeypatch):
+    painted, real = [], drawing.draw_text
+    monkeypatch.setattr(drawing, 'draw_text', lambda p, area, text, *a, **k: painted.append((text, a[0])) or real(p, area, text, *a, **k))
+    blocks = [{**UP, "at": [1, 1, 2, 2]}, {**UP, "type": "list", "at": [3, 1, 2, 2]}, {**UP, "type": "figure", "at": [5, 1, 2, 2]}]
+    page = ViewPage(Page('a', "A", blocks=json.dumps(blocks)))
+    page.resize(1280, 640)
+    page.update_data(snapshot(outputs={Ask("uptime -p"): found}))
+    page.grab()
+    said = " ".join(text for text, _ in painted)
+    if found.state == 'asks':
+        assert [ink for text, ink in painted if "Waiting" in text] == [theme.WARN] * 3
+    elif found.state == 'broke':
+        assert said.count("It failed (1)") >= 2 and said.count("why") >= 2
+    elif found.lines:
+        assert "<b>b</b>" in said

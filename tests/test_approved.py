@@ -103,6 +103,8 @@ def test_a_no_holds_until_a_yes(tmp_path):
     kept, both = Approvals(path), mark([COUNT, other])
     assert mark([other, COUNT]) == both != mark([COUNT]) and len(both) == 8
     kept.refuse([COUNT, other])
-    assert Approvals(path).refused(both) and not kept.refused(mark([COUNT]))
+    assert Approvals(path).refused([other, COUNT]) and not kept.refused([COUNT])
     kept.allow(other)
-    assert not kept.refused(both)
+    assert not kept.refused([COUNT, other])
+    kept.refuse([other])
+    assert kept.refused([other]) and kept.refused([COUNT, other]) and not kept.refused([COUNT])

@@ -8,6 +8,11 @@ import time
 from datetime import datetime
 
 
+def breakable(text: str) -> str:
+    """With places in long words where a line may end, which don't show."""
+    return re.sub(r"(\S{20})(?=\S)", "\\1\u200b", text)
+
+
 def fmt_bytes(n: float, digits: int = 1) -> str:
     """In steps of 1000, as disks and networks are sold. digits only counts from MB up."""
     n = float(n or 0)

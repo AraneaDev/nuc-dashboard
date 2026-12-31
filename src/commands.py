@@ -19,6 +19,7 @@ from options import OPTIONS, option, switch, value_of, value_text
 from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
 from readings import offered
 from reminders import USE, read_when, when_words
+from ui.board.wording import breakable
 from ui.dialogs import KINDS, kind_name
 from views import check, kept, rules, sketch
 from voices import choices
@@ -30,7 +31,6 @@ Command = namedtuple('Command', "level usage about run")
 # asks: an agent may not take it back, as doing the opposite needs a yes
 Undo = namedtuple('Undo', "number what changes back asks", defaults=(None, False))
 MOST_UNDO = 30
-BREAK = "\\1\u200b"         # After a piece of a long name: a line may end here
 LONGEST_LOGGED = 200        # Characters of a command
 # Settings an agent can't change by itself, as they send or tell things to others
 ASKS = ('voice.server', 'voice.appointments', 'assistant.logins')
@@ -506,8 +506,7 @@ class Commands:
         name, action = ' '.join(rest[1:]), rest[0].capitalize()
         # The title is one line, so the text under it has the whole name, with places to break it
         said = {'Start': "starts", 'Stop': "stops", 'Restart': "restarts"}[action]
-        whole_name = re.sub(r"(\S{20})", BREAK, name)
-        return f"{action} the {kind} {name}?", f"The button {said} {whole_name}.", action
+        return f"{action} the {kind} {name}?", f"The button {said} {breakable(name)}.", action
 
     # -- settings -----------------------------------------------------------------------
     def _get(self, key=None):

@@ -23,7 +23,7 @@ import agents
 import lines
 from agents import installed as installed_agents
 from api_server import ApiServerThread, RemoteBridge
-from approved import Approvals
+from approved import Approvals, Ask
 from assistant import Assistant
 from attention import Attention
 from away import Away
@@ -94,6 +94,7 @@ from ui.dialogs import (
     AwayDialog,
     CalendarDialog,
     CalendarsDialog,
+    CommandDialog,
     CryptoDetailDialog,
     DayDialog,
     FolderDialog,
@@ -509,6 +510,7 @@ class DashboardApp(QMainWindow):
                 if page.blocks:
                     # After the click is done: the answer may replace the button
                     widget.pressed.connect(lambda words: QTimer.singleShot(0, lambda: self.press(words)))
+                    widget.asked.connect(lambda what: QTimer.singleShot(0, lambda: self.show_command(what)))
                 else:
                     widget.place_wanted.connect(lambda place, k=key: self.choose_widget(k, place))
             self._own_pages[key] = widget
@@ -540,6 +542,10 @@ class DashboardApp(QMainWindow):
         answer = self.commands.run(words)
         if not answer['ok'] or words[0].lower() in SAID_BACK:       # The rest shows by itself
             self.tell(answer['text'], alarm=not answer['ok'])
+
+    def show_command(self, what: Ask):
+        """The sheet on which a person reads a command of a view, and says yes or no."""
+        CommandDialog(what, self.approvals, (self._last_data or {}).get('no_commands') or "", self).exec()
 
     def _open_from_widget(self, kind: str, what):
         """A tap on a widget opens what is behind it."""
