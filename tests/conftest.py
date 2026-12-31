@@ -17,6 +17,12 @@ def no_program(command, *_args, **_more):
     raise probes.Failed(command[0])
 
 
+def no_box(*_args):
+    """In place of sandbox.run."""
+    from sandbox import NoBox
+    raise NoBox("Not in tests.")
+
+
 @pytest.fixture(scope='session', autouse=True)
 def fonts(qapp):
     """Sizes and wrapping depend on them, so every test sees what the dashboard shows."""
@@ -50,6 +56,9 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(away.Away.__init__, '__defaults__', (str(tmp_path / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.50"))
     from logic import probes  # Nor what is on this machine
     monkeypatch.setattr(probes, 'run', no_program)
+    import sandbox  # Nor run anything in the box, which test_sandbox.py does
+    monkeypatch.setattr(sandbox, 'run', no_box)
+    monkeypatch.setattr(sandbox, 'missing', lambda: "Not in tests.")
     yield
     from tests.app import OPEN, put_away
     while OPEN:
