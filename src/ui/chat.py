@@ -2,7 +2,7 @@
 The chat with an agent, on the right half of the screen, so the page it changes stays in view.
 """
 
-from PyQt6.QtCore import QRect, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QRect, QRectF, Qt, QTimer
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
@@ -39,12 +39,10 @@ def _words(text: str, role: str = "body", markdown: bool = False) -> QLabel:
 class _Entry(QWidget):
     """One message. It is built once; only its text grows. A new state asks for a new entry."""
 
-    def __init__(self, message: dict, chat, read):
-        """read(number): someone wants to hear it, or no more of it."""
+    def __init__(self, message: dict, chat):
         super().__init__()
         self.look = self.look_of(message)
         self.buttons = {}       # By their text
-        self.sound = None       # The button that reads an answer aloud
         number, role = message['id'], message['role']
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -85,30 +83,20 @@ class _Entry(QWidget):
         else:
             self.label = _words(message['text'], "body" if role == 'agent' else "meta", role == 'agent')
             row.addWidget(self.label, 1)
-            if message['read']:
-                self.sound = SignButton('sound', "Read aloud", TOUCH)
-                self.sound.clicked.connect(lambda: read(number))
-                row.addWidget(self.sound, 0, Qt.AlignmentFlag.AlignTop)
-        self.follow(message)
 
     @staticmethod
     def look_of(message: dict) -> tuple:
         """What decides how it is built. When this changes, the entry is made anew."""
-        return message['role'], message['state'], message['undo'], bool(message['read'])
+        return message['role'], message['state'], message['undo']
 
     def _button(self, layout, text, tone, act, stretch=0):
         b = self.buttons[text] = button(text, tone, TOUCH)
         b.clicked.connect(lambda: act())
         layout.addWidget(b, stretch)
 
-    def follow(self, message: dict):
-        """The text that grew, and whether it is being read."""
-        if message['text'] != self.label.text():
-            self.label.setText(message['text'])
-        if self.sound:
-            now = message['read'] == 'now'
-            self.sound.set_sign('stop' if now else 'sound')
-            self.sound.setAccessibleName("Stop reading" if now else "Read aloud")
+    def set_text(self, text: str):
+        if text != self.label.text():
+            self.label.setText(text)
 
 
 class ChatPanel(Slab):
@@ -118,8 +106,6 @@ class ChatPanel(Slab):
     called = "The assistant"  # On a phone
     keep = True
     dim = 0.35
-
-    read_wanted = pyqtSignal(int)       # An answer to hear, or to stop, by its number
 
     def __init__(self, host, chat, looking_at=None):
         """looking_at: gives the name of what is on the screen and what it shows."""
@@ -259,9 +245,9 @@ class ChatPanel(Slab):
             entry.deleteLater()
         for place, (number, message) in enumerate(messages.items(), 1):     # After the stretch
             if number in self._entries:
-                self._entries[number].follow(message)
+                self._entries[number].set_text(message['text'])
             else:
-                entry = self._entries[number] = _Entry(message, self._chat, self.read_wanted.emit)
+                entry = self._entries[number] = _Entry(message, self._chat)
                 self.list.insertWidget(place, entry)
         self.scroll.setVisible(bool(messages))
         self.start.setVisible(not messages)

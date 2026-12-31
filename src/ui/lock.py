@@ -153,8 +153,6 @@ class LockScreen(Slab):
     dim = 0.0
     keep = True
 
-    locked = pyqtSignal()
-
     def __init__(self, store: PinStore, parent=None):
         panel = Backdrop()
         super().__init__(parent, panel, QRect(SCREEN))
@@ -187,7 +185,6 @@ class LockScreen(Slab):
 
     def lock(self):
         """Cover the screen, with the clock running."""
-        self.locked.emit()
         self._show_front()
         self._show_time()
         self._tick.start(1000)

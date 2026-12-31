@@ -278,8 +278,7 @@ These things show on the NUC; phones get no notifications.
 Making a sentence takes as long as saying it on this machine, so `Assistant._look_at_clock` has reminders and the briefing made ahead; sounds stay a
 day in `~/.nuc-dashboard/voice/said`. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
 packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
-`voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. `read()` says an answer
-from the chat sentence by sentence (`sentences()`), a few made ahead, and removes the sounds after; by itself only with `voice.chat`, and not once `Talk.events` is set. An agent needs a yes for
+`voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
 `commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
 
 ### Lock
@@ -433,7 +432,7 @@ DashboardApp.update_ui
 - `photos`: `seconds` each photo stays
 - `music`: `enabled`, `folders` (lines with a name and a path, at most six), `skip` (names of folders to leave out)
 - `radio`: `stations`, lines with a name and an address (empty = standard list)
-- `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `server`, `volume`, `chat`, `appointments`
+- `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `server`, `volume`, `appointments`
 - `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
 - `services`: `check_list`, the systemd services that give an alert when they stop (of the usual ones only those installed)
 - `news`: Feeds, one line each (empty = standard list)

@@ -27,14 +27,11 @@ scripts/nucdash set voice.enabled on
 | A reminder | When it is due, also at night. With the screen locked it only says that there is one |
 | A finished timer | When it ends |
 | An urgent alert | When a service or container stops, the disk is nearly full or the processor runs hot. The same one at most once an hour |
-| An answer in the chat | When you tap the speaker beside it. With **Read chat answers** it also reads the start of each new answer by itself |
 | An appointment | Only with **Say appointments too**, as anyone in the room hears it |
 
 Except for reminders it is silent during the hours of the dark screen, once nobody has touched the dashboard for a while. **Mute voice** in the shade keeps it silent until you tap it again.
 
 Radio on the NUC gets softer while it speaks. Radio on a TV or another speaker doesn't.
-
-A tap reads the whole answer, without code, tables and web addresses, and another tap stops it. On your phone the same button lets the machine at home speak, not the phone. By itself it only reads while the chat is open on the screen, and never when the assistant looked at your calendar, unless **Say appointments too** is on. Closing the chat or asking something new ends it.
 
 The screen always shows the message first. The voice can come some seconds later on a slow machine.
 

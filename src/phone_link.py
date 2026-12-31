@@ -123,8 +123,6 @@ class PhoneLink(QObject):
             chat.answer(body['id'], body['yes'])
         elif action == 'undo':
             chat.undo(body['id'])
-        elif action == 'read':
-            self._app.read_answer(body['id'])
         elif action == 'agent':
             chat.choose(body['agent'])
         else:
