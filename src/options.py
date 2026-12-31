@@ -124,6 +124,7 @@ OPTIONS = {
     'voice.muted': Option("Keep the voice silent for now", False),
     'voice.engine': Option("What speaks: a model on this machine, or a speech server elsewhere", 'kokoro', choices=tuple(ENGINES)),
     'voice.voice': Option("Which voice, such as bm_george", 'bm_george', word=r"[\w.\-]{1,80}"),
+    'voice.name': Option("What the voice calls itself", "", word=r"[^\W\d_][^\W\d_ '.\-]{0,19}"),
     'voice.server': Option("Address of a speech server, for the engine “server”", "", word=r"https?://\S{1,300}"),
     'voice.volume': Option("How loud the voice is, within the volume of the system (%)", 90, 5, 100),
     'voice.appointments': Option("Say appointments aloud as well, for anyone in the room to hear", False),

@@ -17,7 +17,7 @@ import speaker
 import voice as voice_module
 import voices
 from config import ConfigManager
-from lines import TIMER_OVER, expected
+from lines import BACK, GOOD_NIGHT, NOTED, SAMPLE, TIMER_OVER, WILL_REMIND, YES, expected, ways
 from tests.app import make_app
 from ui.dialogs import VoiceDialog
 from voice import Voice, ask_server, speakable
@@ -356,6 +356,44 @@ class TestLines:
         assert not any("Once" in f or "Memory" in f for f in found)
 
 
+class TestAnswers:
+    """Short words that something arrived."""
+
+    def test_another_way_each_time(self, v, monkeypatch):
+        v.keep([YES])
+        assert len(v._engine.made) == len(YES)
+        ways_said = [v._way(YES) for _ in range(20)]
+        assert set(ways_said) == set(YES) and all(a != b for a, b in zip(ways_said, ways_said[1:]))
+
+    def test_at_once_or_not_at_all(self, v):
+        v.answer(YES)
+        assert v.said == [] and v._engine.made == []        # Not made yet: too late is worse than nothing
+        v.keep([YES, NOTED])
+        v.answer(YES)
+        assert v._playing == 'answer'
+        v.stop()
+        v.answer(NOTED)         # Five things in a row
+        assert len(v.said) == 1
+        v._answered -= 60
+        v.say("Fire.", 'alert')
+        v.answer(NOTED)         # Not over something else
+        assert [kind for _, kind in v.said] == ['answer', 'alert']
+        v.stop()
+        v.night = True
+        v.answer(NOTED)
+        assert not v._playing
+        v.answer(NOTED, at_night=True)
+        assert v._playing == 'answer'
+
+    def test_its_name(self, v, config):
+        assert not any("{" in w for w in ways(BACK)) and len(ways(BACK, "Ada")) == len(ways(BACK)) + 1
+        config.set_nested('voice', 'name', value="Ada")
+        v.keep([BACK, SAMPLE])
+        assert "Ada here. The dashboard is ready again." in v._engine.made
+        v.sample()
+        assert v._playing == 'sample' and "Ada (George, British)" in v.state
+
+
 class TestWindow:
     def words(self, app):
         return [text for text, _ in app.voice.said]
@@ -381,7 +419,7 @@ class TestWindow:
 
     def test_the_timer_and_alerts(self, app):
         app._timer_over("The timer is over: 5 min")
-        assert self.words(app) == [TIMER_OVER]
+        assert len(self.words(app)) == 1 and app.voice._playing == 'timer'
         app.voice.stop()
         app.assistant.hear("HIGH CPU LOAD: 99%")        # Not urgent
         app.assistant.hear("DISK FULL: 97.0%")
@@ -408,6 +446,48 @@ class TestWindow:
         app.voice.stop()
         app._say_hello()        # It keeps restarting
         assert not app.voice._playing
+
+    def test_answers_a_phone(self, app):
+        app.assistant._look_at_clock()
+
+        def heard(ask):
+            app.voice.stop()
+            app.voice._answered -= 60
+            before = len(app.voice.said)
+            ask()
+            return [kind for _, kind in app.voice.said[before:]]
+        app._execute_async_action = lambda *a, **k: None
+        phone = app.phone
+        assert heard(lambda: phone._container('restart', app._last_data['containers'][0]['id'])) == ['answer']
+        assert heard(lambda: phone._system('restart-docker')) == ['answer']
+        assert heard(lambda: phone.desk('timer', 300)) == heard(lambda: phone.desk('note', "Milk")) == ['answer']
+        assert app.voice._last_way[NOTED] in NOTED
+        tomorrow = time.strftime("%Y-%m-%dT08:00", time.localtime(time.time() + 86400))
+        assert heard(lambda: phone.reminder('add', {'text': "Bins", 'at': tomorrow, 'every': ""})) == ['answer']
+        assert app.voice._last_way[WILL_REMIND]
+        assert heard(lambda: phone.reminder('add', {'text': "Bins", 'at': "never", 'every': ""})) == []      # It was refused
+        assert heard(lambda: phone.desk('stop', None)) == [] and heard(lambda: phone.steer('scroll', 1)) == []
+
+    def test_says_how_it_ended_when_it_took_a_while(self, app, qtbot, monkeypatch):
+        app._execute_async_action(lambda: True, "Working…")
+        qtbot.wait(150)
+        assert app.voice.said == []
+        monkeypatch.setattr('main.A_WHILE_S', 0)
+        app._execute_async_action(lambda: True, "Working…")
+        qtbot.waitUntil(lambda: app.voice._playing == 'result')
+        app.voice.stop()
+        monkeypatch.setattr('main.A_WHILE_S', 20)
+        app._execute_async_action(lambda: False, "Working…")
+        qtbot.waitUntil(lambda: app.voice._playing == 'result')
+
+    def test_good_night(self, app, monkeypatch):
+        app.assistant._look_at_clock()
+        monkeypatch.setattr(app, '_check_night', lambda: None)
+        for hour, wanted in ((14, False), (22, True)):
+            app.night._asked = False
+            app.night._clock = lambda h=hour: time.mktime((2026, 12, 31, h, 0, 0, 0, 0, -1))
+            app.darken()
+            assert (GOOD_NIGHT in app.voice._last_way) is wanted
 
     def test_says_goodbye_first(self, app, qtbot, monkeypatch):
         closed = []
@@ -453,6 +533,14 @@ class TestWindow:
         sheet = VoiceDialog(app.voice, app.config, app.keep_voice, app)
         sheet.show()
         sheet.after.click()
+        sheet.called.setText("Ada")
+        sheet.called.editingFinished.emit()
+        assert app.config.get_nested('voice', 'name') == "Ada"
+        sheet.called.setText("<b>")
+        sheet.called.editingFinished.emit()
+        assert app.config.get_nested('voice', 'name') == "Ada" and "letters" in sheet.state.text()
+        sheet.called.setText("")
+        sheet.called.editingFinished.emit()
         assert app.voice.chosen.voice == 'bm_daniel' and sheet.name.text() == "Daniel, British"
         sheet.before.click()
         sheet.before.click()

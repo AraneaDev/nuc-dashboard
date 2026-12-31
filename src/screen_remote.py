@@ -11,6 +11,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QAbstractSpinBox, QLineEdit, QTextEdit
 
+import lines
 from pagebook import Refused
 from ui.board import CALENDAR, LOGS, MARKETS, NETWORK, NEWS, SYSTEM
 from ui.dialogs import PhotoDialog, SharedDialog
@@ -205,6 +206,7 @@ class ScreenRemote(QObject):
         if app.lock_screen.is_open or self._closed_off:
             raise Refused("The dashboard can't show that now. Unlock it or close what is open on it first.")
         app.rotation.hold()
+        app.voice.answer(lines.SHOWN)
         self._shared = {'title': title, 'text': text, 'link': link, 'photo': photo}
         if self._before is None:
             self._show_shared()

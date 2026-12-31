@@ -278,7 +278,8 @@ These things show on the NUC; phones get no notifications.
 `Voice` repeats aloud what the screen shows already: reminders, the briefing, a finished timer and urgent alerts (`say(text, kind, at_night)`).
 Making a sentence takes as long as saying it on this machine, so nothing that waits for an answer is spoken: the chat was tried and taken out.
 What is said in the same words each time stands in `lines.py`; `Voice.keep()` makes those one by one and keeps them in `~/.nuc-dashboard/voice/lines`.
-`Assistant._look_at_clock` also has reminders and the briefing made ahead; those stay a day in `voice/said`. `last_words()` speaks before a restart, and never holds one up. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
+`Assistant._look_at_clock` also has reminders and the briefing made ahead; those stay a day in `voice/said`. `last_words()` speaks before a restart, and never holds one up.
+A line there is a tuple of ways to say it; `{name}` is `voice.name`. `answer()` acknowledges what a phone asks: only when it is made already, one in 20 seconds, never for volume or page turns. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
 packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
 `voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
 `commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
@@ -434,7 +435,7 @@ DashboardApp.update_ui
 - `photos`: `seconds` each photo stays
 - `music`: `enabled`, `folders` (lines with a name and a path, at most six), `skip` (names of folders to leave out)
 - `radio`: `stations`, lines with a name and an address (empty = standard list)
-- `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `server`, `volume`, `appointments`
+- `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `name`, `server`, `volume`, `appointments`
 - `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
 - `services`: `check_list`, the systemd services that give an alert when they stop (of the usual ones only those installed)
 - `news`: Feeds, one line each (empty = standard list)
