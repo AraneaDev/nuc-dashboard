@@ -56,6 +56,8 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(away.Away.__init__, '__defaults__', (str(tmp_path / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.50"))
     from logic import probes  # Nor what is on this machine
     monkeypatch.setattr(probes, 'run', no_program)
+    import approved  # Nor what a person approved here
+    monkeypatch.setattr(approved, 'FILE', str(tmp_path / 'approved.json'))
     import sandbox  # Nor run anything in the box, which test_sandbox.py does
     monkeypatch.setattr(sandbox, 'run', no_box)
     monkeypatch.setattr(sandbox, 'missing', lambda: "Not in tests.")
