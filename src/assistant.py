@@ -13,6 +13,7 @@ from datetime import datetime
 from PyQt6.QtCore import QObject, Qt, QTimer
 
 import briefing
+import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, question, read_answer, redact
 from errands import Errands
 from options import value_of
@@ -25,7 +26,6 @@ from ui.board.status import SERVICE_NAMES, assess, verdict
 from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
-from voice import TIMER_OVER
 
 logger = logging.getLogger(__name__)
 
@@ -160,13 +160,9 @@ class Assistant(QObject):
             self._app._night_screen.flare()
         voice = self._app.voice
         if not reminder['event']:       # Someone chose this moment, so it is said at night too
-            voice.say("There is a reminder for you." if self._app.lock_screen.is_open else self._reminder_words(reminder), 'reminder', True)
+            voice.say(lines.A_REMINDER if self._app.lock_screen.is_open else lines.reminder(reminder['text']), 'reminder', True)
         elif voice.appointments and not self._app.lock_screen.is_open:
             voice.say(f"At {datetime.fromtimestamp(reminder['at']):%H:%M}: {reminder['text']}.", 'reminder')
-
-    @staticmethod
-    def _reminder_words(reminder: dict) -> str:
-        return f"A reminder: {reminder['text']}."
 
     def done(self, number):
         """From the card or a phone."""
@@ -256,9 +252,7 @@ class Assistant(QObject):
         if head == "SERVICE DOWN":
             self._service_stopped(service_of(about, self._data))
         if is_urgent(message):
-            about = about.strip()
-            self._say_alert(f"{SERVICE_NAMES.get(about.lower(), about.capitalize())} has stopped" if head == "SERVICE DOWN" else
-                            friendly_alert(message).partition(":")[0])
+            self._say_alert(lines.alert(message))
         if not screen:
             return
         self._missed.append((message, now))
@@ -273,7 +267,7 @@ class Assistant(QObject):
         now = time.time()
         if now - self._spoken.get(words, 0) > FLARE_AGAIN_S:
             self._spoken[words] = now
-            self._app.voice.say(f"{words}.", 'alert')
+            self._app.voice.say(words, 'alert')
 
     def after_waking(self):
         """Someone touched the dark screen: bring them to what is wrong."""
@@ -312,7 +306,7 @@ class Assistant(QObject):
     # ----------------------------------------------------------------- looking into problems
     def _container_stopped(self, container: str, name: str):
         c = next((c for c in self._data.get('containers') or [] if c['id'] == container), {})
-        self._say_alert(f"{name} stopped by itself")
+        self._say_alert(lines.container_stopped(name))
         problem = Remark(f"container:{name}", f"{name} stopped by itself", f"It ended with code {c['exit_code']}." if c.get('exit_code') else "",
                          'containers', ('container', 'start', name), f"Start {name}", 'fault')
         self._report(problem, f"It ran the image {c.get('image')} and ended with code {c.get('exit_code')}, after {c.get('restarts', 0)} restarts.",
@@ -358,10 +352,11 @@ class Assistant(QObject):
     def _look_at_clock(self):
         """Have the sentences ready before someone gets up."""
         voice = self._app.voice
-        voice.prepare(TIMER_OVER)
+        if self._data:
+            voice.keep(lines.expected(self._data, self.reminders.all()))
         for r in self.reminders.all():
             if not r['due'] and r['at'] - time.time() < PREPARE_S:
-                voice.prepare(self._reminder_words(r))
+                voice.prepare(lines.reminder(r['text']))
         if self._is_morning():
             brief = self._brief()
             if not self._said_at:

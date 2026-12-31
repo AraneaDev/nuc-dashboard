@@ -27,13 +27,17 @@ scripts/nucdash set voice.enabled on
 | A reminder | When it is due, also at night. With the screen locked it only says that there is one |
 | A finished timer | When it ends |
 | An urgent alert | When a service or container stops, the disk is nearly full or the processor runs hot. The same one at most once an hour |
+| Updates | When they are installed, or didn't install |
+| Coming and going | Before a restart or shutdown that someone asked for on the dashboard, and when the dashboard is there again. Not at night, and at most once in ten minutes |
 | An appointment | Only with **Say appointments too**, as anyone in the room hears it |
 
 Except for reminders it is silent during the hours of the dark screen, once nobody has touched the dashboard for a while. **Mute voice** in the shade keeps it silent until you tap it again.
 
 Radio on the NUC gets softer while it speaks. Radio on a TV or another speaker doesn't.
 
-The screen always shows the message first. The voice can come some seconds later on a slow machine.
+What it says in the same words each time is made ahead, once, and kept: the lines above, a line for each container and service that can stop, and reminders that repeat. That takes some minutes after you turn it on or choose another voice; the Voice sheet counts down. Such a line then comes at once.
+
+The screen always shows the message first. Anything new can come some seconds later on a slow machine.
 
 ## Choose what speaks
 

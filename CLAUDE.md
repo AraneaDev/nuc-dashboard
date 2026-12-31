@@ -77,6 +77,7 @@ src/
 ├── speaker.py           # Speaker: radio and people's own music on this machine's own output, in CastHub's list as `here`
 ├── music.py             # Library: people's own music, its index and what stands where in it
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
+├── lines.py             # What the voice says in the same words each time
 ├── voices.py            # The voices to choose from, and downloading one
 ├── tvremote.py          # TvRemote: Android TV remote control and its pairing
 ├── lock.py              # PinStore: the PIN, kept as a hash
@@ -275,8 +276,9 @@ These things show on the NUC; phones get no notifications.
 
 ### Voice
 `Voice` repeats aloud what the screen shows already: reminders, the briefing, a finished timer and urgent alerts (`say(text, kind, at_night)`).
-Making a sentence takes as long as saying it on this machine, so `Assistant._look_at_clock` has reminders and the briefing made ahead; sounds stay a
-day in `~/.nuc-dashboard/voice/said`. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
+Making a sentence takes as long as saying it on this machine, so nothing that waits for an answer is spoken: the chat was tried and taken out.
+What is said in the same words each time stands in `lines.py`; `Voice.keep()` makes those one by one and keeps them in `~/.nuc-dashboard/voice/lines`.
+`Assistant._look_at_clock` also has reminders and the briefing made ahead; those stay a day in `voice/said`. `last_words()` speaks before a restart, and never holds one up. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
 packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
 `voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
 `commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
