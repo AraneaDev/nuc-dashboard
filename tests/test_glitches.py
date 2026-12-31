@@ -20,7 +20,8 @@ from ui.board.hours import HourChart
 from ui.board.news import Pictures, fit_lines
 from ui.board.tvpanel import TvPanel
 from ui.dialogs import CalendarsDialog, NoteDialog, SettingsDialog, SitesDialog
-from ui.dialogs.arrange import GROUP_ROW, ArrangeDialog
+from ui.dialogs.arrange import GROUP_ROW, ArrangeDialog, PageDialog
+from ui.dialogs.groups import GroupDialog
 from ui.lock import PinDialog
 
 GAPS = {'current_weather': {'temperature': 3, 'weathercode': 1},
@@ -161,13 +162,43 @@ def test_moved_pages_leave_no_old_rows(app):
     settle(app)
     old = dict(d.rows)
     order = list(app.book.order)
-    d._moved([order[0], order[2], order[1], order[3], GROUP_ROW, 'calendar'])
+    d._moved([order[0], order[2], order[1], order[3], GROUP_ROW + 'server', 'calendar'])
     assert app.book.order == [order[0], order[2], order[1], *order[3:]]
-    inside = [p for p in order if p in app.book.group]
+    inside = list(app.book.groups[0].pages)
     d._moved_inside(inside[::-1])
-    assert [p for p in app.book.order if p in app.book.group] == inside[::-1] and d.group_grid.keys == inside[::-1]
+    assert list(app.book.groups[0].pages) == inside[::-1] == d.group_grid.keys
     assert d.rows['news'] is not old['news']
     assert not old['news'].isVisible()
+
+
+def test_groups_by_touch(app, monkeypatch):
+    d = ArrangeDialog(app.book, ['cpu', 'ram', 'disk', 'containers'], app)
+    d.open()
+    reading = app.book.add_group("Reading")
+    d._changed()
+    assert set(d.group_chips) == {'server', reading}
+    sheet = PageDialog(app.book, 'news', app)
+    sheet.changed.connect(d._changed)
+    sheet.group_chips[reading].click()
+    assert app.book.group_of('news').id == reading and sheet.group_chips[reading].isChecked()
+    assert GROUP_ROW + reading in d.grid.keys and 'news' not in d.grid.keys
+    d.choose_group(reading)
+    assert d.group_grid.keys == ['news']
+    sheet.group_chips[None].click()
+    assert app.book.group_of('news') is None and d.group_grid.keys == []
+    monkeypatch.setattr('ui.dialogs.groups.ask', lambda *a: True)
+    edit = GroupDialog(app.book, reading, app)
+    edit._delete()
+    d._changed()
+    assert set(d.group_chips) == {'server'}          # And the sheet chose one that is still there
+    assert d.group_grid.keys == list(app.book.groups[0].pages)
+
+
+def test_a_wrong_name_for_a_group_is_told_on_the_sheet(app):
+    d = GroupDialog(app.book, None, app)
+    d.name.setText("News")
+    d._save()
+    assert "already" in d.problem.text() and len(app.book.groups) == 1
 
 
 def test_a_swipe_on_a_closing_sheet_does_not_open_it(app, finger):

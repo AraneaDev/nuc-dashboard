@@ -80,28 +80,28 @@ class TestPageBook:
         assert book.order[:8] == ['home', 'logs', 'controls', 'containers', 'network', 'ai', 'system', 'remote']
         for place in (2, 4, 6, 7, 11):
             book.move('news', place)
-            inside = [book.order.index(p) for p in book.group]
+            inside = [book.order.index(p) for p in book.groups[0].pages]
             assert max(inside) - min(inside) == 5 and book.order[0] == 'home', place
 
     def test_in_and_out_of_server(self, book):
-        book.set_grouped('ai', False)
-        assert book.order[4:] == ['system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.group
-        book.set_grouped('remote', True)
+        book.set_group('ai', None)
+        assert book.order[4:] == ['system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.groups[0].pages
+        book.set_group('remote', 'server')
         assert book.order == ['home', 'markets', 'news', 'system', 'controls', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
         with pytest.raises(Refused):
-            book.set_grouped('home', True)
-        for page in list(book.group):
-            book.set_grouped(page, False)
-        assert book.group == [] and sorted(book.order) == sorted(book.ids)
-        book.set_grouped('news', True)
-        assert book.group == ['news']
+            book.set_group('home', 'server')
+        for page in list(book.groups[0].pages):
+            book.set_group(page, None)
+        assert book.groups[0].pages == () and sorted(book.order) == sorted(book.ids)
+        book.set_group('news', 'server')
+        assert book.groups[0].pages == ('news',)
 
     def test_a_page_of_your_own_under_server(self, book):
         page = book.add("Desk", 'one', ['clock'])
-        book.set_grouped(page, True)
-        assert page in book.group
+        book.set_group(page, 'server')
+        assert page in book.groups[0].pages
         book.remove(page)
-        assert page not in book.group and page not in book.order
+        assert page not in book.groups[0].pages and page not in book.order
         with pytest.raises(Refused):
             book.add("server")
 
@@ -288,7 +288,7 @@ class TestCommands:
         tell("page move server after system", ok=False)
         for _ in range(3):
             tell("undo")
-        assert app.book.order == before and 'ai' in app.book.group
+        assert app.book.order == before and 'ai' in app.book.groups[0].pages
 
     def test_groups_as_commands(self, app, tell):
         assert tell("group add Reading news calendar")['text'] == "Reading is a new group with News and Calendar"

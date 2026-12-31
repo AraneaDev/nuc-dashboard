@@ -60,7 +60,6 @@ WIDGETS = {
     'calendar': "Calendar", 'photo': "Photos",
 }
 MOST_OWN, LONGEST_NAME = 4, 14     # As many as fit the bar at the top
-GROUP, GROUP_NAME = 'server', "Server"      # The pages that share one name in the bar
 SERVER = 'server'                  # The group there is until someone changes that; also the setting from when there was only one
 MOST_GROUPS = 4
 NO_GROUP_NAMES = ('on', 'off', 'none')      # These mean something else in the commands
@@ -279,18 +278,6 @@ class PageBook:
                 at = min(order.index(p) for p in moved)
                 order[at:at] = block
         return order
-
-    # -- the one group from before -----------------------------------------------------
-    @property
-    def group(self) -> list[str]:
-        """The pages under Server."""
-        server = self.find_group(SERVER)
-        return list(server.pages) if server else []
-
-    def set_grouped(self, page: str, on: bool):
-        """Put a page under Server, or back in the bar."""
-        if on != (self.ask(page) in self.group):
-            self.set_group(page, SERVER if on else None)
 
     @property
     def hidden(self) -> list[str]:
