@@ -38,12 +38,14 @@ def sections_of(book: PageBook, page: str) -> list[str]:
     return list(dict.fromkeys(wanted))
 
 
-def about_page(book: PageBook, page: str, state: dict) -> tuple[str, str]:
-    """The name of the page and what it shows."""
+def about_page(book: PageBook, page: str, state: dict, values: list[dict] | None = None) -> tuple[str, str]:
+    """The name of the page and what it shows. values: for a view, what views.values() says of it."""
     if not state.get('ready'):
         raise Refused("The dashboard is still starting.")
     page = book.ask(page)
     shown = {s: _short(state[s]) for s in sections_of(book, page) if state.get(s)}
+    if values is not None:
+        shown['blocks'] = values
     return book.name(page), json.dumps(shown, ensure_ascii=False)[:LONGEST]
 
 

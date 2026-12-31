@@ -75,6 +75,10 @@ CREATE INDEX IF NOT EXISTS idx_process_history_ts ON process_history(timestamp);
 CREATE TABLE IF NOT EXISTS ping_history (
     id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, success INTEGER NOT NULL, latency_ms REAL);
 CREATE INDEX IF NOT EXISTS idx_ping_history_ts ON ping_history(timestamp);
+
+CREATE TABLE IF NOT EXISTS readings (
+    id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, name TEXT NOT NULL, value REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_readings_name ON readings(name, timestamp);
 """
 
 # (table, its time, key in the config section 'database', days when that says nothing)
@@ -90,6 +94,7 @@ RETENTION = (
     ('container_stats', 'timestamp', 'container_stats_retention_days', 7),
     ('process_history', 'timestamp', 'process_retention_days', 3),
     ('ping_history', 'timestamp', 'ping_retention_days', 7),
+    ('readings', 'timestamp', 'readings_retention_days', 7),
 )
 
 
@@ -182,6 +187,20 @@ class DatabaseManager:
             if 0 <= row['bucket'] < points:
                 for k in keys:
                     series[k][row['bucket']] = row[k]
+        return series
+
+    def save_readings(self, values: dict[str, float]):
+        """What the charts on people's views show, by the name of the reading."""
+        self._write('readings', "name, value", list(values.items()))
+
+    def get_reading_buckets(self, name: str, hours: int, points: int = 240) -> list[float | None]:
+        """As get_metrics_buckets, for one reading."""
+        series: list[float | None] = [None] * points
+        start = _ago(hours=hours)
+        for row in self._read("""SELECT CAST((julianday(timestamp) - julianday(?)) * 86400.0 / ? AS INTEGER) AS bucket, AVG(value) AS value
+                FROM readings WHERE name = ? AND timestamp > ? GROUP BY bucket""", start, hours * 3600 / points, name, start):
+            if row['bucket'] >= 0:
+                series[min(row['bucket'], points - 1)] = row['value']
         return series
 
     # -- alerts and speed tests ------------------------------------------------------------

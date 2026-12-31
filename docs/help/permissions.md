@@ -14,10 +14,10 @@ Anyone who may use Docker can become root on that machine. Decide whether you wa
 
 ## Rebooting and updates
 
-The buttons to reboot, shut down, install updates and restart services use `sudo` without a password. To allow exactly those, run `sudo visudo -f /etc/sudoers.d/nuc-dashboard` and put this line in it, with your own user name in place of `you`:
+The buttons to reboot, shut down, install updates and restart services use `sudo` without a password. So do [views](../customize/views.md) that show how healthy a drive is. To allow exactly those, run `sudo visudo -f /etc/sudoers.d/nuc-dashboard` and put this line in it, with your own user name in place of `you`:
 
 ```text
-you ALL=(root) NOPASSWD: /usr/bin/true, /usr/sbin/reboot, /usr/sbin/shutdown now, /usr/bin/apt-get update, /usr/bin/apt-get upgrade -y, /usr/bin/systemctl restart *
+you ALL=(root) NOPASSWD: /usr/bin/true, /usr/sbin/reboot, /usr/sbin/shutdown now, /usr/bin/apt-get update, /usr/bin/apt-get upgrade -y, /usr/bin/systemctl restart *, /usr/sbin/smartctl --version, /usr/sbin/smartctl -H -A -j /dev/*
 ```
 
 Restart the dashboard to let it notice.

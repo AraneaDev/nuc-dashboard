@@ -1,6 +1,6 @@
 # Your own pages
 
-Add up to four pages with the widgets you choose.
+Add up to eight pages with the widgets you choose. For figures, charts and buttons of your own, [let the assistant design one](views.md).
 
 ![A page of its own with four widgets: a clock, the weather, a note and three websites](../images/own-page.webp)
 
@@ -32,6 +32,8 @@ System, Controls, Containers, Network, Logs and AI share one name in the bar: **
 
 You can have four groups. In **Arrange**, open **Groups** to add one, give it another name or delete it. To put a page in a group or take it out, tap that page. The pages of a deleted group go back in the bar.
 
+The bar has room for 15 names, and a group for 14 pages. When the bar is full, put a page in a group first.
+
 Server is a group like the others: rename it, or delete it when you want all names in the bar. A group with one page shows the name of that page.
 
 Holding the bar with the names of the pages opens **Arrange** as well. Carry a page there to another place.
@@ -45,6 +47,7 @@ scripts/nucdash group list
 scripts/nucdash page group markets reading
 scripts/nucdash page group ai none     # AI in the bar itself
 scripts/nucdash page move reading 2    # All pages of the group
+scripts/nucdash page move ai after reading
 scripts/nucdash page add Kitchen quarters clock weather note sites
 scripts/nucdash page time news 5m
 scripts/nucdash page main calendar

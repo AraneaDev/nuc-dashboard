@@ -1,0 +1,336 @@
+"""
+Views: pages that someone describes, an agent for example, and that the dashboard draws itself.
+
+A description is JSON with a name and blocks. Here it is checked, and every block gets its place on a grid. Whoever wrote it
+hears about everything that is wrong at once. The dashboard decides about colours, sizes and letters.
+"""
+
+import json
+import math
+import textwrap
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from functools import lru_cache
+
+import readings
+from pagebook import WIDGETS, Refused, whole
+
+COLUMNS, ROWS = 6, 4
+MOST_BLOCKS, MOST_READS, MOST_LINES = 12, 8, 2
+LONGEST_TITLE, LONGEST_TEXT = 30, 300
+# How much text fits, counted for Large text: characters on a line of 1 and each next column, and lines in 1 and each next row
+LINE, WIDER, LINES, HIGHER, TITLE_LINES = 10, 14, 4, 5, 1.5
+RANGES = {'10m': 0, '24h': 24, '7d': 168}         # As people write it: hours; 0 is the live view
+SMALLEST = {'figure': (2, 1), 'chart': (3, 2), 'list': (2, 2), 'text': (2, 1), 'button': (2, 1), 'widget': (2, 2)}
+FIELDS = {'figure': {'read', 'warn'}, 'chart': {'read', 'range'}, 'list': {'read'}, 'text': {'read', 'text'}, 'button': {'do'},
+          'widget': {'widget'}}
+LONGEST_WORTH = 400                # Characters of one reading that an agent hears
+PRIVATE = "kept private"
+BROKEN = "This block doesn't work any more."
+
+Button = Callable[[list[str]], str | None]         # What is wrong with a button's command
+
+
+@dataclass(frozen=True)
+class Block:
+    """One thing on a view."""
+
+    type: str
+    title: str = ""
+    at: tuple[int, int, int, int] = (0, 0, 0, 0)     # Column and row from 1, then how many of each
+    reads: tuple[str, ...] = ()
+    text: str = ""
+    warn: tuple[str, float] | None = None            # ('>', 85.0): amber above that
+    hours: int = 0
+    do: tuple[str, ...] = ()
+    widget: str = ""
+    wrong: str = ""                                  # Said in its place when it can't be shown
+
+    @property
+    def smallest(self) -> tuple[int, int]:
+        """The columns and rows it needs."""
+        columns, rows = SMALLEST.get(self.type, (1, 1))
+        if self.text:
+            wide = LINE + WIDER * (max(columns, self.at[2]) - 1)
+            lines = sum(len(textwrap.wrap(part, wide)) or 1 for part in self.text.splitlines()) + TITLE_LINES * bool(self.title)
+            rows = min(ROWS, 1 + max(0, math.ceil((lines - LINES) / HIGHER)))
+        return columns, rows + (len(self.reads) > 4)
+
+
+@dataclass(frozen=True)
+class View:
+    """A whole description, checked."""
+
+    name: str
+    group: str
+    blocks: tuple[Block, ...]
+
+
+# -- reading a description ----------------------------------------------------------------
+def _words(value, longest: int) -> bool:
+    return isinstance(value, str) and 0 < len(value.strip()) <= longest and whole(value)
+
+
+def _warn(value) -> tuple[str, float] | None:
+    """From 85, ">85" or "<20"."""
+    sign = '>'
+    if isinstance(value, str):
+        sign, value = (value[0], value[1:]) if value[:1] in ('<', '>') else ('>', value)
+        try:
+            value = float(value)
+        except ValueError:
+            return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or abs(value) > 1e15 or not math.isfinite(value):
+        return None
+    return sign, float(value)
+
+
+def _place(value) -> tuple[int, int, int, int] | None:
+    if not isinstance(value, list) or len(value) != 4 or any(type(n) is not int for n in value):
+        return None
+    column, row, wide, high = value
+    fits = min(value) >= 1 and column + wide - 1 <= COLUMNS and row + high - 1 <= ROWS
+    return (column, row, wide, high) if fits else None
+
+
+def _block(entry, reads: Callable[[str], str | None], button: Button) -> tuple[Block, list[str]]:
+    """A block and everything that is wrong with it."""
+    if not isinstance(entry, dict):
+        return Block('text', wrong=BROKEN), ["A block looks like {\"type\": \"figure\", \"read\": \"cpu\"}."]
+    kind = entry.get('type')
+    if not isinstance(kind, str) or kind not in SMALLEST:
+        return Block('text', wrong=BROKEN), [f"“type” is one of {', '.join(SMALLEST)}."]
+    problems = [f"“{str(k)[:30]}” means nothing on a {kind}." for k in entry if k not in {'type', 'title', 'at'} | FIELDS[kind]]
+    found: dict = {}
+    title = entry.get('title', "")
+    if title != "" and not _words(title, LONGEST_TITLE):
+        problems.append(f"“title” is a text of at most {LONGEST_TITLE} characters.")
+        title = ""
+    if 'at' in entry:
+        place = _place(entry['at'])
+        if place:
+            found['at'] = place
+        else:
+            problems.append(f"“at” is [column, row, columns, rows], on {COLUMNS} columns and {ROWS} rows, counted from 1.")
+    if 'read' in entry:
+        found['reads'], wrong = _reads(kind, entry['read'], reads)
+        problems += wrong
+    elif kind in ('figure', 'chart', 'list'):
+        problems.append("“read” is missing: what it shows.")
+    if kind == 'text' and ('text' in entry) == ('read' in entry):
+        problems.append("Give either “text” or “read”.")
+    elif kind == 'text' and 'text' in entry:
+        if _words(entry['text'], LONGEST_TEXT):
+            found['text'] = entry['text'].strip()
+        else:
+            problems.append(f"“text” has at most {LONGEST_TEXT} characters.")
+    if 'warn' in entry and kind == 'figure':
+        found['warn'] = _warn(entry['warn'])
+        if not found['warn']:
+            problems.append("“warn” is a number, or such as \"<20\" for below it.")
+    if 'range' in entry and kind == 'chart':
+        if isinstance(entry['range'], str) and entry['range'] in RANGES:
+            found['hours'] = RANGES[entry['range']]
+        else:
+            problems.append(f"“range” is one of {', '.join(RANGES)}.")
+    if kind == 'widget':
+        if isinstance(entry.get('widget'), str) and entry['widget'] in WIDGETS:
+            found['widget'] = entry['widget']
+        else:
+            problems.append(f"“widget” is one of {', '.join(WIDGETS)}.")
+    if kind == 'button':
+        words = entry.get('do')
+        if not title:
+            problems.append("A button needs a “title”.")
+        if not isinstance(words, list) or not words or not all(_words(w, readings.LONGEST) for w in words):
+            problems.append("“do” is a command as a list of words, such as [\"page\", \"open\", \"news\"].")
+        else:
+            found['do'] = tuple(words)
+            problems += filter(None, [button(words)])
+    block = Block(kind, " ".join(title.split()) or _title(kind, found), **found)
+    if 'at' in found and any(have < need for have, need in zip(block.at[2:], block.smallest, strict=True)):
+        problems.append(f"It is too small: it needs {block.smallest[0]} columns and {block.smallest[1]} rows.")
+    return replace(block, wrong=BROKEN) if problems else block, problems
+
+
+def _reads(kind: str, given, reads: Callable[[str], str | None]) -> tuple[tuple[str, ...], list[str]]:
+    given = given if isinstance(given, list) else [given]
+    most = {'chart': MOST_LINES, 'list': MOST_READS}.get(kind, 1)
+    if not 1 <= len(given) <= most:
+        return (), [f"“read” has at most {most} on a {kind}." if given else "“read” is empty."]
+    problems = list(dict.fromkeys(filter(None, (reads(r) for r in given))))
+    if not problems and kind in ('figure', 'chart'):
+        problems = [f"“{r}” gives no number, so it can't be on a {kind}." for r in given if readings.split(r)[0] not in readings.NUMBERS]
+    if not problems and kind == 'chart' and len({_unit(r) for r in given}) > 1:
+        problems = [f"“{given[0]}” and “{given[1]}” don't go on one scale. Give each a chart of its own."]
+    return (() if problems else tuple(given)), problems
+
+
+def _unit(reading: str) -> str:
+    """What stands behind its number."""
+    return readings.KINDS[readings.split(reading)[0]].show(1).strip("0123456789. ")
+
+
+def _title(kind: str, found: dict) -> str:
+    """For a block without one: what it shows."""
+    names = [readings.label(r) for r in found.get('reads', ())]
+    return " and ".join(names)[:LONGEST_TITLE] if len(names) == 1 or kind == 'chart' else ""
+
+
+# -- places -------------------------------------------------------------------------------
+def _cells(at) -> set[tuple[int, int]]:
+    column, row, wide, high = at
+    return {(c, r) for c in range(column, column + wide) for r in range(row, row + high)}
+
+
+def _arrange(blocks: list[Block]) -> tuple[list[Block], list[str]]:
+    """Chosen places first; the others follow in order. What is left goes to charts, lists and text, then to figures; a button stays small."""
+    problems, taken = [], {}
+    for i, block in enumerate(blocks):
+        for cell in _cells(block.at) if block.at[2] else ():
+            if cell in taken and f"Block {i + 1} lies over block {taken[cell] + 1}." not in problems:
+                problems.append(f"Block {i + 1} lies over block {taken[cell] + 1}.")
+            taken.setdefault(cell, i)
+    grows, blocks = [i for i, b in enumerate(blocks) if not b.at[2]], list(blocks)
+    for i in grows:
+        wide, high = blocks[i].smallest
+        spot = next(((c, r, wide, high) for r in range(1, ROWS - high + 2) for c in range(1, COLUMNS - wide + 2)
+                     if not _cells((c, r, wide, high)) & taken.keys()), None)
+        if spot is None:
+            problems.append(f"Block {i + 1} has no room left. Take fewer blocks, or make others smaller.")
+            continue
+        blocks[i] = replace(blocks[i], at=spot)
+        taken.update(dict.fromkeys(_cells(spot), i))
+    for some in () if problems else ([i for i in grows if blocks[i].type not in ('figure', 'button')], [i for i in grows if blocks[i].type == 'figure']):
+        _grow(blocks, some, taken)
+    return blocks, problems
+
+
+def _grow(blocks: list[Block], some: list[int], taken: dict):
+    """In turns, a column or a row at a time, until nothing is free next to them."""
+    grown = True
+    while grown:
+        grown = False
+        for i in some:
+            c, r, wide, high = blocks[i].at
+            for bigger in ((c, r, wide + 1, high), (c, r, wide, high + 1)):
+                more = _cells(bigger) - _cells(blocks[i].at)
+                if c + bigger[2] - 1 <= COLUMNS and r + bigger[3] - 1 <= ROWS and not more & taken.keys():
+                    blocks[i], grown = replace(blocks[i], at=bigger), True
+                    taken.update(dict.fromkeys(more, i))
+                    break
+
+
+# -- the whole ----------------------------------------------------------------------------
+def _load(text: str):
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
+def check(text: str, data: dict, button: Button) -> View:
+    """The page that this describes, or Refused with every problem on a line of its own."""
+    given = _load(text)
+    if not isinstance(given, dict):
+        raise Refused("A view is one JSON object with a “name” and “blocks”. “view blocks” has an example.")
+    problems = [f"“{str(k)[:30]}” means nothing here. A view has name, group and blocks." for k in given if k not in ('name', 'group', 'blocks')]
+    name, group, entries = given.get('name'), given.get('group', ""), given.get('blocks')
+    if not _words(name, LONGEST_TEXT):
+        problems.append("“name” is missing.")
+    if not isinstance(group, str):
+        problems.append("“group” is the name of a group.")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MOST_BLOCKS:
+        raise Refused("\n".join([*problems, f"“blocks” is a list of 1 to {MOST_BLOCKS} blocks."]))
+    blocks = []
+    for i, entry in enumerate(entries, 1):
+        block, wrong = _block(entry, lambda r: readings.problem(r, data), button)
+        blocks.append(block)
+        problems += [f"Block {i}: {said}" for said in wrong]
+    if not problems:
+        blocks, problems = _arrange(blocks)
+    if problems:
+        raise Refused("\n".join(problems))
+    return View(name, group, tuple(blocks))
+
+
+def kept(text: str, data: dict, button: Button) -> list[dict]:
+    """The blocks of a description as the config keeps them: each with its place, so it stays there."""
+    return [{**entry, 'at': list(block.at)} for entry, block in zip(_load(text)['blocks'], check(text, data, button).blocks, strict=True)]
+
+
+@lru_cache(maxsize=32)
+def read(text: str) -> tuple[Block, ...]:
+    """The blocks that the config kept. One that makes no sense any more says so in its place."""
+    entries = _load(text)
+    blocks = []
+    for entry in entries[:MOST_BLOCKS] if isinstance(entries, list) else ():
+        block = _block(entry, lambda r: None if _known(r) else BROKEN, lambda words: None)[0]
+        place = _place(entry.get('at')) if isinstance(entry, dict) else None
+        if place and not any(_cells(place) & _cells(b.at) for b in blocks):
+            blocks.append(replace(block, at=place))
+    return tuple(blocks)
+
+
+def _known(reading) -> bool:
+    """What it is about may be gone for a while; that shows in the block."""
+    return isinstance(reading, str) and len(reading) <= readings.LONGEST and readings.split(reading)[0] in readings.KINDS
+
+
+def sketch(view: View) -> str:
+    """The grid in letters, and what each stands for."""
+    letters = {cell: chr(ord('A') + i) for i, b in enumerate(view.blocks) for cell in _cells(b.at)}
+    grid = [" ".join(letters.get((c, r), "·") for c in range(1, COLUMNS + 1)) for r in range(1, ROWS + 1)]
+    return "\n".join([*grid, *(f"{chr(ord('A') + i)}  {b.type}{f': {b.title}' if b.title else ''}" for i, b in enumerate(view.blocks))])
+
+
+def values(blocks, data: dict, logins: bool = False) -> list[dict]:
+    """The title and value of each block. Never events from a calendar, and who logged in only when that is allowed."""
+    def worth(reading):
+        found = readings.value(reading, data)
+        if reading == 'logins' and not logins:
+            return PRIVATE
+        return (found.text or ", ".join(found.lines))[:LONGEST_WORTH] or {'waiting': "no figures yet", 'failed': "no answer"}.get(found.state, "none")
+    told = []
+    for block in blocks:
+        entry = {'title': block.title or WIDGETS.get(block.widget, block.type)}
+        if block.wrong:
+            entry['value'] = block.wrong
+        elif block.type == 'button':
+            entry['button'] = list(block.do)
+        elif block.type == 'widget':
+            entry['value'] = PRIVATE if block.widget == 'calendar' else f"the widget {block.widget}"
+        elif len(block.reads) > 1:
+            entry['value'] = {readings.label(r): worth(r) for r in block.reads}
+        else:
+            entry['value'] = worth(block.reads[0]) if block.reads else block.text
+        told.append(entry)
+    return told
+
+
+def rules(data: dict) -> str:
+    """How to describe a view on this machine, for an agent and for people."""
+    there = readings.offered(data)
+    numbers = [k for k in there if k in readings.NUMBERS]
+    disk = f"disk {there['disk'][1][0]}" if 'disk' in there else "cpu"
+    example = {'name': "My server", 'group': "Home lab", 'blocks': [
+        {'type': 'figure', 'title': "Disk", 'read': disk, 'warn': 85},
+        {'type': 'chart', 'title': "Network", 'read': ["down", "up"], 'range': "24h"},
+        {'type': 'list', 'title': "Now", 'read': ["uptime", "updates"]},
+        {'type': 'button', 'title': "News", 'do': ["page", "open", "news"]}]}
+    lines = [
+        f"A view is a page as JSON: a name, blocks (1 to {MOST_BLOCKS}), and if you like the name of a group in the bar. For example:",
+        json.dumps(example, ensure_ascii=False), "", "Blocks, with the least columns and rows each needs:",
+        "  figure  2x1  one number. read; warn: 85, or \"<20\" for below, turns it amber",
+        f"  chart   3x2  one or two numbers over time. read; range: {', '.join(RANGES)}",
+        f"  list    2x2  up to {MOST_READS} readings with their names (more than 4 need 3 rows), or the lines of one",
+        f"  text    2x1  read, or text of your own of up to {LONGEST_TEXT} characters (longer ones need more rows; “view check” says how many)",
+        "  button  2x1  do: a command as a list of words. What acts on the server asks the person first",
+        f"  widget  2x2  widget: {', '.join(WIDGETS)}", "",
+        f"The page has {COLUMNS} columns and {ROWS} rows. Leave “at” out and the blocks fill the page in order, or choose a place with",
+        f"\"at\": [column, row, columns, rows], counted from 1. A title has at most {LONGEST_TITLE} characters. Everything is plain text.", "",
+        "Readings on this machine:"]
+    for kind, (about, names) in there.items():
+        lines.append(f"  {kind} <{readings.KINDS[kind].thing or kind}>  {about}: {', '.join(names)}" if names else f"  {kind}  {about}")
+    lines += ["", f"A figure or chart takes only numbers: {', '.join(numbers)}.", "Try it with “view check”, then “view make”."]
+    return "\n".join(lines)

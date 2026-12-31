@@ -7,8 +7,8 @@ from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
-from pagebook import HOME, MOST_GROUPS, MOST_OWN, time_text
-from theme import TEXT
+from pagebook import HOME, MOST_GROUPS, MOST_OWN, Refused, time_text
+from theme import FAULT_TEXT, TEXT
 from ui.base import TouchDialog
 from ui.board.draw import alpha
 from ui.board.home import FIGURES, SHOWN_FIGURES
@@ -20,6 +20,7 @@ from .groups import GroupDialog, group_chip
 from .own import OwnPageDialog
 from .parts import with_tabs
 
+ROOM_FOR_HINT = 14        # Rows; with more there is only room for the rows themselves
 GROUP_ROW = "group:"      # Before the id of a group, for its row among the pages
 
 
@@ -93,11 +94,15 @@ class PageDialog(TouchDialog):
         self._chip_row = QHBoxLayout()
         self._chip_row.setSpacing(12)
         col.addLayout(self._chip_row)
+        self.problem = lbl("", "note")
+        self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
+        self.problem.setWordWrap(True)
+        col.addWidget(self.problem)
         v.addWidget(self._places)
         self._fill_groups()
         if any(p.id == page for p in book.own):
             self.add_header_button("Delete page", self._delete, 'fault')
-            self.add_header_button("Name and layout", self._edit)
+            self.add_header_button("Name" if book.pages[page].blocks else "Name and layout", self._edit)
         self._show()
 
     def _fill_groups(self):
@@ -125,8 +130,9 @@ class PageDialog(TouchDialog):
 
     def _delete(self):
         name = self._book.name(self._page)
-        if ask(f"Delete {name}?", "The page goes, with its layout. The widgets stay available for other pages.", "Delete page",
-               self.host):
+        goes = "The page goes, with everything on it." if self._book.pages[self._page].blocks else \
+            "The page goes, with its layout. The widgets stay available for other pages."
+        if ask(f"Delete {name}?", goes, "Delete page", self.host):
             self._book.remove(self._page)
             self.accept()
             self.changed.emit()
@@ -143,6 +149,7 @@ class PageDialog(TouchDialog):
             c.setText(f"Usual, {time_text(book.usual_seconds(page))}" if seconds is None else time_text(seconds))
             c.setChecked(seconds == book.own_seconds(page))
         self.times[0].setEnabled(not main)
+        self.problem.hide()
         group = book.group_of(page)
         for key, c in self.group_chips.items():
             c.setChecked(key == (group.id if group else None))
@@ -166,7 +173,14 @@ class PageDialog(TouchDialog):
         self._tell()
 
     def _put_in(self, group: str | None):
-        self._book.set_group(self._page, group)
+        try:
+            self._book.set_group(self._page, group)
+        except Refused as e:
+            self._show()
+            self.problem.setText(str(e))
+            self.problem.show()
+            self.refit()
+            return
         self._tell()
 
     def _set_between(self, on: bool):
@@ -214,7 +228,8 @@ class ArrangeDialog(TouchDialog):
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(12)
-        v.addWidget(lbl("Tap a page for its time, hold it to move it. Hidden ones stay out of the bar.", "meta"))
+        if len(self._book.ids) - sum(len(g.pages) - 1 for g in self._book.groups if g.pages) <= ROOM_FOR_HINT:
+            v.addWidget(lbl("Tap a page for its time, hold it to move it. Hidden ones stay out of the bar.", "meta"))
         self._row_high = self._row_height(self._book)
         self.grid = SortGrid(2, self._row_high, (36, 6), fixed=1)
         self.grid.reordered.connect(self._moved)

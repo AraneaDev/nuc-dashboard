@@ -353,3 +353,17 @@ def test_the_sheet_of_a_page_that_a_command_removed_closes(app):
     settle(app)
     assert Commands(app).run(["page", "remove", "desk"])['ok']
     assert not d.is_open
+
+
+def test_a_full_bar_is_told_on_the_sheets(app, monkeypatch):
+    for i in range(8):
+        app.book.add(f"Own {i}", 'one')
+    app.book.set_group('ai', None)
+    page = PageDialog(app.book, 'logs', app)
+    page.open()
+    page.group_chips[None].click()
+    assert "full" in page.problem.text() and page.group_chips['server'].isChecked() and not page.group_chips[None].isChecked()
+    monkeypatch.setattr('ui.dialogs.groups.ask', lambda *a: True)
+    group = GroupDialog(app.book, 'server', app)
+    group._delete()
+    assert "no room" in group.problem.text() and app.book.find_group('server')

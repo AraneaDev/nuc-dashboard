@@ -106,3 +106,16 @@ def test_it_works_again_after_close(db):
     db.save_alert('cpu', "HIGH CPU")
     db.close()
     assert len(db.get_alerts_history()) == 1
+
+
+def test_readings_on_a_chart(db):
+    """Averages of equal parts, with nothing where the dashboard was off."""
+    db.save_readings({'ping': 10.0, 'load': 1.0})
+    db.save_readings({'ping': 30.0})
+    with sqlite3.connect(db.path) as raw:
+        raw.execute("INSERT INTO readings (timestamp, name, value) VALUES (datetime('now', '-20 hours'), 'ping', 5), (datetime('now', '-8 days'), 'ping', 1)")
+    found = db.get_reading_buckets('ping', 24, points=24)
+    assert len(found) == 24 and found[-1] == 20.0 and found[3:5].count(5.0) == 1 and found[10] is None
+    assert db.get_reading_buckets('nothing', 24, points=4) == [None] * 4
+    db.cleanup_old_data()
+    assert rows(db, "SELECT COUNT(*) FROM readings") == [(4,)]

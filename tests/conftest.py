@@ -11,6 +11,12 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from config import ConfigManager
 
 
+def no_program(command, *_args, **_more):
+    """In place of probes.run."""
+    from logic import probes
+    raise probes.Failed(command[0])
+
+
 @pytest.fixture(scope='session', autouse=True)
 def fonts(qapp):
     """Sizes and wrapping depend on them, so every test sees what the dashboard shows."""
@@ -42,6 +48,8 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(hearing, 'FOLDER', str(tmp_path / 'hearing'))
     import away  # Nor the firewall, the tunnel or the keys of this machine
     monkeypatch.setattr(away.Away.__init__, '__defaults__', (str(tmp_path / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.50"))
+    from logic import probes  # Nor what is on this machine
+    monkeypatch.setattr(probes, 'run', no_program)
     yield
     from tests.app import OPEN, put_away
     while OPEN:

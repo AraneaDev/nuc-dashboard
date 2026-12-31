@@ -27,13 +27,15 @@ It has one tool: the [commands](../customize/command-line.md) of the dashboard. 
 | Act on the server or a TV, such as restarting a container | It waits for your yes |
 | Reboot, change the PIN or pair a phone | It can't |
 
-Try "put News and Calendar together under Reading", or "take AI out of Server".
+Try "put News and Calendar together under Reading", or "take AI out of Server". It can also [design a page](../customize/views.md): "make a page with my disk and the network of the last day".
 
 ## What it gets to see
 
 Your question, and the page you ask about, go to the company behind the agent. Your calendar stays out of it until you allow that agent to read it: tap the calendar, then **Calendars**.
 
 With **Let the agent help** on, it also writes a few sentences for the briefing. When a container or service stops, it gets the end of that log to look for a cause. Passwords and keys that the dashboard recognizes are taken out first. Turn it off in Settings, **Assistant**.
+
+On a [view](../customize/views.md) it reads the same figures as you, except your calendar and who logged in on this machine. To let it read those logins, ask it to turn on `assistant.logins` and say yes.
 
 ## Let it remember something
 

@@ -22,6 +22,8 @@ Everything is in `~/.nuc-dashboard`: settings, history, reminders, photos and ke
 
 [Your own music](../use/media.md#play-your-own-music) stays where it is. The dashboard keeps a list of the songs and small copies of covers. A paired phone can look through that list, and the assistant can search it.
 
+What stands on a chart of a [view](../customize/views.md) is kept for seven days.
+
 A private calendar link opens the whole calendar. That is why it never goes to a phone, an agent or the log.
 
 ## Who can reach it

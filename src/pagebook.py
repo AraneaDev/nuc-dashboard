@@ -8,12 +8,22 @@ Pages go by their id here and in the config. The number a page has in the pager 
 dashboard runs. Setters check first and raise Refused in plain words; saving is up to the caller.
 """
 
+import json
 import re
 from dataclasses import dataclass, replace
 
 
 class Refused(ValueError):
     """Something that can't be done. The message is meant for people."""
+
+
+def whole(text: str) -> bool:
+    """Whether it can be sent and saved. Half an emoji can't."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -25,6 +35,7 @@ class Page:
     seconds: int | None = None     # None: as long as pages usually stay; 0: only when someone opens it
     layout: str = ""               # For pages made of widgets: AI, and the ones people made
     widgets: tuple = ()            # A widget's id for each place, "" where there is none
+    blocks: str = ""               # For a view: its blocks as JSON (views.py reads them)
 
 
 @dataclass(frozen=True)
@@ -59,7 +70,8 @@ WIDGETS = {
     'quotes': "Markets", 'load': "Processor", 'traffic': "Network", 'timer': "Timer", 'note': "Note", 'sites': "Websites",
     'calendar': "Calendar", 'photo': "Photos",
 }
-MOST_OWN, LONGEST_NAME = 4, 14     # As many as fit the bar at the top
+MOST_OWN, LONGEST_NAME = 8, 14
+MOST_IN_BAR, MOST_IN_GROUP = 15, 14      # As many as the Arrange sheet shows without scrolling; hidden pages count too
 SERVER = 'server'                  # The group there is until someone changes that; also the setting from when there was only one
 MOST_GROUPS = 4
 NO_GROUP_NAMES = ('on', 'off', 'none')      # These mean something else in the commands
@@ -115,9 +127,13 @@ class PageBook:
             entry = entry if isinstance(entry, dict) else {}
             page, name, layout, widgets = (entry.get(k) for k in ('id', 'name', 'layout', 'widgets'))
             if isinstance(page, str) and re.fullmatch(r"[a-z][a-z0-9-]*", page) and page not in self._built_in \
-                    and isinstance(name, str) and name.strip() and layout in LAYOUTS:
-                found[page] = Page(page, name.strip()[:LONGEST_NAME], None, layout,
-                                   self._fill(widgets if isinstance(widgets, list) else [], layout))
+                    and isinstance(name, str) and name.strip():
+                name, blocks = name.strip()[:LONGEST_NAME], entry.get('blocks')
+                if isinstance(blocks, list):
+                    shown = tuple(b['widget'] for b in blocks if isinstance(b, dict) and isinstance(b.get('widget'), str) and b['widget'] in WIDGETS)
+                    found[page] = Page(page, name, None, "", shown, json.dumps(blocks, ensure_ascii=False))
+                elif isinstance(layout, str) and layout in LAYOUTS:
+                    found[page] = Page(page, name, None, layout, self._fill(widgets if isinstance(widgets, list) else [], layout))
         return list(found.values())[:MOST_OWN]
 
     @staticmethod
@@ -182,12 +198,15 @@ class PageBook:
             pages = self._listed(SERVER) if isinstance(self._config.get_nested('ui', SERVER), list) else USUAL_GROUP
             return [Group(SERVER, "Server", tuple(p for p in pages if p != HOME))]
         found, taken = {}, {HOME}
+        ids = {e.get('id') for e in kept if isinstance(e, dict) and isinstance(e.get('id'), str)}
         for entry in kept:
             entry = entry if isinstance(entry, dict) else {}
             group, name, pages = (entry.get(k) for k in ('id', 'name', 'pages'))
-            if not (isinstance(group, str) and re.fullmatch(r"[a-z][a-z0-9-]*", group) and group not in self.pages and group not in found
+            if not (isinstance(group, str) and re.fullmatch(r"[a-z][a-z0-9-]*", group) and group not in found
                     and isinstance(name, str) and name.strip()) or len(found) == MOST_GROUPS:
                 continue
+            if group in self.pages:      # That page came back with an undo
+                group = self._free_id(name, {*self.pages, *ids, *found})
             pages = dict.fromkeys(self.find(p) for p in pages) if isinstance(pages, list) else ()
             found[group] = Group(group, name.strip()[:LONGEST_NAME], tuple(p for p in pages if p and p not in taken))
             taken.update(found[group].pages)
@@ -232,9 +251,20 @@ class PageBook:
         order = [p for p in self.order if p != page]
         others = [p for g in (new, old) if g for p in reversed(g.pages) if p != page]      # Behind the first of these
         place = order.index(others[0]) + 1 if others else self.order.index(page)
-        groups = self._without([page])
+        groups = [replace(g, pages=(*g.pages, page)) if new and g.id == new.id else g for g in self._without([page])]
+        if new and len(new.pages) >= MOST_IN_GROUP:
+            raise Refused(f"{new.name} has {MOST_IN_GROUP} pages, as many as fit.")
+        self._check_room(groups, "The bar is full. Take another page out of it first.")
         self._set('pages', [*order[:place], page, *order[place:]])
-        self._keep_groups([replace(g, pages=(*g.pages, page)) if new and g.id == new.id else g for g in groups])
+        self._keep_groups(groups)
+
+    def _in_bar(self, groups: list[Group]) -> int:
+        return len(self.ids) - sum(len(g.pages) for g in groups) + sum(bool(g.pages) for g in groups)
+
+    def _check_room(self, groups: list[Group], problem: str, more: int = 0):
+        """Refused when the bar would hold too many names. more: pages that are to come."""
+        if self._in_bar(groups) + more > max(MOST_IN_BAR, self._in_bar(self.groups)):
+            raise Refused(problem)
 
     def _without(self, pages) -> list[Group]:
         """The groups, after these pages left them."""
@@ -248,7 +278,10 @@ class PageBook:
         pages = list(dict.fromkeys(self.ask(p) for p in pages))
         if HOME in pages:
             raise Refused("Home is always in the bar itself.")
+        if len(pages) > MOST_IN_GROUP:
+            raise Refused(f"A group can have {MOST_IN_GROUP} pages.")
         order, groups, group = self.order, self._without(pages), self._new_id(name)
+        self._check_room([*groups, Group(group, name, tuple(pages))], "The bar is full. Put two pages in the new group, or more.")
         if pages:        # They stand where the last of them did
             end = max(order.index(p) for p in pages) + 1
             order = [p for p in order[:end] if p not in pages] + pages + order[end:]
@@ -265,8 +298,10 @@ class PageBook:
     def remove_group(self, group: str):
         """Its pages stay, in the bar where the group stood."""
         group, order = self.ask_group(group), self.order
+        groups = [g for g in self.groups if g.id != group.id]
+        self._check_room(groups, f"There is no room in the bar for the pages of {group.name}. Move some to another group first.")
         self._set('pages', order)
-        self._keep_groups([g for g in self.groups if g.id != group.id])
+        self._keep_groups(groups)
 
     @staticmethod
     def _unbroken(order: list[str], moved, groups: list[Group]) -> list[str]:
@@ -332,7 +367,8 @@ class PageBook:
 
     # -- pages people make -------------------------------------------------------------
     def _keep_own(self, pages: list[Page]):
-        self._set('own', [{'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in pages])
+        self._set('own', [{'id': p.id, 'name': p.name, 'blocks': json.loads(p.blocks)} if p.blocks else
+                          {'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in pages])
 
     def ask_own(self, text) -> Page:
         """Like ask(), but Refused for a page that came with the dashboard."""
@@ -344,7 +380,7 @@ class PageBook:
     def _good_name(self, name: str, own: str = "", group: bool = False) -> str:
         """For a page or a group. own: its id, when it is there already."""
         name = " ".join(str(name).split())
-        if not name:
+        if not name or not whole(name):
             raise Refused(f"Give the {'group' if group else 'page'} a name.")
         if len(name) > LONGEST_NAME:
             raise Refused(f"A name can have {LONGEST_NAME} characters, to fit the bar at the top.")
@@ -362,9 +398,12 @@ class PageBook:
 
     def _new_id(self, name: str) -> str:
         """An id that looks like the name and that nothing else has."""
+        return self._free_id(name, {*self.pages, *(g.id for g in self._kept_groups())})
+
+    @staticmethod
+    def _free_id(name: str, taken: set) -> str:
         base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         base = base if base[:1].isalpha() else f"page-{base}".rstrip("-")
-        taken = {*self.pages, *(g.id for g in self._kept_groups())}
         return next(i for i in (base, *(f"{base}-{n}" for n in range(2, 40))) if i not in taken)
 
     @staticmethod
@@ -379,10 +418,18 @@ class PageBook:
             raise Refused(f"There is no widget “{widget}”. Choose from {', '.join(WIDGETS)}.")
         return widget
 
+    def _check_more(self, group: Group | None = None):
+        """Refused when there is no room for one more page, in this group or in the bar."""
+        if len(self.own) >= MOST_OWN:
+            raise Refused(f"There are {MOST_OWN} pages of your own already. Remove one first.")
+        if group is None or not group.pages:       # An empty group comes into the bar with its first page
+            self._check_room(self.groups, "The bar is full. Put a page in a group first.", more=1)
+        if group and len(group.pages) >= MOST_IN_GROUP:
+            raise Refused(f"{group.name} has {MOST_IN_GROUP} pages, as many as fit.")
+
     def check_new(self, name: str, layout: str = 'large-two', widgets=()) -> str:
         """The name, tidied up. Refused when the page can't be made."""
-        if len(self.own) >= MOST_OWN:
-            raise Refused(f"There are {MOST_OWN} pages of your own already, and no room for more in the bar. Remove one first.")
+        self._check_more()
         if len(widgets) > len(LAYOUTS[self._good_layout(layout)].places):
             raise Refused(f"“{layout}” has room for {len(LAYOUTS[layout].places)}.")
         for widget in widgets:
@@ -396,6 +443,49 @@ class PageBook:
         self._keep_own([*self.own, Page(page, name, None, layout, self._fill(list(widgets), layout))])
         return page
 
+    def check_view(self, name: str, group: str = "") -> str:
+        """The name for a new view, tidied up. Refused when there is no room for it, there or in that group."""
+        there = self.find_group(group) if group else None
+        self._check_more(there)
+        if group and not there:
+            if len(self.groups) >= MOST_GROUPS:
+                raise Refused(f"There are {MOST_GROUPS} groups already. Use one of those.")
+            group = self._good_name(group, group=True)
+        name = self._good_name(name)
+        if group and name.lower() == group.lower():
+            raise Refused("A page and its group can't have the same name.")
+        return name
+
+    def add_view(self, name: str, blocks: list[dict], group: str = "") -> str:
+        """Make a page of blocks that views.kept() has checked, and return its id. A group that isn't there is made."""
+        name = self.check_view(name, group)
+        page = self._new_id(name)
+        self._keep_own([*self.own, Page(page, name, blocks=json.dumps(blocks, ensure_ascii=False))])
+        if group:
+            self._put_under(page, group)
+        return page
+
+    def _put_under(self, page: str, group: str):
+        there = self.find_group(group)
+        if there:
+            self.set_group(page, there.id)
+        else:
+            self.add_group(group, [page])
+
+    def set_view(self, page: str, name: str, blocks: list[dict], group: str = ""):
+        """Other blocks, and maybe another name or group. A page with widgets becomes a view."""
+        page = self.ask_own(page)
+        there = self.group_of(page.id)
+        if group and (not there or self.find_group(group) != there):
+            self._put_under(page.id, group)
+        self._replace(page, name=self._good_name(name, page.id), layout="", widgets=(), blocks=json.dumps(blocks, ensure_ascii=False))
+
+    def _with_widgets(self, page: str) -> Page:
+        page = self.ask_own(page)
+        if page.blocks:
+            raise Refused(f"{page.name} is a view. Change it with view change.")
+        return page
+
     def _replace(self, page: Page, **new):
         self._keep_own([replace(p, **new) if p.id == page.id else p for p in self.own])
 
@@ -406,12 +496,12 @@ class PageBook:
 
     def set_layout(self, page: str, layout: str):
         """Widgets keep their place; those without one in the new layout go."""
-        page = self.ask_own(page)
+        page = self._with_widgets(page)
         self._replace(page, layout=self._good_layout(layout), widgets=self._fill(list(page.widgets), layout))
 
     def put(self, page: str, place: int, widget: str):
         """A widget in this place, counted from 1; "" makes it empty."""
-        page = self.ask_own(page)
+        page = self._with_widgets(page)
         if not 1 <= place <= len(page.widgets):
             raise Refused(f"{page.name} has the places 1 to {len(page.widgets)}." if len(page.widgets) > 1
                           else f"{page.name} has one place, number 1.")

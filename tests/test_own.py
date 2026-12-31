@@ -158,9 +158,12 @@ class TestBook:
     def test_names_that_make_no_id(self):
         book = PageBook(ConfigManager())
         assert [book.add(n) for n in ("2027", "日本", "a b", "a.b")] == ['page-2027', 'page', 'a-b', 'a-b-2']
-        with pytest.raises(Refused):
-            book.add("Fifth")
-        assert MOST_OWN == 4
+        for i in range(4):
+            book.set_group(book.own[i].id, 'server')
+            book.add(f"More {i}")
+        assert MOST_OWN == 8
+        with pytest.raises(Refused, match="8 pages"):
+            book.add("Ninth")
 
     @pytest.mark.parametrize("kept", [None, "x", [1], [{'id': 'home', 'name': "X", 'layout': 'one'}],
                                       [{'id': 'a', 'name': 3, 'layout': 'one'}],

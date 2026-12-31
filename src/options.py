@@ -119,6 +119,7 @@ OPTIONS = {
     'assistant.remarks': Option("Point out by itself what is worth a look", True),
     'assistant.briefing': Option("A briefing at the first touch in the morning", True),
     'assistant.ai': Option("The chosen agent writes along with the briefing and looks into problems", True),
+    'assistant.logins': Option("Let the assistant read who logged in on this machine, on a view that shows it", False),
     'reminders.before': Option("Minutes an appointment is told ahead; 0 for not at all", 30, 0, 240),
     'hearing.enabled': Option("Let paired phones talk to the dashboard; a model on this machine writes down what they say", False),
     'voice.enabled': Option("Say reminders, the briefing, a finished timer and urgent alerts aloud", False),
