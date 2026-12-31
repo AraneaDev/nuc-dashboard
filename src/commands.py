@@ -60,7 +60,7 @@ class Commands:
             ('read', "page list", "The pages: order, time, main page, hidden ones", self._page_list),
             ('change', "page open <page>", "Put a page on the screen", self._page_open),
             ('change', "page time <page> <30s|5m|1h|usual|never>", "How long a page stays; never: only when opened", self._page_time),
-            ('change', "page move <page> <place|before page|after page>", "Another place in the order; the name of a group moves all its pages", self._page_move),
+            ('change', "page move <page> <place|before page|after page>", "Another place in the order; a group can stand for its pages", self._page_move),
             ('change', "page group <page> <group|none>", "Keep a page in a group, or in the bar itself", self._page_group),
             ('change', "page show <page>", "Put a hidden page back", self._page_show),
             ('change', "page hide <page>", "Keep a page out of the bar and the rotation", self._page_hide),
@@ -282,6 +282,9 @@ class Commands:
         if place.isdecimal() and beside is None:
             place = int(place)
         elif place in ('before', 'after') and beside:
+            near = None if book.find(beside) else book.find_group(beside)
+            if near and near.pages:
+                beside = near.pages[0 if place == 'before' else -1]
             beside = book.ask(beside)
             if beside == page:
                 raise Refused("Choose another page to put it next to.")

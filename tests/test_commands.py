@@ -226,7 +226,8 @@ class TestGroups:
             {'id': 'a', 'name': "Again", 'pages': ['ai']}, {'id': 'b', 'name': "B", 'pages': ['logs', 'ai']},
             {'id': 'c', 'name': " ", 'pages': []}, {'id': 'd', 'name': "D", 'pages': None},
             {'id': 'e', 'name': "E", 'pages': []}, {'id': 'f', 'name': "F", 'pages': ['network']}])
-        assert [(g.id, g.pages) for g in book.groups] == [('a', ('logs',)), ('b', ('ai',)), ('d', ()), ('e', ())]
+        assert [(g.id, g.pages) for g in book.groups] == [
+            ('page', ('logs',)), ('a', ()), ('b', ('ai',)), ('d', ())]
         assert sorted(book.order) == sorted(book.ids)
 
     def test_someones_own_page_called_server_comes_first(self, book):
@@ -242,6 +243,36 @@ class TestGroups:
         assert book.pages['server'].layout == 'halves'
         book.rename_group("Server", " Server ")
         assert [g.name for g in book.groups] == ["Server"] and book.name('server') == "Server"
+
+    def test_a_group_survives_a_page_that_gets_its_id_back(self, book):
+        book.add_group("Reading", ['news'])
+        book._config.set_nested('ui', 'own', value=[{'id': 'reading', 'name': "Mine", 'layout': 'one', 'widgets': ['clock']}])
+        group = book.find_group("Reading")
+        assert group.pages == ('news',) and group.id != 'reading'
+        assert book.group_of('news').id == group.id == book.groups[1].id        # The same each time it is read
+        book.set_group('markets', group.id)
+        assert book.find_group("Reading").pages == ('news', 'markets')
+
+    def test_the_bar_has_room_for_fifteen(self, book):
+        for i in range(4):
+            book.add(f"Own {i}", 'one')
+        for page in list(book.groups[0].pages):
+            book.set_group(page, None)                       # 15 names in the bar itself
+        with pytest.raises(Refused, match="group"):
+            book.add("Fifth", 'one')
+        book.add_group("Mine", ['own-0', 'own-1'])
+        book.add("Fifth", 'one')
+        with pytest.raises(Refused):
+            book.set_group('own-0', None)
+
+    def test_removing_a_group_that_doesnt_fit_the_bar(self, book):
+        for i in range(8):
+            book.add(f"Own {i}", 'one')
+            book.set_group(f'own-{i}', 'server')
+        with pytest.raises(Refused, match="bar"):            # 14 in Server, 5 beside it
+            book.remove_group('server')
+        with pytest.raises(Refused):
+            book.set_group('news', 'server')
 
     def test_a_removed_page_leaves_its_group(self, book):
         page = book.add("Desk", 'one', ['clock'])
@@ -306,6 +337,13 @@ class TestCommands:
         assert "under Reading" in tell("page list")['text']
         assert "begins at number 2" in tell("page move reading 2")['text']
         tell("page move reading before calendar", ok=False)
+        tell("page move markets before reading")
+        assert app.book.order[1:4] == ['markets', 'news', 'calendar']
+        tell("page move markets after reading")
+        assert app.book.order[1:4] == ['news', 'calendar', 'markets']
+        tell("page move server after reading")
+        assert app.book.order[1:4] == ['news', 'calendar', 'system']
+        tell("page move server before server", ok=False)
         assert tell("page group markets reading")['text'] == "Markets is under Reading"
         assert tell("page group markets none")['text'] == "Markets is in the bar itself"
         tell("page group ai off")

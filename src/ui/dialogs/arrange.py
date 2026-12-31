@@ -7,8 +7,8 @@ from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
-from pagebook import HOME, MOST_GROUPS, MOST_OWN, time_text
-from theme import TEXT
+from pagebook import HOME, MOST_GROUPS, MOST_OWN, Refused, time_text
+from theme import FAULT_TEXT, TEXT
 from ui.base import TouchDialog
 from ui.board.draw import alpha
 from ui.board.home import FIGURES, SHOWN_FIGURES
@@ -93,6 +93,10 @@ class PageDialog(TouchDialog):
         self._chip_row = QHBoxLayout()
         self._chip_row.setSpacing(12)
         col.addLayout(self._chip_row)
+        self.problem = lbl("", "note")
+        self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
+        self.problem.setWordWrap(True)
+        col.addWidget(self.problem)
         v.addWidget(self._places)
         self._fill_groups()
         if any(p.id == page for p in book.own):
@@ -143,6 +147,7 @@ class PageDialog(TouchDialog):
             c.setText(f"Usual, {time_text(book.usual_seconds(page))}" if seconds is None else time_text(seconds))
             c.setChecked(seconds == book.own_seconds(page))
         self.times[0].setEnabled(not main)
+        self.problem.hide()
         group = book.group_of(page)
         for key, c in self.group_chips.items():
             c.setChecked(key == (group.id if group else None))
@@ -166,7 +171,14 @@ class PageDialog(TouchDialog):
         self._tell()
 
     def _put_in(self, group: str | None):
-        self._book.set_group(self._page, group)
+        try:
+            self._book.set_group(self._page, group)
+        except Refused as e:
+            self._show()
+            self.problem.setText(str(e))
+            self.problem.show()
+            self.refit()
+            return
         self._tell()
 
     def _set_between(self, on: bool):

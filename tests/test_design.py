@@ -21,7 +21,7 @@ from hearing import Hearing
 from logic.coins import USUAL
 from logic.system import SystemMonitor
 from night import NightWatch, in_window
-from pagebook import MOST_OWN, PageBook
+from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook
 from photos import Photos
 from rotation import Rotation
 from ui import (
@@ -86,16 +86,18 @@ def own_pages(count):
 def grouped_pages(main='home'):
     book = own_pages(MOST_OWN)
     book.set_main(main)
-    book.remove_group('server')
-    for i, pages in enumerate((['system', 'logs'], ['news'], ['calendar', 'own-0'], ['network'])):
-        book.add_group(f"WWWWWWWWWWWWW{i}", pages)
+    book.rename_group('server', "WWWWWWWWWWWWW0")
+    for i, page in enumerate(('news', 'calendar', 'own-0'), 1):
+        book.add_group(f"WWWWWWWWWWWWW{i}", [page])
+    book.set_group('ai', None)          # 15 names in the bar itself, as many as there can be
     return book
 
 
 def one_full_group():
     book = own_pages(MOST_OWN)
-    book.remove_group('server')
-    book.add_group("Everything", [p for p in book.ids if p != 'home'])
+    for page in [p for p in book.ids if p not in ('home', *book.groups[0].pages)][-(MOST_IN_GROUP - 6):]:
+        book.set_group(page, 'server')
+    assert len(book.groups[0].pages) == MOST_IN_GROUP
     return book
 
 

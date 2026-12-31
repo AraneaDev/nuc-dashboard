@@ -75,6 +75,10 @@ class GroupDialog(TouchDialog):
     def _delete(self):
         name = self._book.ask_group(self.group).name
         if ask(f"Delete {name}?", "Its pages stay, and go back in the bar.", "Delete group", self.host):
-            self._book.remove_group(self.group)
+            try:
+                self._book.remove_group(self.group)
+            except Refused as e:
+                self._say(str(e))
+                return
             self.group = None
             self.accept()
