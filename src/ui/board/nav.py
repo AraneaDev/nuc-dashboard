@@ -2,7 +2,7 @@
 Top bar: the page names in plain type over the backdrop, with the time and the
 system state on the right. The current page has a mint underline that fills as
 the auto-rotate timer runs, and travels along while a page turns. What plays in
-the house stands next to the time. Pages about the server share one name, Server;
+the house stands next to the time. The pages of a group share one name, such as Server;
 on one of them the bar shows those pages, with an arrow back to the others. Pull the bar down, or tap the time, for the shade.
 """
 
@@ -10,7 +10,6 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QWidget
 
-from pagebook import GROUP_NAME
 from theme import FAULT, LIGHT, MINT, TEXT
 
 from .controls import paint_sign
@@ -21,7 +20,7 @@ RAIL_HEIGHT = 64
 TAB_PAD, TAB_PAD_LEAST = 16, 9
 CORNER = 150          # Kept free for the clock and the state
 STATE_WORDS = {'warn': "Needs attention", 'fault': "Problem", 'dim': "Waiting"}
-GROUP, BACK = -1, -2      # In the bar in place of a page's number
+GROUP, BACK = -1, -100     # In the bar in place of a page's number; the second group is GROUP - 1, and so on
 BACK_WIDE = 22
 PILL_MOST = 230       # Width of what plays; at its least there is only the sign
 PILL_LEAST = 60
@@ -39,10 +38,10 @@ class NavRail(QWidget):
         super().__init__(parent)
         self._pages = pages
         self._order = list(range(len(pages)))
-        self._group: list[int] = []
-        self._group_tone = 'rise'
-        self._last = None            # The page under Server that showed last
-        self._outside = False        # Someone tapped the arrow: the other pages show, though one under Server is open
+        self._groups: list[tuple[str, list[int]]] = []
+        self._group_tones: list[str] = []
+        self._last: dict[str, int] = {}      # The page of each group that showed last
+        self._outside = False        # Someone tapped the arrow: the other pages show, though one in a group is open
         self._current = 0
         self._travel = None          # From, to and how far, while a page turns
         self._progress = 0.0
@@ -76,32 +75,43 @@ class NavRail(QWidget):
         """Underline the page that shows, by its number."""
         if index != self._current:
             self._outside = False
-        if index in self._group:
-            self._last = index
+        for name, pages in self._groups:
+            if index in pages:
+                self._last[name] = index
         self._change(_current=index, _travel=None)
 
-    def set_group(self, pages: list[int]):
-        """The pages that share the name Server."""
-        self._change(_group=list(pages))
+    def set_groups(self, groups: list[tuple[str, list[int]]]):
+        """The name of each group and its pages. Their tones follow with the next figures."""
+        if [name for name, _ in groups] != [name for name, _ in self._groups]:
+            self._group_tones = []
+        self._change(_groups=[(name, list(pages)) for name, pages in groups])
 
-    def set_group_tone(self, tone: str):
-        """How the pages under Server are doing, for when their own names don't show."""
-        self._change(_group_tone=tone)
+    def set_group_tones(self, tones: list[str]):
+        """How the pages of each group are doing, for when their own names don't show."""
+        self._change(_group_tones=list(tones))
+
+    def _members(self, item: int) -> list[int]:
+        """The pages of a group that show, in their order."""
+        pages = self._groups[GROUP - item][1]
+        return [i for i in self._order if i in pages]
+
+    def _group_at(self, index: int) -> int | None:
+        """What stands for the group of this page. One page alone just has its own name in the bar."""
+        found = next((GROUP - k for k, (_, pages) in enumerate(self._groups) if index in pages), None)
+        return found if found is not None and index in self._order and len(self._members(found)) > 1 else None
 
     @property
     def items(self) -> list[int]:
-        """What the bar shows now: pages, GROUP in place of those under Server, or those with BACK before them."""
-        members = [i for i in self._order if i in self._group]
-        if len(members) < 2:            # One page can just as well have its own name there
-            return self._order
-        if self._current in members and not self._outside:
-            return [BACK, *members]
-        return [GROUP if i == members[0] else i for i in self._order if i == members[0] or i not in members]
+        """What the bar shows now: pages, with GROUP and below in place of those in a group, or the pages of one group with BACK before them."""
+        here = self._group_at(self._current)
+        if here is not None and not self._outside:
+            return [BACK, *self._members(here)]
+        return list(dict.fromkeys(i if (group := self._group_at(i)) is None else group for i in self._order))
 
     def _item_of(self, index: int) -> int | None:
         """What stands for a page in the bar now."""
         items = self.items
-        return index if index in items else GROUP if index in self._group and index in self._order and GROUP in items else None
+        return next((i for i in (index, self._group_at(index)) if i in items), None)
 
     def set_travel(self, here: int, there: int, part: float):
         """The underline on its way from one page to another; part is 0 to 1."""
@@ -152,7 +162,7 @@ class NavRail(QWidget):
             self._tab_rects[0].setLeft(0)        # Easier to hit
 
     def _name(self, item: int) -> str:
-        return GROUP_NAME if item == GROUP else self._pages[item]
+        return self._groups[GROUP - item][0] if item < 0 else self._pages[item]
 
     def _tab_at(self, spot) -> int | None:
         """The page whose name is there. Names that run on under the corner don't count."""
@@ -168,12 +178,12 @@ class NavRail(QWidget):
         page = self._tab_at(spot)
         if page == BACK:
             self._change(_outside=True)
-        elif page == GROUP:
-            members = [i for i in self._order if i in self._group]
+        elif page is not None and page < 0:
+            members, last = self._members(page), self._last.get(self._name(page))
             if self._current in members:
                 self._change(_outside=False)
             else:
-                self.tab_clicked.emit(self._last if self._last in members else members[0])
+                self.tab_clicked.emit(last if last in members else members[0])
         elif page is not None:
             self.tab_clicked.emit(page)
         elif self._pill.contains(spot):
@@ -218,8 +228,8 @@ class NavRail(QWidget):
                 paint_sign(p, 'left', QPointF(r.right() - self._pad - BACK_WIDE / 2, r.center().y()), 24, QColor(LIGHT))
                 p.restore()
                 continue
-            trouble = item == GROUP and self._group_tone in STATE_WORDS
-            p.setPen(QColor(TONES[self._group_tone]) if trouble else QColor(TEXT) if item == here else alpha(LIGHT, 0.78))
+            tone = self._group_tones[GROUP - item] if 0 <= GROUP - item < len(self._group_tones) else ""
+            p.setPen(QColor(TONES[tone]) if tone in STATE_WORDS else QColor(TEXT) if item == here else alpha(LIGHT, 0.78))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, self._name(item))
         line = self._line_of(self._current)
         if self._travel:
