@@ -29,7 +29,11 @@ class VoiceDialog(TouchDialog):
         col.setSpacing(16)
         self.enabled = self._switch(col, 'enabled', "Speak aloud",
                                     "Reminders, the morning briefing, a finished timer and urgent alerts. Silent at night, except for reminders")
-        self.appointments = self._switch(col, 'appointments', "Say appointments too", "Anyone in the room hears them")
+        pair = QHBoxLayout()
+        pair.setSpacing(36)
+        self.appointments = self._switch(pair, 'appointments', "Say appointments too", "Anyone in the room hears them", 1)
+        self.chat = self._switch(pair, 'chat', "Read chat answers", "The start of each new one", 1)
+        col.addLayout(pair)
         col.addWidget(Rule())
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -53,7 +57,7 @@ class VoiceDialog(TouchDialog):
         voice.changed.connect(self.show_state)
         self.show_state()
 
-    def _switch(self, col, key: str, name: str, about: str) -> Switch:
+    def _switch(self, col, key: str, name: str, about: str, stretch: int = 0) -> Switch:
         row = QHBoxLayout()
         words = QVBoxLayout()
         words.setSpacing(2)
@@ -66,7 +70,7 @@ class VoiceDialog(TouchDialog):
         switch.setChecked(bool(value_of(self._config, f"voice.{key}")))
         switch.toggled.connect(lambda on: self._keep(key, on))
         row.addWidget(switch)
-        col.addLayout(row)
+        col.addLayout(row, stretch)
         return switch
 
     def _picker(self) -> QWidget:

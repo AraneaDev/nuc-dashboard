@@ -18,7 +18,7 @@ import voices
 from config import ConfigManager
 from tests.app import make_app
 from ui.dialogs import VoiceDialog
-from voice import TIMER_OVER, Voice, ask_server, speakable
+from voice import TIMER_OVER, Voice, ask_server, sentences, speakable
 
 
 def wav(seconds=0.1) -> bytes:
@@ -286,6 +286,64 @@ def app(qapp, tmp_path, monkeypatch, config):
     return app
 
 
+LONG = "\n".join(f"- The container number {n} has been running without any trouble at all since last night." for n in "ABCDEFGH")
+
+
+class TestReading:
+    """Answers from the chat."""
+
+    def test_an_answer_in_pieces(self):
+        said = sentences("## Status\nAll **fine**, 3.5 GB is free.\n```\nrm -rf x\n```\n| a | b |\n|---|---|\n1. See [the log](https://x.org/y) "
+                         "or https://x.org\n- Second one")
+        assert said == ["Status.", "All fine, 3.5 GB is free.", "1. See the log or.", "Second one."]
+        assert sentences("```\ncode") == [] and sentences("") == []
+        assert len(sentences(LONG)) == 8 and 1 < len(sentences(LONG, True)) < 5
+        assert max(map(len, sentences("word " * 500))) <= 300
+        assert sentences("One. Two. Three.") == ["One.", "Two. Three."]       # Begins soon, then short ones in one breath
+
+    def test_a_few_ahead_and_a_reminder_in_between(self, v, qtbot):
+        v.read(LONG, 7)
+        assert v.reading == 7 and v._playing == 'chat' and len(v._engine.made) == 3
+        v.say("Pills.", 'reminder')
+        finish(v, qtbot)
+        assert v._playing == 'reminder'
+        for _ in range(8):
+            v._player.end()
+            qtbot.wait(5)
+        assert [kind for _, kind in v.said] == ['chat', 'reminder'] + ['chat'] * 7
+        assert not v.reading and v.soft[-1] is False and v.soft.count(False) == 1     # The radio stays soft between sentences
+        assert len(os.listdir(v._sounds)) <= 2       # The conversation isn't kept, the reminder is
+
+    def test_in_the_right_order(self, v, qtbot):
+        v.read(LONG, 1)
+        first = [v._file(s) for s in sentences(LONG)]
+        for _ in range(8):
+            v._player.end()
+            qtbot.wait(5)
+        assert [u.split("/")[-1] for u in v._player.opened] == [f.split("/")[-1] for f in first]
+
+    def test_stopping_and_failing(self, v, config):
+        v.read(LONG, 1)
+        v.stop('chat')
+        assert not v.reading and not v._playing and not v._waiting and os.listdir(v._sounds) == [] and v.soft[-1] is False
+        v._engine.fails = True
+        v.read(LONG, 2)
+        assert not v.reading and not v._waiting and v.problem
+        v._engine.fails = False
+        v.read(LONG, 3)
+        config.set_nested('voice', 'muted', value=True)
+        v.refresh()
+        assert not v.reading and not v._playing
+        v.read(LONG, 4)
+        assert not v.reading
+
+    def test_leaves_nothing_behind_when_the_dashboard_goes(self, v):
+        v.read(LONG, 1)
+        assert os.listdir(v._sounds)
+        v.close()
+        assert os.listdir(v._sounds) == []
+
+
 class TestWindow:
     def words(self, app):
         return [text for text, _ in app.voice.said]
@@ -317,6 +375,64 @@ class TestWindow:
         app.assistant.hear("DISK FULL: 97.0%")
         app.assistant.hear("DISK FULL: 97.1%")
         assert self.words(app)[1:] == ["The system disk is nearly full."]
+
+    def answer(self, app, text="It is all fine."):
+        app.chat.agents = {'claude': SimpleNamespace(id='claude', name="Claude")}
+        app.chat._talks = {'claude': type(app.chat.talk)()}
+        number = app.chat._add('agent', text).id
+        app.chat._current = None
+        app.chat_panel.refresh()
+        return number
+
+    def test_the_speaker_beside_an_answer(self, app):
+        number = self.answer(app)
+        sound = app.chat_panel._entries[number].sound
+        sound.click()
+        assert self.words(app) == ["It is all fine."] and app.voice.reading == number
+        app.chat_panel.refresh()
+        assert sound.sign == 'stop' and app.chat.snapshot()['messages'][0]['read'] == 'now'
+        sound.click()
+        assert not app.voice.reading
+        app.phone.chat('read', {'id': number})
+        assert app.voice.reading == number
+        app.lock_screen.lock()
+        assert not app.voice.reading
+        app.phone.chat('read', {'id': number})
+        assert not app.voice.reading
+        app.lock_screen.reject()
+        app.keep_voice('muted', True)
+        app.chat_panel.refresh()
+        assert app.chat_panel._entries[number].sound is None
+
+    def test_new_answers_by_themselves_only_when_wanted(self, app, monkeypatch):
+        number, up = self.answer(app), True
+        monkeypatch.setattr(app.voice, '_quiet', lambda: not up)
+        app.chat_panel.open()
+        app.chat.answered.emit(number)
+        assert not app.voice.reading        # Off by default
+        app.keep_voice('chat', True)
+        app.chat.talk.events = True         # It may repeat appointments
+        app.chat.answered.emit(number)
+        assert not app.voice.reading
+        app.chat.talk.events, up = False, False
+        app.chat.answered.emit(number)
+        assert not app.voice.reading
+        up = True
+        app.chat.answered.emit(number)
+        assert app.voice.reading == number
+        app.chat.moved_on.emit()
+        assert not app.voice.reading and app.voice._engine.made[-1] == "Yes." and self.words(app)[-1] != "Yes."      # Loaded, not said
+        app.chat.answered.emit(number)
+        app.chat_panel.reject()             # Closed: silent, also for answers a phone asked for
+        assert not app.voice.reading
+        app.chat.answered.emit(number)
+        assert not app.voice.reading
+
+    def test_a_new_conversation_ends_it(self, app):
+        app.read_answer(self.answer(app))
+        assert app.voice.reading
+        app.chat.start_over()
+        assert not app.voice.reading
 
     def test_the_agents_words_stay_silent_when_they_may_hold_an_appointment(self, app):
         app.assistant._said, app.assistant._said_events = "Leave early for the dentist.", True
