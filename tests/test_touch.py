@@ -131,9 +131,44 @@ class TestPages:
 
     def test_trouble_under_server_shows_on_its_name(self, app):
         app.update_ui(snapshot(cpu=99))
-        assert app.rail._group_tone == 'warn' and GROUP in app.rail.items
+        assert app.rail._group_tones[0] == 'warn' and GROUP in app.rail.items
         app.update_ui(snapshot())
-        assert app.rail._group_tone == 'rise'
+        assert app.rail._group_tones[0] == 'rise'
+
+    def test_two_groups_open_by_themselves(self, app, finger):
+        app.book.add_group("Reading", ['news', 'calendar'])
+        app.apply_settings()
+        rail, reading = app.rail, GROUP - 1
+        assert rail.items == [HOME, REMOTE, MARKETS, GROUP, reading]
+        self.tap(app, finger, reading)
+        assert app.stack.currentIndex() == NEWS and rail.items == [BACK, NEWS, CALENDAR]
+        self.tap(app, finger, CALENDAR)
+        self.tap(app, finger, BACK)
+        self.tap(app, finger, GROUP)
+        assert rail.items[:2] == [BACK, SYSTEM]
+        self.tap(app, finger, BACK)
+        self.tap(app, finger, reading)          # Each remembers its own last page
+        assert app.stack.currentIndex() == CALENDAR
+
+    def test_trouble_colours_only_its_own_group(self, app):
+        app.book.add_group("Reading", ['news', 'calendar'])
+        app.apply_settings()
+        app.update_ui(snapshot(cpu=99))
+        assert app.rail._group_tones == ['warn', 'rise']
+
+    def test_removing_the_open_group_leaves_the_bar_whole(self, app):
+        app.open_page(LOGS)
+        settle(app)
+        app.book.remove_group('server')
+        app.apply_settings()
+        app.rail.grab()
+        assert app.rail.items == app.stack.order and app.stack.currentIndex() == LOGS
+
+    def test_a_group_of_one_shows_the_name_of_its_page(self, app):
+        app.book.add_group("Reading", ['news'])
+        app.book.add_group("Empty")
+        app.apply_settings()
+        assert app.rail.items == [HOME, REMOTE, MARKETS, NEWS, GROUP, CALENDAR]
 
     def test_one_page_left_keeps_its_own_name(self, app):
         for page in ('system', 'controls', 'containers', 'network', 'logs'):

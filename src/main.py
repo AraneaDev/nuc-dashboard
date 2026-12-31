@@ -469,7 +469,7 @@ class DashboardApp(QMainWindow):
         self._place_own_pages()
         self.stack.order = [self.book.number(p) for p in self.book.shown]
         self.rail.set_order(self.stack.order)
-        self.rail.set_group([self.book.number(p) for p in self.book.group])
+        self.rail.set_groups([(g.name, [self.book.number(p) for p in g.pages]) for g in self.book.groups])
         self.bridge.own = [{'id': p.id, 'layout': p.layout, 'widgets': list(p.widgets)} for p in self.book.own]
         self.bridge.order, self.bridge.hidden = [*self.book.shown, *self.book.hidden], list(self.book.hidden)
 
@@ -644,6 +644,9 @@ class DashboardApp(QMainWindow):
     def apply_settings(self):
         """Put the config on the screen after it changed."""
         self._apply_order()
+        for sheet in open_slabs(self):       # One about the pages may be open under the chat
+            if hasattr(sheet, 'follow'):
+                sheet.follow()
         self._apply_pace()
         self._apply_text_size()
         self.home_page.show_figures(self.config.get_nested('ui', 'figures'))
@@ -1124,9 +1127,10 @@ class DashboardApp(QMainWindow):
         self.bridge.update_data(data)
 
         # Overall health shows on every page as the rail's status dot
-        findings, grouped = assess(data, self.thresholds()), [self.book.number(p) for p in self.book.group]
+        findings = assess(data, self.thresholds())
         self.rail.set_status(worst_tone(findings))
-        self.rail.set_group_tone(worst_tone([f for f in findings if f.page in grouped]))
+        self.rail.set_group_tones([worst_tone([f for f in findings if f.page in [self.book.number(p) for p in g.pages]])
+                                   for g in self.book.groups])
 
         if self._night_screen:
             self.assistant.show_night()

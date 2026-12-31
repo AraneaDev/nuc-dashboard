@@ -62,6 +62,7 @@ from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.calendar import CalendarDialog, CalendarsDialog
 from ui.dialogs.desk import NoteDialog, SitesDialog, TimerDialog
 from ui.dialogs.find import PlaceDialog, StationDialog
+from ui.dialogs.groups import GroupDialog
 from ui.dialogs.music import MusicDialog
 from ui.dialogs.own import OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
@@ -79,6 +80,22 @@ def own_pages(count):
     book = PageBook(ConfigManager())
     for i in range(count):
         book.add(f"Own {i}", 'quarters', ['usage', 'clock'])
+    return book
+
+
+def grouped_pages(main='home'):
+    book = own_pages(MOST_OWN)
+    book.set_main(main)
+    book.remove_group('server')
+    for i, pages in enumerate((['system', 'logs'], ['news'], ['calendar', 'own-0'], ['network'])):
+        book.add_group(f"WWWWWWWWWWWWW{i}", pages)
+    return book
+
+
+def one_full_group():
+    book = own_pages(MOST_OWN)
+    book.remove_group('server')
+    book.add_group("Everything", [p for p in book.ids if p != 'home'])
     return book
 
 
@@ -432,6 +449,12 @@ class TestDialogs:
         lambda: PageDialog(PageBook(ConfigManager()), 'news'),
         lambda: ArrangeDialog(own_pages(MOST_OWN), ['cpu', 'ram', 'disk', 'heat']),
         lambda: PageDialog(own_pages(1), 'own-0'),
+        lambda: ArrangeDialog(grouped_pages(), ['cpu', 'ram', 'disk', 'heat']),
+        lambda: ArrangeDialog(one_full_group(), ['cpu', 'ram', 'disk', 'heat']),
+        lambda: PageDialog(grouped_pages(), 'own-0'),
+        lambda: PageDialog(grouped_pages('own-0'), 'own-0'),
+        lambda: GroupDialog(grouped_pages()),
+        lambda: GroupDialog(grouped_pages(), 'wwwwwwwwwwwww1'),
         lambda: OwnPageDialog(own_pages(0)),
         lambda: WidgetDialog('clock', {}),
         lambda: UsageDialog(USAGE),

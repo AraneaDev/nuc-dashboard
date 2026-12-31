@@ -27,6 +27,8 @@ It has one tool: the [commands](../customize/command-line.md) of the dashboard. 
 | Act on the server or a TV, such as restarting a container | It waits for your yes |
 | Reboot, change the PIN or pair a phone | It can't |
 
+Try "put News and Calendar together under Reading", or "take AI out of Server".
+
 ## What it gets to see
 
 Your question, and the page you ask about, go to the company behind the agent. Your calendar stays out of it until you allow that agent to read it: tap the calendar, then **Calendars**.
