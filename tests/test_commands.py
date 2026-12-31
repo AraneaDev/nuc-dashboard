@@ -290,6 +290,31 @@ class TestCommands:
             tell("undo")
         assert app.book.order == before and 'ai' in app.book.group
 
+    def test_groups_as_commands(self, app, tell):
+        assert tell("group add Reading news calendar")['text'] == "Reading is a new group with News and Calendar"
+        assert app.stack.order[-2:] == [app.book.number('news'), app.book.number('calendar')]
+        assert tell("group list")['data']['groups'][1] == {'id': 'reading', 'name': "Reading", 'pages': ['news', 'calendar']}
+        assert tell("group")['data'] == tell("groups")['data']
+        assert "under Reading" in tell("page list")['text']
+        assert "begins at number 2" in tell("page move reading 2")['text']
+        tell("page move reading before calendar", ok=False)
+        assert tell("page group markets reading")['text'] == "Markets is under Reading"
+        assert tell("page group markets none")['text'] == "Markets is in the bar itself"
+        tell("page group ai off")
+        assert tell("page group ai on")['text'] == "AI is under Server"          # As it was before there were more
+        tell("group name reading Papers")
+        tell("group remove papers")
+        assert app.book.find_group('reading') is None
+        tell("undo")
+        assert app.book.find_group('reading').pages == ('news', 'calendar')
+        for wrong in ("group add News", "group add X what", "group remove what", "group what", "page group home server", "page group ai what"):
+            tell(wrong, ok=False)
+        assert app.book.find_group('x') is None          # Refused halfway leaves nothing
+
+    def test_on_without_server(self, app, tell):
+        tell("group remove server")
+        assert "no group" in tell("page group ai on", ok=False)['text']
+
     def test_the_page_that_shows_gets_its_new_time(self, app, tell):
         tell("page time home 2m")
         assert app.rotation.timer.interval() == 120_000

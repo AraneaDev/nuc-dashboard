@@ -16,7 +16,7 @@ from dataclasses import asdict
 from PyQt6.QtCore import QTimer
 
 from options import OPTIONS, option, switch, value_of, value_text
-from pagebook import GROUP, GROUP_NAME, LAYOUTS, WIDGETS, Refused, parse_time, time_text
+from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text
 from reminders import USE, read_when, when_words
 from ui.dialogs import KINDS, kind_name
 from voices import choices
@@ -60,12 +60,16 @@ class Commands:
             ('read', "page list", "The pages: order, time, main page, hidden ones", self._page_list),
             ('change', "page open <page>", "Put a page on the screen", self._page_open),
             ('change', "page time <page> <30s|5m|1h|usual|never>", "How long a page stays; never: only when opened", self._page_time),
-            ('change', "page move <page> <place|before page|after page>", "Another place in the order; “server” moves all pages under it", self._page_move),
-            ('change', "page group <page> <on|off>", "Keep a page under Server in the bar, or in the bar itself", self._page_group),
+            ('change', "page move <page> <place|before page|after page>", "Another place in the order; the name of a group moves all its pages", self._page_move),
+            ('change', "page group <page> <group|none>", "Keep a page in a group, or in the bar itself", self._page_group),
             ('change', "page show <page>", "Put a hidden page back", self._page_show),
             ('change', "page hide <page>", "Keep a page out of the bar and the rotation", self._page_hide),
             ('change', "page main <page>", "The page to start with and to come back to", self._page_main),
             ('change', "page between <on|off>", "Show the main page between all others", self._page_between),
+            ('read', "group list", "The groups in the bar: pages that share one name there", self._group_list),
+            ('change', "group add <name> [page...]", "Make a group with these pages; one word for the name, or quotes", self._group_add),
+            ('change', "group name <group> <name>", "Another name for a group", self._group_name),
+            ('change', "group remove <group>", "Take a group away; its pages go back in the bar", self._group_remove),
             ('read', "widgets", "The widgets and layouts for pages of your own, and what is on them", self._widgets),
             ('change', "page add <name> [layout] [widget] [widget] [widget] [widget]",
              "Make a page; one word for the name, or quotes", self._page_add),
@@ -114,7 +118,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'voice', 'hearing', 'music') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'voice', 'hearing', 'music') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -124,13 +128,15 @@ class Commands:
             words = ['help']
         if words == ['page'] or words == ['pages']:
             words = ['page', 'list']
+        if words == ['group'] or words == ['groups']:
+            words = ['group', 'list']
         for size in (2, 1):
             command = self.table.get(" ".join(words[:size]).lower())
             if command and len(words) >= size:
                 return command, words[size:]
-        if words[0] == 'page':
-            raise Refused(f"There is no “page {words[1]}”. There is page "
-                          f"{', '.join(n.split()[1] for n in self.table if n.startswith('page '))}.")
+        if words[0] in ('page', 'group') and len(words) > 1:
+            raise Refused(f"There is no “{words[0]} {words[1]}”. There is {words[0]} "
+                          f"{', '.join(n.split()[1] for n in self.table if n.startswith(f'{words[0]} '))}.")
         raise Refused(f"There is no command “{words[0]}”. “nucdash help” lists them all.")
 
     def run(self, words: list[str]) -> dict:
@@ -247,10 +253,12 @@ class Commands:
     # -- pages -----------------------------------------------------------------------
     def _page_list(self):
         book, hidden = self._book, self._book.hidden
-        rows = [{'id': p, 'name': book.name(p), 'seconds': book.seconds(p), 'main': p == book.main, 'hidden': p in hidden, 'group': p in book.group}
+        groups = {p: g for g in book.groups for p in g.pages}
+        rows = [{'id': p, 'name': book.name(p), 'seconds': book.seconds(p), 'main': p == book.main, 'hidden': p in hidden,
+                 'group': groups[p].id if p in groups else None}
                 for p in book.order]
-        text = [f"{i:>2}  {r['id']:<12}{time_text(r['seconds']):<14}" + ("main" if r['main'] else "hidden" if r['hidden'] else "under Server" if r['group'] else "")
-                for i, r in enumerate(rows, 1)]
+        notes = ["main" if r['main'] else "hidden" if r['hidden'] else f"under {groups[r['id']].name}" if r['group'] else "" for r in rows]
+        text = [f"{i:>2}  {r['id']:<12}{time_text(r['seconds']):<14}{note}" for i, (r, note) in enumerate(zip(rows, notes, strict=True), 1)]
         if book.between:
             text.append("The main page comes back between all others.")
         return "\n".join(line.rstrip() for line in text), {'pages': rows, 'between': book.between}
@@ -268,30 +276,34 @@ class Commands:
                             lambda: self._book.set_time(page, seconds))
 
     def _page_move(self, page, place, beside=None):
-        page = page.lower() if page.lower() == GROUP and GROUP not in self._book.pages else self._book.ask(page)
+        book = self._book
+        group = None if book.find(page) else book.find_group(page)       # A page comes first when both are called that
+        page, moving = (group.id, group.pages) if group else (book.ask(page), ())
         if place.isdecimal() and beside is None:
             place = int(place)
         elif place in ('before', 'after') and beside:
-            beside = self._book.ask(beside)
+            beside = book.ask(beside)
             if beside == page:
                 raise Refused("Choose another page to put it next to.")
-            if page == GROUP and beside in self._book.group:
-                raise Refused(f"{self._book.name(beside)} is under Server itself.")
-            others = [p for p in self._book.order if p != page and (page != GROUP or p not in self._book.group)]
+            if beside in moving:
+                raise Refused(f"{book.name(beside)} is under {group.name} itself.")
+            others = [p for p in book.order if p != page and p not in moving]
             place = others.index(beside) + (1 if place == 'before' else 2)
         else:
             raise Refused("Say where: a number, or before or after another page.")
-        order = self._book.moved(page, place)
-        if page == GROUP and page not in self._book.pages:
-            what = f"{GROUP_NAME} now begins at number {1 + min(order.index(p) for p in self._book.group)}" if self._book.group else "Nothing is under Server"
+        order = book.moved(page, place)
+        if group:
+            what = f"{group.name} now begins at number {1 + order.index(moving[0])}" if moving else f"Nothing is under {group.name}"
         else:
-            what = f"{self._book.name(page)} is now number {order.index(page) + 1}"
-        return self._change(what, lambda: self._book.move(page, place))
+            what = f"{book.name(page)} is now number {order.index(page) + 1}"
+        return self._change(what, lambda: book.move(page, place))
 
-    def _page_group(self, page, on):
-        page, on = self._book.ask(page), switch(on)
-        return self._change(f"{self._book.name(page)} is {'under Server' if on else 'in the bar itself'}",
-                            lambda: self._book.set_grouped(page, on))
+    def _page_group(self, page, group):
+        page, word = self._book.ask(page), group.lower()
+        # “on” and “off” are from when Server was the only one
+        group = None if word in ('none', 'off') else self._book.ask_group(SERVER if word == 'on' else group)
+        return self._change(f"{self._book.name(page)} is {f'under {group.name}' if group else 'in the bar itself'}",
+                            lambda: self._book.set_group(page, group and group.id))
 
     def _page_show(self, page):
         page = self._book.ask(page)
@@ -309,6 +321,27 @@ class Commands:
         on = switch(on)
         return self._change("The main page comes back between all others" if on else "The pages follow each other",
                             lambda: self._book.set_between(on))
+
+    # -- groups ----------------------------------------------------------------------
+    def _group_list(self):
+        book = self._book
+        rows = [{'id': g.id, 'name': g.name, 'pages': list(g.pages)} for g in book.groups]
+        text = [f"{r['id']:<16}{r['name']}: {', '.join(r['pages']) or 'nothing yet'}" for r in rows]
+        return "\n".join(text) or "There are no groups. “group add” makes one.", {'groups': rows}
+
+    def _group_add(self, name, *pages):
+        pages = list(dict.fromkeys(self._book.ask(p) for p in pages))
+        names = [self._book.name(p) for p in pages]
+        inside = f" with {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}" if names else ""
+        return self._change(f"{name} is a new group{inside}", lambda: self._book.add_group(name, pages))
+
+    def _group_name(self, group, name):
+        group = self._book.ask_group(group)
+        return self._change(f"{group.name} is now called {name}", lambda: self._book.rename_group(group.id, name))
+
+    def _group_remove(self, group):
+        group = self._book.ask_group(group)
+        return self._change(f"{group.name} is no longer a group; its pages are in the bar", lambda: self._book.remove_group(group.id))
 
     # -- pages people make ----------------------------------------------------------------
     def _widgets(self):

@@ -109,6 +109,10 @@ class TestChat:
         before = app.config.snapshot()
         assert say(app, command)[1].role == 'ask' and app.config.snapshot() == before
 
+    def test_groups_are_made_at_once(self, app):
+        assert say(app, '["group", "add", "Reading", "news"]')[1].role == 'did'
+        assert app.book.find_group("Reading").pages == ('news',)
+
     def test_only_while_someone_asked(self, app):
         assert not app.chat.from_agent(['page', 'main', 'news'])['ok'] and app.book.main == 'home'
 
