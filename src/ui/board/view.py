@@ -173,10 +173,12 @@ class _ChartHead(_Painted):
         p.setFont(text_font(px(21)))
         x, most = float(self.width()), self.width() * (0.42 if len(reads) == 1 else 0.36)
         for i in reversed(range(len(reads))):
-            text = (f"{names[i]}  " if len(reads) > 1 else "") + (said(seen[i]) if seen[i].state == 'ok' else "–")
-            wide = min(most, p.fontMetrics().horizontalAdvance(typeset(text)) + 2)
-            draw_text(p, QRectF(x - wide, 0, wide, self.height()), text, TEXT)
-            x -= wide + 10
+            text, name = said(seen[i]) if seen[i].state == 'ok' else "–", f"{names[i]}  " if len(reads) > 1 else ""
+            worth, named = (p.fontMetrics().horizontalAdvance(typeset(t)) + 2 * bool(t) for t in (text, name))
+            wide = min(most, worth + named)
+            draw_text(p, QRectF(x - worth, 0, worth, self.height()), text, TEXT)
+            draw_text(p, QRectF(x - wide, 0, max(0, wide - worth), self.height()), name, TEXT)
+            x -= max(wide, worth) + 10
             if len(reads) > 1:
                 p.fillRect(QRectF(x - 20, self.height() / 2 - 2, 20, 5), QColor(LINES[i]))
                 x -= 20 + 22
@@ -193,12 +195,13 @@ class ChartBlock(QWidget):
         self.block = block
         self._kept: dict[str, list] = {}       # A day or a week, once it is read
         self.head = _ChartHead(block, self)
-        kind = split(block.reads[0])[0]
+        kinds = [split(r)[0] for r in block.reads]
+        kind = kinds[0]
         if kind == 'price' and len(block.reads) == 1:
             self.chart = Sparkline(parent=self)         # From its lowest to its highest, or it would be a flat line
         else:
             rate = kind in ('down', 'up')
-            self.chart = LineChart(100 if kind in PERCENTS else None, KINDS[kind].show, LEAST_RATE if rate else 1,
+            self.chart = LineChart(100 if all(k in PERCENTS for k in kinds) else None, KINDS[kind].show, LEAST_RATE if rate else 1,
                                    next(c for h, _, c in HISTORY_RANGES if h == block.hours), parent=self)
             self.chart.set_message("Collecting figures…")
 

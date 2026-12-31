@@ -532,7 +532,7 @@ class DashboardApp(QMainWindow):
             self.tell(problem, alarm=True)       # What it is about may be gone by now
             return
         question = self.commands.question(words)
-        if question and not ask(question[0], "This is what the button does.", question[1], self):
+        if question and not ask(*question, self):
             return
         answer = self.commands.run(words)
         if not answer['ok'] or words[0].lower() in SAID_BACK:       # The rest shows by itself
@@ -1102,7 +1102,8 @@ class DashboardApp(QMainWindow):
         """Update the newly visible slide with latest data."""
         self.rail.set_current(index)
         self.bridge.kiosk_page = index
-        self.worker.open_page = self.book.ids[index]
+        # A page that goes while it slides in is no longer in the book
+        self.worker.open_page = self.book.ids[index] if index < len(self.book.ids) else ""
         self._show_playing()
         self.backdrop.set_scrim(HOME_SCRIM if index == HOME else PAGE_SCRIM)
         if index not in (NEWS, REMOTE):  # Those two bring a picture of their own

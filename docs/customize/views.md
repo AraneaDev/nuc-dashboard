@@ -50,7 +50,7 @@ When something is wrong, `view check` lists all of it at once.
 | `figure` | One number. With `warn` it turns amber above that number, or below it with `"<20"` | 2 by 1 |
 | `chart` | One or two numbers over `10m`, `24h` or `7d` | 3 by 2 |
 | `list` | Up to eight readings with their names, or all lines of one | 2 by 2 |
-| `text` | A reading, or your own `text` of up to 300 characters | 2 by 1 |
+| `text` | A reading, or your own `text` of up to 300 characters | 2 by 1, longer text more |
 | `button` | Does something when you tap it | 2 by 1 |
 | `widget` | One of the [widgets](own-pages.md) | 2 by 2 |
 

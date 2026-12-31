@@ -21,6 +21,7 @@ MOST_NAMES = 25         # That are told when someone asks for something else
 EVERY_S, DRIVE_S, LOOK_S = 30, 3600, 3600         # Between two times; LOOK_S: what there is on this machine
 TOO_LONG_S = 10         # Without an answer
 MOST_AT_ONCE = 6
+LOOKS, SOON_S = 3, 60   # So often it looks for what is missing, and how soon again
 
 
 @dataclass(frozen=True)
@@ -294,14 +295,17 @@ LOOK = {'service': probes.services, 'failed-services': probes.failed_services, '
         'drive': probes.drives, 'logins': probes.logins}
 
 
-def look() -> dict[str, list[str]]:
-    """What this machine's programs can tell, with the names each kind can go with."""
+def look(services: Iterable[str] = (), kinds: Iterable[str] = tuple(LOOK)) -> dict[str, list[str]]:
+    """What this machine's programs can tell, with the names each kind can go with. services: also these, if they still exist."""
     there = {}
-    for kind, find in LOOK.items():
+    for kind in kinds:
+        find = LOOK[kind]
         try:
             names = find()
         except probes.Failed:
             continue
+        if kind == 'service':
+            names = sorted({*names, *(s for s in services if s not in names and probes.known_service(s))})
         there[kind] = names if KINDS[kind].names else []
     return there
 
@@ -317,10 +321,13 @@ class Probes:
         self._found: dict[str, tuple[float, Value]] = {}      # When it was asked, and the answer
         self._began: dict[str, float] = {}                    # What is being asked now, since when
         self._wanted: set[str] = set()
+        self._services: tuple[str, ...] = ()                  # On the views, also when they stopped and are no longer listed
+        self._looks, self._kinds = 0, tuple(LOOK)
 
     def refresh(self, wanted: Iterable[str]):
         """Ask for what is due. Returns at once."""
-        now = self._now()
+        now, wanted = self._now(), set(wanted)
+        self._services = tuple(split(r)[1] for r in wanted if split(r)[0] == 'service')
         if now >= self._look_at and '' not in self._began:
             self._look_at = now + LOOK_S
             self._start('', now)
@@ -346,12 +353,22 @@ class Probes:
             self._began[reading] = now
         threading.Thread(target=self._ask, args=(reading, now), name=f"reading-{split(reading)[0] or 'look'}", daemon=True).start()
 
+    def _look(self, at: float):
+        """What fails is tried again soon, as a machine that starts is slow; after a few times it isn't there."""
+        there = look(self._services, self._kinds)
+        self._looks += 1
+        if self._looks >= LOOKS:
+            self._kinds = tuple(there)
+        elif len(there) < len(LOOK):
+            self._look_at = at + SOON_S
+        self.there = there
+
     def _ask(self, reading: str, at: float):
         """On a thread of its own. An empty reading looks at what there is."""
         value = None
         try:
             if not reading:
-                self.there = look()
+                self._look(at)
             else:
                 kind, name = split(reading)
                 value = ASK[kind](name)

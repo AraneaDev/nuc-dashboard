@@ -2,6 +2,7 @@
 
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -105,6 +106,29 @@ def test_small_ones_and_many():
         look({"name": "Small", "blocks": [{"type": "chart", "read": "cpu", "at": [1, 1, 2, 1]}]})
     with pytest.raises(Refused, match="lies over"):
         look({"name": "Twice", "blocks": [{"type": "figure", "read": "cpu", "at": [1, 1, 2, 1]}, {"type": "figure", "read": "ram", "at": [2, 1, 2, 1]}]})
+
+
+def test_half_an_emoji_is_refused():
+    for bad in ({"name": "N\ud800"}, {"blocks": [{"type": "text", "text": "\ud83d"}]}, {"blocks": [{"type": "figure", "read": "cpu", "title": "\ud800"}]},
+                {"blocks": [{"type": "button", "title": "Go", "do": ["note", "\ud800"]}]}):
+        with pytest.raises(Refused):
+            look({**NAS, **bad})
+    with pytest.raises(Refused):
+        PageBook(ConfigManager()).add("N\ud800")
+
+
+def test_text_that_fits_is_not_cut(qapp, text_size, monkeypatch):
+    painted, real = [], drawing.draw_text
+    monkeypatch.setattr(drawing, 'draw_text', lambda p, area, text, *a, **k: painted.append(text) or real(p, area, text, *a, **k))
+    words = "Some words about the machine in the cupboard and its fan. " * 6
+    for length in (60, 90, 150, 220, 300):
+        for title in ({}, {"title": "About"}):
+            view = look({"name": "A", "blocks": [{"type": "text", "text": words[:length].strip(), **title}]})
+            block = view.blocks[0]
+            small = {"type": "text", "text": block.text, **title, "at": [1, 1, *replace(block, at=(0, 0, 0, 0)).smallest]}
+            assert look({"name": "A", "blocks": [small]})
+            shown(small).grab()
+    assert not any("…" in line for line in painted)
 
 
 def test_a_button_takes_no_more_than_it_needs():
@@ -218,6 +242,12 @@ def test_one_that_fails_leaves_the_others(qapp, monkeypatch, caplog):
     monkeypatch.setattr(drawing, 'value', lambda r, data: 1 / 0 if r == "cpu" else real(r, data))
     page = shown({"type": "figure", "read": "cpu", "at": [1, 1, 2, 1]}, {"type": "figure", "read": "ram", "at": [3, 1, 2, 1]})
     assert page.parts[1]._seen[0].text == "44%" and "Block figure failed" in caplog.text and not page.grab().isNull()
+
+
+def test_a_busy_container_beside_the_processor(qapp):
+    """Docker counts to 100% for each core."""
+    page = shown({"type": "chart", "read": ["cpu", "container-cpu redis"], "at": [1, 1, 3, 2]}, {"type": "chart", "read": ["cpu", "ram"], "at": [4, 1, 3, 2]})
+    assert page.parts[0].chart._y_max is None and page.parts[1].chart._y_max == 100
 
 
 def test_a_price_has_its_day_at_once(qapp):
@@ -364,13 +394,21 @@ class TestCommands:
     def test_a_button_says_what_it_does(self, app, monkeypatch):
         asked, done, answer = [], [], [False]
 
-        def ask(title, *_more, **_kinds):
+        bodies = []
+
+        def ask(title, body, *_more, **_kinds):
             asked.append(title)
+            bodies.append(body)
             if answer[0] is None:         # The view changes while the sheet is open
                 app.book.set_view('nas', "NAS", [{"type": "button", "title": "Show photos", "do": ["container", "stop", "pihole"], "at": [1, 1, 2, 1]}])
                 app.apply_settings()
             return answer[0] is not False
         monkeypatch.setattr('main.ask', ask)
+        long = "immich-machine-learning-production-server-cluster-1"
+        app.update_ui(snapshot(containers=[{'id': n, 'name': n, 'status': 'running'} for n in (long, "redis", "pihole")]))
+        app.press(["container", "restart", long])
+        assert long in bodies.pop().replace("\u200b", "")         # The title may be cut off
+        asked.clear()
         app.restart_container = lambda name: done.append(name)
         app.stop_container = lambda name: done.append(f"stop {name}")
         page = {"name": "NAS", "blocks": [{"type": "button", "title": "Show photos", "do": ["container", "restart", "redis"]},
@@ -395,6 +433,16 @@ class TestCommands:
         assert said[0] == ("The timer has 5 min to go", False) and [alarm for _, alarm in said[1:]] == [True, True]
         app.press(["page", "open", "news"])
         assert len(said) == 3                    # The page says it already
+
+    def test_gone_while_it_slides_in(self, app, run, caplog):
+        run(["view", "make", json.dumps(NAS)])
+        QTest.qWait(60)
+        assert app.stack.moving and run(["undo"])['ok']
+        QTest.qWait(300)
+        assert app.book.ids[app.stack.currentIndex()] == 'home' and not [r for r in caplog.records if r.levelname in ('ERROR', 'CRITICAL')]
+
+    def test_no_broken_words_from_anyone(self, app, run):
+        assert not run(["note", "\ud800"])['ok'] and app.desk.note != "\ud800"
 
     def test_a_long_command_in_the_log(self, app, run, caplog):
         with caplog.at_level("INFO"):

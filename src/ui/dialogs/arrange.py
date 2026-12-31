@@ -20,6 +20,7 @@ from .groups import GroupDialog, group_chip
 from .own import OwnPageDialog
 from .parts import with_tabs
 
+ROOM_FOR_HINT = 14        # Rows; with more there is only room for the rows themselves
 GROUP_ROW = "group:"      # Before the id of a group, for its row among the pages
 
 
@@ -227,7 +228,8 @@ class ArrangeDialog(TouchDialog):
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(12)
-        v.addWidget(lbl("Tap a page for its time, hold it to move it. Hidden ones stay out of the bar.", "meta"))
+        if len(self._book.ids) - sum(len(g.pages) - 1 for g in self._book.groups if g.pages) <= ROOM_FOR_HINT:
+            v.addWidget(lbl("Tap a page for its time, hold it to move it. Hidden ones stay out of the bar.", "meta"))
         self._row_high = self._row_height(self._book)
         self.grid = SortGrid(2, self._row_high, (36, 6), fixed=1)
         self.grid.reordered.connect(self._moved)

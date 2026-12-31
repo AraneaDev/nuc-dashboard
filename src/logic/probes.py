@@ -5,6 +5,7 @@ Everything is asked with fixed arguments and never through a shell. A name goes 
 """
 
 import json
+import re
 import subprocess
 
 from .network import ON_DEMAND
@@ -47,6 +48,12 @@ def services() -> list[str]:
     listed = run(['systemctl', 'list-units', '--type=service', '--state=active,failed', '--plain', '--no-legend'])
     enabled = run(['systemctl', 'list-unit-files', '--type=service', '--state=enabled', '--plain', '--no-legend'])
     return sorted({*_units(listed), *_units(enabled)})
+
+
+def known_service(name: str) -> bool:
+    """Whether systemd knows it, running or not."""
+    return bool(re.fullmatch(r"[\w@.:\\][\w@.:\\-]*", name)) and \
+        run(['systemctl', 'show', '--property=LoadState', '--value', '--', name], strict=False).strip() in ('loaded', 'masked')
 
 
 def service(name: str) -> str:

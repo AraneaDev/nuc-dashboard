@@ -17,6 +17,15 @@ class Refused(ValueError):
     """Something that can't be done. The message is meant for people."""
 
 
+def whole(text: str) -> bool:
+    """Whether it can be sent and saved. Half an emoji can't."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class Page:
     """A page, built in or made by someone."""
@@ -371,7 +380,7 @@ class PageBook:
     def _good_name(self, name: str, own: str = "", group: bool = False) -> str:
         """For a page or a group. own: its id, when it is there already."""
         name = " ".join(str(name).split())
-        if not name:
+        if not name or not whole(name):
             raise Refused(f"Give the {'group' if group else 'page'} a name.")
         if len(name) > LONGEST_NAME:
             raise Refused(f"A name can have {LONGEST_NAME} characters, to fit the bar at the top.")
@@ -413,9 +422,9 @@ class PageBook:
         """Refused when there is no room for one more page, in this group or in the bar."""
         if len(self.own) >= MOST_OWN:
             raise Refused(f"There are {MOST_OWN} pages of your own already. Remove one first.")
-        if group is None:
+        if group is None or not group.pages:       # An empty group comes into the bar with its first page
             self._check_room(self.groups, "The bar is full. Put a page in a group first.", more=1)
-        elif len(group.pages) >= MOST_IN_GROUP:
+        if group and len(group.pages) >= MOST_IN_GROUP:
             raise Refused(f"{group.name} has {MOST_IN_GROUP} pages, as many as fit.")
 
     def check_new(self, name: str, layout: str = 'large-two', widgets=()) -> str:

@@ -265,6 +265,15 @@ class TestGroups:
         with pytest.raises(Refused):
             book.set_group('own-0', None)
 
+    def test_an_empty_group_is_no_way_past_the_limit(self, book):
+        for page in list(book.groups[0].pages):
+            book.set_group(page, None)
+        for i in range(4):
+            book.add(f"Own {i}", 'one')                      # 15 names, and Server is empty
+        with pytest.raises(Refused, match="bar"):
+            book.add_view("NAS", [], "Server")
+        assert len(book.own) == 4
+
     def test_removing_a_group_that_doesnt_fit_the_bar(self, book):
         for i in range(8):
             book.add(f"Own {i}", 'one')

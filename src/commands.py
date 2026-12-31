@@ -16,7 +16,7 @@ from dataclasses import asdict
 from PyQt6.QtCore import QTimer
 
 from options import OPTIONS, option, switch, value_of, value_text
-from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text
+from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
 from readings import offered
 from reminders import USE, read_when, when_words
 from ui.dialogs import KINDS, kind_name
@@ -27,8 +27,10 @@ logger = logging.getLogger(__name__)
 
 Command = namedtuple('Command', "level usage about run")
 # changes: {(section, key): (before, after)} in the config; back: for what lives elsewhere, takes it back itself
-Undo = namedtuple('Undo', "number what changes back", defaults=(None,))
+# asks: an agent may not take it back, as doing the opposite needs a yes
+Undo = namedtuple('Undo', "number what changes back asks", defaults=(None, False))
 MOST_UNDO = 30
+BREAK = "\\1\u200b"         # After a piece of a long name: a line may end here
 LONGEST_LOGGED = 200        # Characters of a command
 # Settings an agent can't change by itself, as they send or tell things to others
 ASKS = ('voice.server', 'voice.appointments', 'assistant.logins')
@@ -160,6 +162,8 @@ class Commands:
             least, most = self._counts(command)
             if len(rest) < least or most is not None and len(rest) > most:
                 raise Refused(f"Use it like this: nucdash {command.usage}")
+            if not all(whole(w) for w in words):
+                raise Refused("There is a broken character in that.")
             if command.level != 'read':
                 logger.info("Command: %s", " ".join(" ".join(words).split())[:LONGEST_LOGGED])
             text, data = command.run(*rest)
@@ -181,6 +185,14 @@ class Commands:
         # What is remembered speaks to every agent from then on, and silence can hide something
         return command.level == 'act' or command.run in (self._remember, self._mute) or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
             and (OPTIONS[rest[0]].line is not None or rest[0] in ASKS)
+
+    def undo_needs_person(self, words: list[str]) -> bool:
+        """Whether this is an undo that would do what an agent needs a yes for."""
+        if [w.lower() for w in words] != ['undo'] or not self._undo:
+            return False
+        last = self._undo[-1]
+        keys = [f"{section}.{key}" for section, key in last.changes]
+        return last.asks or any(k in ASKS or k in OPTIONS and OPTIONS[k].line is not None for k in keys)
 
     def about(self, words: list[str]) -> str:
         """What this command does, in words for a person."""
@@ -483,15 +495,19 @@ class Commands:
             return str(e)
         return None
 
-    def question(self, words: list[str]) -> tuple[str, str] | None:
-        """What to ask a person before a button does this, and the word to agree with; None when it needs no question."""
+    def question(self, words: list[str]) -> tuple[str, str, str] | None:
+        """What to ask a person before a button does this, in full, and the word to agree with; None when it needs no question."""
         command, rest = self.find(words)
         if command.level != 'act':
             return None
         if command.run == self._cleanup:
-            return "Clean up Docker?", "Clean up"
+            return "Clean up Docker?", "The button removes image layers and build files that Docker no longer uses.", "Clean up"
         kind = 'container' if command.run == self._container else 'service'
-        return f"{rest[0].capitalize()} the {kind} {' '.join(rest[1:])}?", rest[0].capitalize()
+        name, action = ' '.join(rest[1:]), rest[0].capitalize()
+        # The title is one line, so the text under it has the whole name, with places to break it
+        said = {'Start': "starts", 'Stop': "stops", 'Restart': "restarts"}[action]
+        whole_name = re.sub(r"(\S{20})", BREAK, name)
+        return f"{action} the {kind} {name}?", f"The button {said} {whole_name}.", action
 
     # -- settings -----------------------------------------------------------------------
     def _get(self, key=None):
@@ -555,10 +571,10 @@ class Commands:
         what = "The note is written" if text else "The note is empty"
         return self._did(what, back)
 
-    def _did(self, what: str, back) -> tuple[str, None]:
+    def _did(self, what: str, back, asks: bool = False) -> tuple[str, None]:
         """Remember how to take this back. It isn't in the config."""
         self._changes += 1
-        self._undo.append(Undo(self._changes, what, {}, back))
+        self._undo.append(Undo(self._changes, what, {}, back, asks))
         return what, None
 
     # -- reminders and what the assistant knows ------------------------------------------------
@@ -621,7 +637,7 @@ class Commands:
             return "That is so already", None
         attention.mute(kind, quiet)
         return self._did(f"{kind_name(kind)}: {'no longer pointed out' if quiet else 'pointed out again'}",
-                         lambda: attention.mute(kind, not quiet))
+                         lambda: attention.mute(kind, not quiet), asks=True)
 
     def _briefing(self):
         self._app.light()

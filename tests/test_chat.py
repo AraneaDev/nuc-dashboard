@@ -243,3 +243,24 @@ def test_a_view_from_an_agent(app):
     assert "kept private" in say(app, json.dumps(["view", "values", "nas"]))[-1].text
     talk = say(app, json.dumps(["set", "assistant.logins", "on"]))
     assert [m.role for m in talk if m.role in ('did', 'ask')] == ['did', 'ask'] and not app.config.get_nested('assistant', 'logins')
+
+
+def test_undo_is_no_way_past_a_yes(app):
+    """Taking back “off” would turn it on again."""
+    for setting in ("assistant.logins", "voice.appointments"):
+        for word in ("on", "off"):
+            assert app.commands.run(["set", setting, word])['ok']
+        talk = say(app, json.dumps(["undo"]) + "\n" + json.dumps(["status"]))
+        assert "Only the person" in talk[-1].text and not app.config.get_nested(*setting.split("."))
+    app.commands.run(["mute", "disk"])
+    app.commands.run(["mute", "disk", "off"])
+    say(app, json.dumps(["undo"]) + "\n" + json.dumps(["status"]))
+    assert not app.attention.muted
+    app.commands.run(["page", "time", "news", "5m"])
+    say(app, json.dumps(["undo"]) + "\n" + json.dumps(["status"]))
+    assert app.book.own_seconds('news') is None
+
+
+def test_half_an_emoji_does_not_stop_the_chat(app):
+    say(app, "Hello \ud83d")
+    assert not app.chat.busy

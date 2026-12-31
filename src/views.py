@@ -7,16 +7,19 @@ hears about everything that is wrong at once. The dashboard decides about colour
 
 import json
 import math
+import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import readings
-from pagebook import WIDGETS, Refused
+from pagebook import WIDGETS, Refused, whole
 
 COLUMNS, ROWS = 6, 4
 MOST_BLOCKS, MOST_READS, MOST_LINES = 12, 8, 2
-LONGEST_TITLE, LONGEST_TEXT, SHORT_TEXT = 30, 300, 90
+LONGEST_TITLE, LONGEST_TEXT = 30, 300
+# How much text fits, counted for Large text: characters on a line of 1 and each next column, and lines in 1 and each next row
+LINE, WIDER, LINES, HIGHER, TITLE_LINES = 10, 14, 4, 5, 1.5
 RANGES = {'10m': 0, '24h': 24, '7d': 168}         # As people write it: hours; 0 is the live view
 SMALLEST = {'figure': (2, 1), 'chart': (3, 2), 'list': (2, 2), 'text': (2, 1), 'button': (2, 1), 'widget': (2, 2)}
 FIELDS = {'figure': {'read', 'warn'}, 'chart': {'read', 'range'}, 'list': {'read'}, 'text': {'read', 'text'}, 'button': {'do'},
@@ -47,7 +50,11 @@ class Block:
     def smallest(self) -> tuple[int, int]:
         """The columns and rows it needs."""
         columns, rows = SMALLEST.get(self.type, (1, 1))
-        return columns, rows + (len(self.reads) > 4 or len(self.text) > SHORT_TEXT)
+        if self.text:
+            wide = LINE + WIDER * (max(columns, self.at[2]) - 1)
+            lines = sum(len(textwrap.wrap(part, wide)) or 1 for part in self.text.splitlines()) + TITLE_LINES * bool(self.title)
+            rows = min(ROWS, 1 + max(0, math.ceil((lines - LINES) / HIGHER)))
+        return columns, rows + (len(self.reads) > 4)
 
 
 @dataclass(frozen=True)
@@ -61,7 +68,7 @@ class View:
 
 # -- reading a description ----------------------------------------------------------------
 def _words(value, longest: int) -> bool:
-    return isinstance(value, str) and 0 < len(value.strip()) <= longest
+    return isinstance(value, str) and 0 < len(value.strip()) <= longest and whole(value)
 
 
 def _warn(value) -> tuple[str, float] | None:
@@ -317,7 +324,7 @@ def rules(data: dict) -> str:
         "  figure  2x1  one number. read; warn: 85, or \"<20\" for below, turns it amber",
         f"  chart   3x2  one or two numbers over time. read; range: {', '.join(RANGES)}",
         f"  list    2x2  up to {MOST_READS} readings with their names (more than 4 need 3 rows), or the lines of one",
-        f"  text    2x1  read, or text of your own of up to {LONGEST_TEXT} characters (more than {SHORT_TEXT} need 2 rows)",
+        f"  text    2x1  read, or text of your own of up to {LONGEST_TEXT} characters (longer ones need more rows; “view check” says how many)",
         "  button  2x1  do: a command as a list of words. What acts on the server asks the person first",
         f"  widget  2x2  widget: {', '.join(WIDGETS)}", "",
         f"The page has {COLUMNS} columns and {ROWS} rows. Leave “at” out and the blocks fill the page in order, or choose a place with",

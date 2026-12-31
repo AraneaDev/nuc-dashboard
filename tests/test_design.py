@@ -490,6 +490,8 @@ class TestDialogs:
                 qapp.processEvents()
                 assert dialog.rect().contains(dialog.panel.geometry())
                 assert dialog.turner.isHidden(), tabs and tabs.tabText(i)
+                if tabs:
+                    assert tabs.minimumSizeHint().height() <= tabs.height(), f"{tabs.tabText(i)} is cut off"
                 assert dialog.body.width() <= dialog.scroll_area.viewport().width(), "wider than the sheet"
             dialog.close()
         finally:

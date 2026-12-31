@@ -210,6 +210,8 @@ class Chat(QObject):
         self._tell()
         if [w.lower() for w in words[:2]] == ['show', 'calendar'] and not self.may_read_calendar():
             return {'ok': False, 'data': None, 'text': NO_CALENDAR}
+        if self._commands.undo_needs_person(words):
+            return {'ok': False, 'data': None, 'text': "Only the person can take that back, on the command line: it needed their yes."}
         if self._commands.needs_yes(words):
             if any(m.state == 'open' and m.words == words for m in self.talk.messages):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}
@@ -247,7 +249,7 @@ class Chat(QObject):
         self._silence.start()
         process.start(command[0], command[1:])
         if self._process is process:      # It may have failed at once
-            process.write(given.encode())
+            process.write(given.encode(errors='replace'))
             process.closeWriteChannel()
         self._tell()
 

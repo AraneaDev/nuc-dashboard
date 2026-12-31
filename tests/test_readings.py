@@ -212,3 +212,47 @@ def test_what_the_blocks_of_a_page_need():
     assert charted(blocks) == {"ping", "sensor a b"}                # The processor has a history already
     assert live("cpu", snapshot())[-1] is not None and live("ping", snapshot()) == []
     assert live("ping", snapshot(reading_history={'ping': [None, 12.0]})) == [None, 12.0]
+
+
+def test_a_service_that_stops_stays_known(machine, monkeypatch):
+    """It isn't enabled, so once it stops systemd no longer lists it."""
+    clock = [100.0]
+    found = Probes(now=lambda: clock[0])
+    real = machine.__call__
+
+    def run(command, *a, **k):
+        if command[:2] == ['systemctl', 'show']:
+            return "loaded\n" if command[-1] == 'db' else "not-found\n"
+        text = real(command, *a, **k)
+        return text if clock[0] < 1000 or 'list-units' not in command else "ssh.service loaded active running Secure shell\n"
+    monkeypatch.setattr(probes, 'run', run)
+    wanted = {"service db", "service gone", "service --help"}
+    found.refresh(wanted)
+    wait_for(lambda: found.there)
+    clock[0] += 4000
+    before = found.there
+    found.refresh(wanted)
+    wait_for(lambda: found.there is not before)
+    assert 'db' in found.there['service'] and 'gone' not in found.there['service'] and '--help' not in found.there['service']
+
+
+def test_what_fails_at_the_start_is_tried_again(machine):
+    machine.missing = {'systemctl', 'sudo'}
+    clock = [100.0]
+    found = Probes(now=lambda: clock[0])
+
+    def look():
+        before = found.there
+        found.refresh(set())
+        wait_for(lambda: found.there is not before and '' not in found._began)
+        clock[0] += 61
+    look()
+    assert 'service' not in found.there
+    machine.missing = {'sudo'}
+    look()
+    assert 'service' in found.there
+    look()
+    machine.asked.clear()
+    clock[0] += 3600
+    look()
+    assert not any(c[0] == 'sudo' for c in machine.asked) and machine.asked       # Refused often enough
