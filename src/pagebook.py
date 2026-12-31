@@ -37,7 +37,7 @@ class Layout:
 BUILT_IN = (Page('home', "Home"), Page('remote', "Media", 0), Page('system', "System"), Page('containers', "Containers"),
             Page('network', "Network"), Page('markets', "Markets"), Page('news', "News"), Page('logs', "Logs", 0),
             Page('ai', "AI", None, 'large-two', ('usage', 'status', 'clock')),
-            Page('calendar', "Calendar"))
+            Page('calendar', "Calendar"), Page('controls', "Controls", 0))
 LAYOUTS = {
     'one': Layout("One large", ((0, 0, 6, 2),)),
     'large-two': Layout("Large and two small", ((0, 0, 4, 2), (4, 0, 2, 1), (4, 1, 2, 1))),
@@ -51,7 +51,8 @@ WIDGETS = {
 }
 MOST_OWN, LONGEST_NAME = 4, 14     # As many as fit the bar at the top
 GROUP, GROUP_NAME = 'server', "Server"      # The pages that share one name in the bar
-USUAL_GROUP = ('system', 'containers', 'network', 'logs', 'ai')
+USUAL_GROUP = ('system', 'controls', 'containers', 'network', 'logs', 'ai')
+AFTER = {'controls': 'system'}      # Where a page goes until someone moves it; others join at the end
 HOME = 'home'                      # Always there, and always first
 USUAL_SECONDS, NEWS_MINUTES = 60, 10
 SHORTEST, LONGEST = 10, 4 * 3600
@@ -151,9 +152,12 @@ class PageBook:
     # -- order ---------------------------------------------------------------------
     @property
     def order(self) -> list[str]:
-        """All pages. Home comes first; ones the config doesn't know yet join at the end. Those under Server stand together."""
+        """All pages. Home comes first; ones the config doesn't know yet join at the end, or stand where AFTER says. Those under Server stand together."""
         listed = self._listed('pages')
-        order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed] if p != HOME]
+        order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed and p not in AFTER] if p != HOME]
+        for page, before in AFTER.items():
+            if page not in listed:
+                order.insert(order.index(before) + 1, page)
         group = [p for p in order if p in self.group]
         if not group:
             return order

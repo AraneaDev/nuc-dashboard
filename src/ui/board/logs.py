@@ -1,6 +1,5 @@
 """
-Logs: the system journal with a severity filter. The machine controls are one
-tap away, and anything that interrupts the server asks first.
+Logs: the system journal with a severity filter.
 """
 
 from datetime import datetime
@@ -10,7 +9,7 @@ from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget
 
 from theme import px
 
-from .kit import SIDE, BoardRow, EmptyState, TouchScroll, button, chip, lbl, set_tone, updates_text
+from .kit import SIDE, BoardRow, EmptyState, TouchScroll, chip, lbl
 from .wording import group_logs, plain_log
 
 ERROR_LEVELS = {'ERROR', 'CRIT', 'ALERT', 'EMERG'}
@@ -48,21 +47,14 @@ class _LogRow(BoardRow):
 
 
 class LogsPage(QWidget):
-    """The journal, newest first, and the way to the controls."""
+    """The journal, newest first."""
 
     entry_requested = pyqtSignal(str, str)   # title, text
-    restart_docker_requested = pyqtSignal()
-    update_requested = pyqtSignal()
-    settings_requested = pyqtSignal()
-    restart_app_requested = pyqtSignal()
-    reboot_requested = pyqtSignal()
-    shutdown_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._entries = []
         self._signature = None
-        self._updates = {}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(SIDE, 14, SIDE - 12, 12)
@@ -78,13 +70,6 @@ class LogsPage(QWidget):
             head.addWidget(c)
         self._filters.idClicked.connect(lambda _: self._render(force=True))
         head.addStretch()
-        self.updates_note = lbl("", "note")
-        head.addWidget(self.updates_note)
-        head.addSpacing(18)
-        self.controls_btn = button("Controls")
-        self.controls_btn.setFixedWidth(150)
-        self.controls_btn.clicked.connect(self.open_controls)
-        head.addWidget(self.controls_btn)
         root.addLayout(head)
 
         self.scroll = TouchScroll()
@@ -111,47 +96,6 @@ class LogsPage(QWidget):
             chosen.setChecked(True)
             self._render(force=True)
 
-    # -- controls ------------------------------------------------------------
-    def open_controls(self):
-        """The sheet with the controls, until something on it is done."""
-        from ui.dialogs.controls import ControlsDialog  # The dialogs are built from this package
-        sheet = ControlsDialog(updates_text(self._updates), self.window())
-        steps = {'docker': self._confirm_docker, 'update': self._confirm_update, 'reboot': self._confirm_reboot,
-                 'shutdown': self._confirm_shutdown}
-        # A question opens over the controls; whoever says no is back at them
-        sheet.asked.connect(lambda action: steps[action]() and sheet.accept())
-        action = sheet.choose()
-        if action:
-            {'settings': self.settings_requested, 'restart': self.restart_app_requested}[action].emit()
-
-    def _ask(self, wanted, title, body, action, destructive=True) -> bool:
-        """Emits the signal `wanted` after a yes."""
-        from ui.dialogs.confirm import ask
-        yes = ask(title, body, action, self.window(), destructive)
-        if yes:
-            wanted.emit()
-        return yes
-
-    def _confirm_docker(self) -> bool:
-        return self._ask(self.restart_docker_requested, "Restart Docker?",
-                         "Every container stops and starts again. Sites and services "
-                         "are unavailable for a minute or so.", "Restart Docker", destructive=False)
-
-    def _confirm_update(self) -> bool:
-        count = self._updates.get('count')
-        what = f"Installs {count} update{'s' if count != 1 else ''}" if count else "Runs apt upgrade"
-        return self._ask(self.update_requested, "Install system updates?",
-                         f"{what} in the background. The dashboard keeps running while it works.",
-                         "Install updates", destructive=False)
-
-    def _confirm_reboot(self) -> bool:
-        return self._ask(self.reboot_requested, "Reboot the server?",
-                         "Everything on this machine goes offline for a few minutes, including all containers.", "Reboot now")
-
-    def _confirm_shutdown(self) -> bool:
-        return self._ask(self.shutdown_requested, "Shut down the server?",
-                         "It stays off until someone presses its power button.", "Shut down")
-
     # -- data ----------------------------------------------------------------
     def _open(self, entries: list[dict]):
         """The lines as they were written, oldest first, with their times when there are more."""
@@ -164,11 +108,6 @@ class LogsPage(QWidget):
         """Newest figures on the page. data: a snapshot of the DataWorker."""
         logs = data.get('system_logs') or []
         self._entries = sorted(logs, key=lambda e: e.get('timestamp') or datetime.min, reverse=True)
-        self._updates = data.get('updates') or {}
-        text = updates_text(self._updates, short=True)
-        self.updates_note.setText(text)
-        self.updates_note.setVisible(bool(text))
-        set_tone(self.updates_note, 'warn' if self._updates.get('reboot') else None)
         if 'system_logs' in data:
             self._render()
 

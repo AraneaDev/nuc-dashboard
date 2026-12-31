@@ -243,7 +243,7 @@ class Studio:
             WelcomeDialog,
         )
         window = self.window
-        for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai'):
+        for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai', 'controls'):
             self.page(name)
         self.own_music()
         window.commands.run(['page', 'add', "Kitchen", 'quarters', 'clock', 'weather', 'note', 'sites'])

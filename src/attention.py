@@ -98,11 +98,11 @@ def loose_ends(updates: dict, since: dict, facts: Facts, now: float) -> list[Rem
     found, waited = [], {k: (now - since[k]) / 86400 for k in ('updates', 'reboot') if since.get(k)}
     if updates.get('reboot') and waited.get('reboot', 0) >= REBOOT_DAYS:
         found.append(Remark("reboot", "The server is waiting for a reboot", f"Updates have needed one for {_days(waited['reboot'])}.",
-                            'logs'))
+                            'controls'))
     elif updates.get('count') and waited.get('updates', 0) >= UPDATES_DAYS:
         count = updates['count']
         found.append(Remark("updates", f"{count} update{'s have' if count > 1 else ' has'} waited for {_days(waited['updates'])}",
-                            "They install in the background.", 'logs', ('update',), "Install them"))
+                            "They install in the background.", 'controls', ('update',), "Install them"))
     left = (facts.certificate - now) / 86400
     if facts.certificate and left <= CERTIFICATE_DAYS:
         found.append(Remark("certificate", "The phone app's certificate ends " + (f"in {_days(left)}" if left > 0 else "now"),

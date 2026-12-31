@@ -212,7 +212,7 @@ class TestWindow:
 
     def test_commands_make_a_page_and_undo_takes_it_away(self, app):
         self.run(app, 'page', 'add', 'Desk', 'large-two', 'usage', 'status', 'clock')
-        assert app.stack.count() == 11 and app.rail._pages[-1] == "Desk" and app.bridge.pages[-1] == ('desk', "Desk")
+        assert app.stack.count() == 12 and app.rail._pages[-1] == "Desk" and app.bridge.pages[-1] == ('desk', "Desk")
         self.run(app, 'page', 'open', 'desk')
         QTest.qWait(450)
         assert app.stack.currentWidget().page.id == 'desk'
@@ -224,7 +224,7 @@ class TestWindow:
         assert "halves" in self.run(app, 'widgets')['text']
         for _ in range(4):
             self.run(app, 'undo')
-        assert app.stack.count() == 10 and app.stack.currentIndex() == 0      # Back on the main page
+        assert app.stack.count() == 11 and app.stack.currentIndex() == 0      # Back on the main page
 
     def test_the_others_stay_what_they_are_when_one_goes(self, app):
         for name in "ABC":
@@ -276,7 +276,7 @@ class TestWindow:
         app.config.set_nested('ui', 'own', value=[{'id': 'ai', 'name': "AI", 'layout': 'one', 'widgets': ['clock']}])
         app.config.set_nested('ui', 'pages', value=['home', 'news', 'ai', 'system'])
         app.apply_settings()
-        assert app.book.own == [] and app.stack.count() == 10 and app.bridge.order[4:6] == ['ai', 'system']
+        assert app.book.own == [] and app.stack.count() == 11 and app.bridge.order[4:6] == ['ai', 'system']
         assert app.book.pages['ai'].widgets == ('usage', 'status', 'clock')
         assert not app.commands.run(['page', 'remove', 'ai'])['ok'] and not app.commands.run(['page', 'put', 'ai', '1', 'news'])['ok']
         self.run(app, 'page', 'open', 'ai')

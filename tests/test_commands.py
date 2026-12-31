@@ -33,9 +33,13 @@ class TestPageBook:
         ui('ui', 'hidden', value=["Markets", "Home"])
         ui('ui', 'main', value="gone")
         ui('ui', 'times', value={'news': "x", 'system': -4, 'logs': True, 'markets': 1})
-        assert book.order == ['home', 'news', 'remote', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
+        assert book.order == ['home', 'news', 'remote', 'markets', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'calendar']
         assert book.hidden == ['markets'] and book.main == 'home'
         assert [book.seconds(p) for p in ('news', 'system', 'logs', 'markets')] == [600, 60, 0, 10]
+
+    def test_controls_come_after_system_in_an_order_from_before(self, book):
+        book._config.set_nested('ui', 'pages', value=['home', 'calendar', 'system', 'news', 'containers', 'network', 'markets', 'ai', 'logs'])
+        assert book.order == ['home', 'calendar', 'news', 'markets', 'system', 'controls', 'containers', 'network', 'ai', 'logs', 'remote']
 
     def test_media_was_called_remote(self, book):
         book._config.set_nested('ui', 'pages', value=["Home", "Remote", "News"])
@@ -47,7 +51,7 @@ class TestPageBook:
     def test_moving(self, book):
         book.move('news', 2)
         assert book.order[:3] == ['home', 'news', 'remote']
-        for page, place in (('home', 3), ('news', 1), ('news', 11)):
+        for page, place in (('home', 3), ('news', 1), ('news', 12)):
             with pytest.raises(Refused):
                 book.move(page, place)
 
@@ -67,23 +71,23 @@ class TestPageBook:
             book.set_time('remote', 0)
 
     def test_pages_under_server_stand_together(self, book):
-        assert book.order == ['home', 'remote', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'ai', 'calendar']
+        assert book.order == ['home', 'remote', 'markets', 'news', 'system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar']
         book.move('logs', 2)        # One of them only moves among them
-        assert book.order == ['home', 'remote', 'markets', 'news', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
-        book.move('system', 10)
-        assert book.order[4:] == ['logs', 'containers', 'network', 'ai', 'system', 'calendar']
+        assert book.order == ['home', 'remote', 'markets', 'news', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'calendar']
+        book.move('system', 11)
+        assert book.order[4:] == ['logs', 'controls', 'containers', 'network', 'ai', 'system', 'calendar']
         book.move('server', 2)      # All of them
-        assert book.order[:7] == ['home', 'logs', 'containers', 'network', 'ai', 'system', 'remote']
-        for place in (2, 4, 6, 7, 10):
+        assert book.order[:8] == ['home', 'logs', 'controls', 'containers', 'network', 'ai', 'system', 'remote']
+        for place in (2, 4, 6, 7, 11):
             book.move('news', place)
             inside = [book.order.index(p) for p in book.group]
-            assert max(inside) - min(inside) == 4 and book.order[0] == 'home', place
+            assert max(inside) - min(inside) == 5 and book.order[0] == 'home', place
 
     def test_in_and_out_of_server(self, book):
         book.set_grouped('ai', False)
-        assert book.order[4:] == ['system', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.group
+        assert book.order[4:] == ['system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.group
         book.set_grouped('remote', True)
-        assert book.order == ['home', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
+        assert book.order == ['home', 'markets', 'news', 'system', 'controls', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
         with pytest.raises(Refused):
             book.set_grouped('home', True)
         for page in list(book.group):
@@ -185,11 +189,11 @@ class TestCommands:
         tell("page hide markets")
         tell("page time news 5m")
         assert app.stack.order == [app.book.number(p) for p in
-                                   ('home', 'news', 'remote', 'system', 'containers', 'network', 'logs', 'ai', 'calendar')]
+                                   ('home', 'news', 'remote', 'system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar')]
         assert json.load(open(app.config._config_path))['ui']['times'] == {'news': 300}
         tell("page move logs before system")
         tell("page move remote after logs")
-        assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'remote', 'calendar']
+        assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'remote', 'calendar']
         tell("page open markets")
         QTest.qWait(500)
         assert app.stack.currentIndex() == app.book.number('markets') and app.rotation.held
