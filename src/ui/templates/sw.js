@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuc-remote-v24';
+const CACHE_NAME = 'nuc-remote-v25';
 const SHELL = [
   '/',
   '/manifest.json',

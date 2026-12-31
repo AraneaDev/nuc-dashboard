@@ -71,6 +71,8 @@ You can hold a button on the phone and say what you want, in English or Dutch. I
 | "Good night", "Undo that", "Run a speed test", "Briefing" | What the button for it does |
 | Anything else | It goes to [the assistant](assistant.md) as a message in the chat, which asks before it restarts or stops something |
 
+The phone shows the result. What it heard is behind the microphone next to it, also in the chat, as the words can be a little off while the result is right. When something fails you see them at once, and they stay in the text box of the chat to change and send.
+
 "At eight" is the first eight o'clock to come. An hour before six counts as the afternoon, unless you say it is the morning.
 
 This machine turns your words into text by itself, with the Parakeet model of NVIDIA. No sound is kept or leaves your network. The model takes 2 GB of memory while you use it, and leaves five minutes after your last words.

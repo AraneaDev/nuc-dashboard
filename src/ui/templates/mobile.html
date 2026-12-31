@@ -225,6 +225,7 @@ body.keys .dock, body.keys .bar, body.keys .strip { display: none; }
 .msg { overflow-wrap: anywhere; } .msg p { margin: 0 0 8px; } .msg p:last-child { margin: 0; } .msg :is(ul, ol) { margin: 0 0 8px; padding-left: 22px; }
 .msg code { font-family: var(--tech); font-size: 15px; color: var(--mint); }
 .msg.you { align-self: flex-end; max-width: 86%; white-space: pre-wrap; padding: 11px 16px; --ink: rgba(59, 255, 158, 0.4); --fill: #123526; }
+.msg .heard { display: flex; align-items: center; gap: 14px; } .msg .heard .btn { min-height: 48px; flex: 0 0 48px; width: 48px; padding: 0; } .msg .heard + div { margin-top: 8px; }
 .msg.did { display: flex; align-items: center; gap: 12px; } .msg.did .btn { min-height: 46px; font-size: 16px; }
 .msg.ask .mono { text-transform: none; letter-spacing: 0; margin: 8px 0 14px; }
 .hello { display: flex; flex-direction: column; gap: 10px; }
@@ -258,6 +259,7 @@ pre { margin: 0; padding: 14px; overflow: auto; background: rgba(5, 13, 10, 0.85
 #cal-problem:empty { display: none; }
 main, .foot { transition: opacity 0.3s; } body.offline :is(main, .foot) { opacity: 0.4; }
 .toast { position: fixed; z-index: 40; left: 50%; top: calc(var(--safe-top) + 10px); transform: translate(-50%, 0); width: min(calc(100% - 20px), 520px); display: flex; align-items: center; gap: 12px; padding: 14px 20px; transition: opacity 0.2s, transform 0.2s; }
+.toast .btn { min-height: 48px; flex: 0 0 48px; width: 48px; padding: 0; }
 .toast.gone { opacity: 0; transform: translate(-50%, -16px); pointer-events: none; }
 
 /* ------------------------------------------------------- trackpad, pairing */
@@ -409,7 +411,7 @@ main, .foot { transition: opacity 0.3s; } body.offline :is(main, .foot) { opacit
 </div>
 
 <div class="scrim" id="scrim" hidden><div class="cut glass sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
-<div class="toast cut glass gone" id="toast" role="status" aria-live="polite"><span class="dot" id="toast-dot"></span><span id="toast-text"></span></div>
+<div class="toast cut glass gone" id="toast" role="status" aria-live="polite"><span class="dot" id="toast-dot"></span><span class="grow" id="toast-text"></span><button class="btn cut square" id="toast-heard" aria-label="Show what was heard" hidden></button></div>
 <script>
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -516,12 +518,21 @@ function givePin() {
 const toast = $("#toast");
 let toastTimer = null, seenAction = null;
 function showToast(message, kind = "busy") {
-  $("#toast-text").textContent = message;
+  $("#toast-text").textContent = message; $("#toast-heard").hidden = true;
   $("#toast-dot").className = "dot " + (kind === "busy" ? "busy" : kind === "failed" ? "fault" : "rise");
   toast.classList.toggle("alarm", kind === "failed");
   toast.classList.remove("gone");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.add("gone"), kind === "busy" ? 120000 : 3800);
+}
+// The result of something said. The words are behind a sign, as they may be a little off
+function showSaid(result, heard) {
+  showToast(result, "done");
+  const b = $("#toast-heard");
+  b.hidden = false; put(b, sign("mic"));
+  const later = ms => { clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.add("gone"), ms); };
+  later(5000);
+  b.onclick = e => { e.stopPropagation(); const open = $("#toast-text").textContent === result; $("#toast-text").textContent = open ? `I heard: “${heard}”` : result; later(6000); };
 }
 toast.addEventListener("click", () => toast.classList.add("gone"));
 function syncAction(action) {
@@ -1160,7 +1171,7 @@ function rich(said) {
   }).join("");
 }
 function message(m) {
-  if (m.role === "you") return `<div class="msg you cut">${m.about ? `<div class="meta">About ${esc(m.about)}</div>` : ""}${esc(m.text)}</div>`;
+  if (m.role === "you") return `<div class="msg you cut">${m.about ? `<div class="meta">About ${esc(m.about)}</div>` : ""}${m.spoken ? `<div class="heard"><span class="grow">Spoken message</span><button class="btn cut square" data-heard aria-label="Show what was heard" aria-expanded="false">${sign("mic")}</button></div><div hidden>${esc(m.text)}</div>` : esc(m.text)}</div>`;
   if (m.role === "agent") return `<div class="msg">${rich(m.text)}</div>`;
   if (m.role === "did") return `<div class="msg did"><span class="dot rise"></span><span class="meta grow">${esc(m.text)}</span>${m.undo ? `<button class="btn cut" data-undo="${m.id}">Undo</button>` : ""}</div>`;
   if (m.role === "ask") return `<div class="msg ask cut glass"><div class="title">${esc(m.text)}</div><div class="mono">${esc(m.command)}</div>${
@@ -1263,7 +1274,8 @@ async function endTalk(keep) {
     const got = await res.json();
     if (!res.ok) return showToast(String(got.detail || AWAY), "failed");
     if (got.kind === "chat") { toast.click(); if (view !== "chat" && !matchMedia("(min-width: 900px)").matches) show("chat"); if (!live) pollChat(); return; }
-    showToast(got.heard ? `“${got.heard}” ${got.text}` : got.text, got.kind === "done" ? "done" : "failed");
+    if (got.kind === "done") return showSaid(got.text, got.heard);
+    showToast(got.heard ? `“${got.heard}” ${got.text}` : got.text, "failed");
     if (got.kind === "failed" && got.heard && !text.value) { text.value = got.heard; fit(text); }      // To change or send after all
   } catch (e) { showToast(AWAY, "failed"); }
 }
@@ -1294,6 +1306,8 @@ $("#c-ideas").addEventListener("click", e => {
 $("#c-new").onclick = () => tellChat("new");
 $("#c-agents").addEventListener("click", e => { const b = e.target.closest("[data-agent]"); if (b) tellChat("agent", { agent: b.dataset.agent }); });
 list.addEventListener("click", e => {
+  const heard = e.target.closest("[data-heard]");
+  if (heard) { const words = heard.parentElement.nextElementSibling; words.hidden = !words.hidden; heard.setAttribute("aria-expanded", !words.hidden); return; }
   const b = e.target.closest("[data-yes], [data-no], [data-undo]");
   if (!b) return;
   buzz(12); b.disabled = true;

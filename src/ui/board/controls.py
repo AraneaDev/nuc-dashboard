@@ -94,6 +94,12 @@ def paint_sign(p: QPainter, sign: str, center: QPointF, size: float, ink: QColor
         path.arcTo(QRectF(-0.22, -0.3, 1.04, 1.04), 90, -180)
         path.lineTo(-0.3, 0.74)
         p.drawPath(path)
+    elif sign == 'mic':
+        p.drawRoundedRect(QRectF(-0.3, -0.95, 0.6, 1.1), 0.3, 0.3)
+        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawArc(QRectF(-0.6, -0.75, 1.2, 1.2), 180 * 16, 180 * 16)
+        p.drawLine(QPointF(0, 0.45), QPointF(0, 0.85))
+        p.drawLine(QPointF(-0.35, 0.85), QPointF(0.35, 0.85))
     elif sign == 'home':
         strokes()
         path = QPainterPath(QPointF(-0.9, -0.05))

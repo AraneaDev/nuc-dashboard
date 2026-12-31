@@ -21,6 +21,7 @@ from pagebook import BUILT_IN, Refused
 from spoken import Around, bare, understand
 from tests.app import make_app
 from tests.test_away import call
+from ui.chat import _Entry
 from ui.dialogs import VoiceDialog
 
 NOW = datetime(2026, 12, 31, 17, 44).timestamp()        # A Thursday
@@ -138,12 +139,27 @@ class TestDoing:
     def test_the_rest_goes_to_the_agent_with_the_screen_if_asked(self, app, monkeypatch):
         sent = []
         monkeypatch.setattr(type(app.chat), 'agent', property(lambda _: 'claude'))
-        monkeypatch.setattr(app.chat, 'send', lambda text, about: sent.append((text, bool(about))) or True)
+        monkeypatch.setattr(app.chat, 'send', lambda text, about, spoken: sent.append((text, bool(about))) or spoken)
         assert self.said(app, "Restart paperless", True) == {'kind': 'chat', 'text': ""}
         assert self.said(app, "Play something nobody has")['kind'] == 'chat'
         assert sent == [("Restart paperless", True), ("Play something nobody has", False)]
-        monkeypatch.setattr(app.chat, 'send', lambda *_: False)
+        monkeypatch.setattr(app.chat, 'send', lambda *_, **__: False)
         assert self.said(app, "Restart paperless")['kind'] == 'failed'
+
+    def test_the_words_are_behind_a_sign_in_the_chat(self, app, monkeypatch):
+        monkeypatch.setattr(type(app.chat), 'agent', property(lambda _: 'claude'))
+        app.chat._talks['claude'] = type(app.chat.talk)()
+        monkeypatch.setattr(app.chat, '_start', lambda *_: None)
+        assert self.said(app, "Asked surfer doing")['kind'] == 'chat'
+        app.chat.send("Typed")
+        said, typed = app.chat.snapshot()['messages']
+        assert said['spoken'] and said['text'] == "Asked surfer doing" and not typed['spoken']
+        entry, plain = _Entry(said, app.chat), _Entry(typed, app.chat)
+        assert entry.label.isHidden() and not plain.label.isHidden()
+        entry.heard.click()
+        assert not entry.label.isHidden() and entry.label.text() == "Asked surfer doing"
+        entry.heard.click()
+        assert entry.label.isHidden()
 
     def test_without_an_agent_it_says_so(self, app):
         got = self.said(app, "Restart paperless")
