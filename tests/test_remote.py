@@ -1,4 +1,4 @@
-"""The Remote page, the TV remote and the code that talks to devices. No real device is touched."""
+"""The Media page, the TV remote and the code that talks to devices. No real device is touched."""
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock

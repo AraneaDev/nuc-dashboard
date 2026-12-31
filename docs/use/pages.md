@@ -58,6 +58,6 @@ Today, and the coming days on which something begins. **Month** shows a whole mo
 
 What is left of your limits at Claude, Codex and Antigravity. The dashboard asks their own programs every ten minutes, which costs no tokens.
 
-## Remote
+## Media
 
 The tenth page controls your TVs and speakers. It has a page of its own: [Music, TV and radio](media.md).

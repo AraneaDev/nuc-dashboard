@@ -58,7 +58,7 @@ Tap anywhere with two fingers. [The assistant](docs/use/assistant.md) uses the a
 
 | | |
 | --- | --- |
-| ![Calendar: today with its hours as a bar, and the coming days beside it](docs/images/calendar.webp) | ![Remote: what plays in the kitchen, with large controls and radio stations](docs/images/remote.webp) |
+| ![Calendar: today with its hours as a bar, and the coming days beside it](docs/images/calendar.webp) | ![Media: what plays in the kitchen, with large controls and radio stations](docs/images/remote.webp) |
 | ![News: one story over its photo, with the next three below](docs/images/news.webp) | ![A page of its own with a clock, the weather, a note and three websites](docs/images/own-page.webp) |
 
 Choose your town, coins, news feeds and radio stations, put the pages in your own order, and [build pages](docs/customize/own-pages.md) from widgets. Everything can also be done [from a terminal](docs/customize/command-line.md), and taken back:

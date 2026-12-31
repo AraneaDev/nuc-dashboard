@@ -150,7 +150,7 @@ class Studio:
         self.config.set_nested('music', 'folders', value=[f"Albums {FOLDER / 'music'}"])
 
     def own_music(self):
-        """The Remote page with people's own music."""
+        """The Media page with people's own music."""
         if not self._wants('remote-music'):
             return
         window, page = self.window, self.window.remote_page

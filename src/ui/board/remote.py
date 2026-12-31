@@ -1,5 +1,5 @@
 """
-Remote: the TVs and speakers in the house. On the left what's playing with large
+Media: the TVs and speakers in the house. On the left what's playing with large
 controls, on the right the radio stations; TVs have their remote control here
 too. Devices appear when they turn on.
 """

@@ -389,7 +389,7 @@ class SettingsDialog(TouchDialog):
             self._station_grid.addWidget(row, i // 3, i % 3)
         self.station_add.setEnabled(len(found) < MOST)
         self.station_reset.setEnabled(found != STATIONS)
-        self.stations_state.setText(f"{len(found)} of at most {MOST} radio stations. Hold a station on the Remote page to put it elsewhere." if found else
+        self.stations_state.setText(f"{len(found)} of at most {MOST} radio stations. Hold a station on the Media page to put it elsewhere." if found else
                                     "None left. Saved like this, the standard list comes back.")
         self._look()
 

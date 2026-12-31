@@ -1,5 +1,5 @@
 """
-The TV remote on the Remote page. The first time, the TV shows a code to type in.
+The TV remote on the Media page. The first time, the TV shows a code to type in.
 """
 
 from PyQt6.QtCore import Qt

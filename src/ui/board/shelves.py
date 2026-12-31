@@ -1,5 +1,5 @@
 """
-Your own music on the Remote page: artists, albums and songs, with a strip of letters to get through a long list.
+Your own music on the Media page: artists, albums and songs, with a strip of letters to get through a long list.
 
 Lists can have thousands of lines, so they are painted: a widget for each would take seconds.
 """

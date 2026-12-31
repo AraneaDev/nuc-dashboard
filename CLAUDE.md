@@ -73,7 +73,7 @@ src/
 ├── errands.py           # Single questions the dashboard asks an agent by itself, without any tool
 ├── memory.py            # What people asked the assistant to remember
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
-├── device.py            # Device: what the Remote page knows of a TV or speaker
+├── device.py            # Device: what the Media page knows of a TV or speaker
 ├── speaker.py           # Speaker: radio and people's own music on this machine's own output, in CastHub's list as `here`
 ├── music.py             # Library: people's own music, its index and what stands where in it
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
@@ -143,7 +143,7 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | Page | Module | Content |
 |------|--------|---------|
 | 0 Home | `home.py` | Giant clock, weather with rain outlook, verdict on the server with four figures (tap to drill in) |
-| 1 Remote | `remote.py` | What plays on the chosen TV or speaker, large controls, radio stations, TV remote. Only when opened |
+| 1 Media | `remote.py` | Its id is `remote`. What plays on the chosen TV or speaker, large controls, radio stations, TV remote. Only when opened |
 | 2 System | `system.py` | CPU, memory, temperature and disk figures, one chart (10 min, 24 h, 7 days), busiest programs |
 | 3 Containers | `containers.py` | Two-column list, stopped ones first; a tap opens `ContainerDialog` with Restart / Stop-Start / Logs |
 | 4 Network | `network.py` | Down and up figures, traffic chart (same ranges), addresses, speed test |
@@ -230,6 +230,10 @@ long press. On News only the words open a story, so the photo is free to swipe o
 
 The phone turns through them in the same order (`shown` in its state).
 
+The pages in `PageBook.group` share one name in the bar, Server (`ui.server` in the config; System, Containers, Network, Logs and AI unless someone chose others).
+On one of them `NavRail.items` is an arrow back and their names; elsewhere it has `GROUP` in their place. `PageBook.order` keeps them together, so a swipe comes past them
+in one go, and trouble on one of them colours the name. The phone turns through the same order without groups.
+
 Pages go by id (`news`) in the config, the phone API and the commands; `PageBook` in `pagebook.py` is the only place
 that reads or changes their order, time and main page. A page's number is its place in `PageBook.ids` and only counts
 inside the running window. Home is always first and always there. Hidden pages can still be opened by a phone or a command.
@@ -281,13 +285,13 @@ The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. R
 through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
 
 ### Page turning
-Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Remote and Logs
+Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media and Logs
 only show when opened unless someone gives them one. The dashboard starts with the main page and returns to it when a
 hold ends, and with `between` on also between all other pages. Any touch, or a page chosen
 on the phone, holds the page for `hold_minutes`; a story someone taps is held as long. The shade can pause it for good. The kiosk never opens
 other programs: there is no way back from them.
 
-### Remote page
+### Media page
 `CastHub` finds cast devices by their own announcements (mDNS) and holds a connection to each; a device shows
 while that connection stands, so it appears when it turns on. Library callbacks come from other threads: they only
 replace a frozen `Device` and emit `changed`, and commands run one by one on the hub's own thread. `Speaker` (`speaker.py`) plays radio on this machine
@@ -419,7 +423,7 @@ DashboardApp.update_ui
 - `alerts`: CPU/RAM/disk/temp thresholds
 - `throttle`: Per-source intervals
 - `display`: Seconds per page (`rotation_interval`), `story_seconds`, `hold_minutes`, `paused`
-- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
+- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `server` (the pages under Server), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
 - `night`: Night mode on/off, start and end hour, idle minutes
 - `assistant`: `remarks`, `briefing` and `ai` (let the agent help), each on or off
 - `reminders`: `before`, minutes an appointment shows ahead (0 = not)
@@ -471,7 +475,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_music.py`: The index with files made on the spot, walking and searching, the queue, a drive that is off, the phone
 - `test_speaker.py`: Radio on this machine itself, with a stand-in player
 - `test_voice.py`: What is said and when, making it ahead, downloading a voice, speech servers
-- `test_remote.py`: Remote page, cast devices, TV pairing (with stand-ins)
+- `test_remote.py`: Media page, cast devices, TV pairing (with stand-ins)
 - `test_news.py`: Reading feeds, choosing stories, article text
 - `test_api.py`, `test_pairing.py`: Phone API and pairing
 - `test_release.py`: First start, settings from before 1.0, machines that miss things, places, coins, stations, agents, other screens

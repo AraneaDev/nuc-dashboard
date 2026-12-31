@@ -33,9 +33,16 @@ class TestPageBook:
         ui('ui', 'hidden', value=["Markets", "Home"])
         ui('ui', 'main', value="gone")
         ui('ui', 'times', value={'news': "x", 'system': -4, 'logs': True, 'markets': 1})
-        assert book.order == ['home', 'news', 'logs', 'remote', 'system', 'containers', 'network', 'markets', 'ai', 'calendar']
+        assert book.order == ['home', 'news', 'remote', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
         assert book.hidden == ['markets'] and book.main == 'home'
         assert [book.seconds(p) for p in ('news', 'system', 'logs', 'markets')] == [600, 60, 0, 10]
+
+    def test_media_was_called_remote(self, book):
+        book._config.set_nested('ui', 'pages', value=["Home", "Remote", "News"])
+        assert book.order[1] == 'remote' and book.name('remote') == "Media"
+        assert book.find("media") == book.find("Remote") == 'remote'
+        book._config.set_nested('ui', 'own', value=[{'id': 'media', 'name': "Media", 'layout': 'one', 'widgets': ['clock']}])
+        assert book.find('media') == 'media' and book.find('remote') == 'remote'      # Someone made one before
 
     def test_moving(self, book):
         book.move('news', 2)
@@ -59,9 +66,44 @@ class TestPageBook:
         with pytest.raises(Refused):
             book.set_time('remote', 0)
 
+    def test_pages_under_server_stand_together(self, book):
+        assert book.order == ['home', 'remote', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'ai', 'calendar']
+        book.move('logs', 2)        # One of them only moves among them
+        assert book.order == ['home', 'remote', 'markets', 'news', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
+        book.move('system', 10)
+        assert book.order[4:] == ['logs', 'containers', 'network', 'ai', 'system', 'calendar']
+        book.move('server', 2)      # All of them
+        assert book.order[:7] == ['home', 'logs', 'containers', 'network', 'ai', 'system', 'remote']
+        for place in (2, 4, 6, 7, 10):
+            book.move('news', place)
+            inside = [book.order.index(p) for p in book.group]
+            assert max(inside) - min(inside) == 4 and book.order[0] == 'home', place
+
+    def test_in_and_out_of_server(self, book):
+        book.set_grouped('ai', False)
+        assert book.order[4:] == ['system', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.group
+        book.set_grouped('remote', True)
+        assert book.order == ['home', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
+        with pytest.raises(Refused):
+            book.set_grouped('home', True)
+        for page in list(book.group):
+            book.set_grouped(page, False)
+        assert book.group == [] and sorted(book.order) == sorted(book.ids)
+        book.set_grouped('news', True)
+        assert book.group == ['news']
+
+    def test_a_page_of_your_own_under_server(self, book):
+        page = book.add("Desk", 'one', ['clock'])
+        book.set_grouped(page, True)
+        assert page in book.group
+        book.remove(page)
+        assert page not in book.group and page not in book.order
+        with pytest.raises(Refused):
+            book.add("server")
+
     def test_turning(self, book):
-        assert book.following('home') == 'system'            # Remote only shows when opened
-        assert book.following('news') == 'ai' and book.following('ai') == 'calendar' and book.following('calendar') == 'home'
+        assert book.following('home') == 'markets'            # Remote only shows when opened
+        assert book.following('news') == 'system' and book.following('ai') == 'calendar' and book.following('calendar') == 'home'
         assert book.following('news', touched=True) == 'home' and book.following('containers', touched=True) == 'home'
         book.set_main('news')
         assert book.following('home', touched=True) == 'news'
@@ -72,7 +114,7 @@ class TestPageBook:
                 before = page
             page = book.following(page, before)
             seen.append(page)
-        assert seen[::2] == ['ai', 'calendar', 'home', 'system', 'containers', 'network'] and set(seen[1::2]) == {'news'}
+        assert seen[::2] == ['system', 'containers', 'network', 'ai', 'calendar', 'home'] and set(seen[1::2]) == {'news'}
 
     def test_turning_with_nothing_to_turn_to(self, book):
         for page in book.ids[1:]:
@@ -147,7 +189,7 @@ class TestCommands:
         assert json.load(open(app.config._config_path))['ui']['times'] == {'news': 300}
         tell("page move logs before system")
         tell("page move remote after logs")
-        assert app.book.order[:5] == ['home', 'news', 'logs', 'remote', 'system']
+        assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'remote', 'calendar']
         tell("page open markets")
         QTest.qWait(500)
         assert app.stack.currentIndex() == app.book.number('markets') and app.rotation.held
@@ -155,6 +197,16 @@ class TestCommands:
         for wrong in ("page move home 3", "page hide home", "page time news 5s", "page open what", "page what", "page move news up",
                       "page time news", "page move news after news"):
             tell(wrong, ok=False)
+
+    def test_server_as_a_command(self, app, tell):
+        before = list(app.book.order)
+        assert "begins at number 2" in tell("page move server 2")['text'] and app.stack.order[1] == app.book.number('system')
+        assert "begins at number 3" in tell("page move server after remote")['text']
+        assert tell("page group ai off")['text'] == "AI is in the bar itself" and "under Server" in tell("page list")['text']
+        tell("page move server after system", ok=False)
+        for _ in range(3):
+            tell("undo")
+        assert app.book.order == before and 'ai' in app.book.group
 
     def test_the_page_that_shows_gets_its_new_time(self, app, tell):
         tell("page time home 2m")
