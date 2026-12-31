@@ -8,6 +8,7 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
+from commands import Commands
 from pagebook import Refused
 from phone_state import _state_of_weather
 from tests.app import make_app, snapshot
@@ -325,3 +326,30 @@ def test_no_page_can_stretch_the_window(qapp, tmp_path):
     window.home_page.setMinimumSize(1500, 900)
     _laid_out()
     assert (window.width(), window.height()) == (1280, 720)
+
+
+def test_open_sheets_follow_a_command_about_groups(app):
+    commands = Commands(app)
+    reading = app.book.add_group("Reading", ['news', 'calendar'])
+    d = ArrangeDialog(app.book, ['cpu', 'ram', 'disk', 'containers'], app)
+    d.open()
+    d.choose_group(reading)
+    page = PageDialog(app.book, 'news', app)
+    page.open()
+    settle(app)
+    assert commands.run(["group", "remove", "reading"])['ok']
+    assert set(d.group_chips) == {'server'} and GROUP_ROW + reading not in d.grid.keys and 'news' in d.grid.keys
+    assert set(page.group_chips) == {None, 'server'} and page.group_chips[None].isChecked()
+    d._moved(d.grid.keys[::-1])                     # Carrying still works
+    assert commands.run(["group", "remove", "server"])['ok'] and page.group_chips == {}
+    assert commands.run(["group", "add", "Papers", "news"])['ok']
+    assert page.group_chips['papers'].isChecked() and d.group_grid.keys == ['news']
+
+
+def test_the_sheet_of_a_page_that_a_command_removed_closes(app):
+    own = app.book.add("Desk", 'one', ['clock'])
+    d = PageDialog(app.book, own, app)
+    d.open()
+    settle(app)
+    assert Commands(app).run(["page", "remove", "desk"])['ok']
+    assert not d.is_open

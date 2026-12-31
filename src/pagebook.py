@@ -348,6 +348,9 @@ class PageBook:
             raise Refused(f"Give the {'group' if group else 'page'} a name.")
         if len(name) > LONGEST_NAME:
             raise Refused(f"A name can have {LONGEST_NAME} characters, to fit the bar at the top.")
+        there = self.find_group(own) if group else self.pages.get(own)
+        if own and there and name == there.name:
+            return name            # From before groups, a page and a group may both be called Server
         if group and name.lower() in NO_GROUP_NAMES:
             raise Refused(f"A group can't be called “{name}”. Choose another name.")
         there = self.find_group(name)

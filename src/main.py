@@ -644,6 +644,9 @@ class DashboardApp(QMainWindow):
     def apply_settings(self):
         """Put the config on the screen after it changed."""
         self._apply_order()
+        for sheet in open_slabs(self):       # One about the pages may be open under the chat
+            if hasattr(sheet, 'follow'):
+                sheet.follow()
         self._apply_pace()
         self._apply_text_size()
         self.home_page.show_figures(self.config.get_nested('ui', 'figures'))

@@ -235,6 +235,14 @@ class TestGroups:
         book.move('server', 2)
         assert book.order[1] == 'server'
 
+    def test_an_own_page_and_a_group_both_called_server_keep_their_names(self, book):
+        book._config.set_nested('ui', 'own', value=[{'id': 'server', 'name': "Server", 'layout': 'one', 'widgets': ['clock']}])
+        book.rename('server', "Server")             # What the sheet does before it changes the layout
+        book.set_layout('server', 'halves')
+        assert book.pages['server'].layout == 'halves'
+        book.rename_group("Server", " Server ")
+        assert [g.name for g in book.groups] == ["Server"] and book.name('server') == "Server"
+
     def test_a_removed_page_leaves_its_group(self, book):
         page = book.add("Desk", 'one', ['clock'])
         group = book.add_group("Mine", [page])

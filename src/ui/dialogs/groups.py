@@ -49,6 +49,11 @@ class GroupDialog(TouchDialog):
             self.add_footer_button("Cancel", self.reject)
         self.add_footer_button("Save" if there else "Add group", self._save, 'signal')
 
+    def follow(self):
+        """The pages changed elsewhere, by a command: a group that is gone can't be changed any more."""
+        if self.group and not self._book.find_group(self.group):
+            self.reject()
+
     def _say(self, problem: str):
         """What is wrong; without that its line takes no room."""
         self.problem.setText(problem)

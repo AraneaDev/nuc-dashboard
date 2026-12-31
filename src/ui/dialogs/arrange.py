@@ -86,20 +86,42 @@ class PageDialog(TouchDialog):
         h.addWidget(self.between)
         v.addWidget(self.between_row)
         self.group_chips = {}       # A group's id: its chip; None is the bar itself
-        if page != HOME and book.groups:
-            v.addSpacing(10)
-            v.addWidget(lbl("Where it is in the bar", "title"))
-            row = QHBoxLayout()
-            row.setSpacing(12)
-            for group, name in ((None, "In the bar"), *((g.id, g.name) for g in book.groups)):
-                c = self.group_chips[group] = group_chip(name)
-                c.clicked.connect(lambda _on, g=group: self._put_in(g))
-                row.addWidget(c)
-            v.addLayout(row)
+        self._places = QWidget()
+        col = QVBoxLayout(self._places)
+        col.setContentsMargins(0, 10, 0, 0)
+        col.addWidget(lbl("Where it is in the bar", "title"))
+        self._chip_row = QHBoxLayout()
+        self._chip_row.setSpacing(12)
+        col.addLayout(self._chip_row)
+        v.addWidget(self._places)
+        self._fill_groups()
         if any(p.id == page for p in book.own):
             self.add_header_button("Delete page", self._delete, 'fault')
             self.add_header_button("Name and layout", self._edit)
         self._show()
+
+    def _fill_groups(self):
+        """A chip for the bar and for each group."""
+        for c in self.group_chips.values():
+            self._chip_row.removeWidget(c)
+            c.hide()
+        self.group_chips, groups = {}, self._book.groups if self._page != HOME else []
+        for group, name in ((None, "In the bar"), *((g.id, g.name) for g in groups)) if groups else ():
+            c = self.group_chips[group] = group_chip(name)
+            c.clicked.connect(lambda _on, g=group: self._put_in(g))
+            self._chip_row.addWidget(c)
+        self._places.setVisible(bool(groups))
+
+    def follow(self):
+        """The pages changed elsewhere, by a command."""
+        if self._page not in self._book.pages:
+            self.reject()
+            return
+        self.set_title(self._book.name(self._page))
+        self._fill_groups()
+        self.between.setChecked(self._book.between)
+        self._show()
+        self.refit()
 
     def _delete(self):
         name = self._book.name(self._page)
@@ -335,12 +357,16 @@ class ArrangeDialog(TouchDialog):
         sheet.exec()
 
     def _changed(self):
+        self.follow()
+        self.pages_changed.emit()
+
+    def follow(self):
+        """The pages changed, here or by a command."""
         # A page may have another name now, or be gone
         if self._now() != self._shown:
             self._fill()
             self.add_page.setEnabled(len(self._book.own) < MOST_OWN)
         self._show_pages()
-        self.pages_changed.emit()
 
     def _show_page(self, page: str, on: bool):
         self._book.set_hidden(page, not on)
@@ -348,12 +374,15 @@ class ArrangeDialog(TouchDialog):
 
     def _moved(self, pages: list):
         inside = {GROUP_ROW + g.id: g.pages for g in self._book.groups}
-        self._book.set_order([p for key in pages for p in inside.get(key, [key])])
+        # Something may have gone while it was carried
+        self._book.set_order([p for key in pages for p in inside.get(key, [key]) if p in self._book.pages])
         self._changed()
 
     def _moved_inside(self, pages: list):
-        inside, group = iter(pages), self._book.ask_group(self._group).pages
-        self._book.set_order([next(inside) if p in group else p for p in self._book.order])
+        group = self._book.find_group(self._group)
+        if group and set(group.pages) == set(pages):        # Else it changed while one was carried
+            inside = iter(pages)
+            self._book.set_order([next(inside) if p in group.pages else p for p in self._book.order])
         self._changed()
 
     # -- figures ------------------------------------------------------------------------
