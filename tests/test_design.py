@@ -17,6 +17,7 @@ from calendars import CalendarBook
 from checkup import checkup
 from config import ConfigManager
 from database import DatabaseManager
+from hearing import Hearing
 from logic.coins import USUAL
 from logic.system import SystemMonitor
 from night import NightWatch, in_window
@@ -441,8 +442,8 @@ class TestDialogs:
         lambda: CalendarsDialog(CalendarBook(""), AGENTS, {}),
         lambda: CalendarsDialog(six_calendars(), AGENTS, {}),
         lambda: PhotoDialog(Photos("")),
-        lambda: VoiceDialog(a_voice('kokoro'), ConfigManager(), None),
-        lambda: VoiceDialog(a_voice('server'), ConfigManager(), None),
+        lambda: VoiceDialog(a_voice('kokoro'), ConfigManager(), None, None, Hearing(ConfigManager(), None)),
+        lambda: VoiceDialog(a_voice('server'), ConfigManager(), None, None, Hearing(ConfigManager(), None)),
         lambda: MusicDialog(a_library(0), ConfigManager(), None, None),
         lambda: MusicDialog(a_library(6), ConfigManager(), None, None),
         lambda: PlaceDialog(None, None),

@@ -97,6 +97,8 @@ class Commands:
             ('read', "voice", "How the voice stands, and the ones to choose from", self._voice),
             ('change', "voice test", "Let the chosen voice say something", self._voice_test),
             ('act', "voice install", "Download what the chosen voice needs", self._voice_install),
+            ('read', "hearing", "Whether phones can talk to the dashboard", self._hearing),
+            ('act', "hearing install", "Download what it takes to understand speech", self._hearing_install),
             ('read', "music", "Your own music: how many songs there are, and where they come from", self._music),
             ('read', "music find <words...>", "Look for artists, albums and songs", self._music_find),
             ('change', "music play <words...>", "Play an artist, an album or a song on this machine's speaker", self._music_play),
@@ -112,7 +114,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'voice', 'music') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'voice', 'hearing', 'music') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -530,6 +532,14 @@ class Commands:
     def _voice_install(self):
         self._app.voice.install()
         return "Downloading. That can take some minutes; “nucdash voice” says how it stands.", None
+
+    def _hearing(self):
+        hearing = self._app.hearing
+        return hearing.state, {'state': hearing.state, 'ready': hearing.ready, 'enabled': hearing.enabled}
+
+    def _hearing_install(self):
+        self._app.hearing.install()
+        return "Downloading. That can take some minutes; “nucdash hearing” says how it stands.", None
 
     def _speedtest(self):
         self._app.run_speedtest()

@@ -354,6 +354,7 @@ def build_phone(data: dict | None, bridge) -> dict:
     state = build_state(data, bridge)
     system, ids = state['system'], state['page_ids']
     return {
+        'hearing': bool(bridge.hearing and bridge.hearing.on),
         **{k: state[k] for k in ('ready', 'pages', 'page_ids', 'page_order', 'own_pages', 'note', 'timer', 'calendar', 'photos',
                                  'action', 'remote', 'containers')},
         'screen': bridge.screen,

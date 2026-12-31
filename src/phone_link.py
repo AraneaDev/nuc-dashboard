@@ -4,11 +4,13 @@ screen.
 """
 
 import logging
+from concurrent.futures import Future
 
 from PyQt6.QtCore import QObject, QTimer
 
 import lines
 from api_server import RemoteBridge
+from listener import Listener
 from logic.radio import stations
 from pagebook import Refused
 from screen_remote import ScreenRemote
@@ -28,6 +30,7 @@ class PhoneLink(QObject):
         super().__init__(app)
         self._app, self._bridge = app, bridge
         self.screen = ScreenRemote(app)
+        self._listener = Listener(app)
         self._pairing = None        # The sheet with the code, while a phone is pairing
 
         bridge.calendars, bridge.photos = app.calendars, app.photos
@@ -35,6 +38,7 @@ class PhoneLink(QObject):
         bridge.container_logs = lambda container: app.docker_mgr.get_container_logs(container, tail=200)
         bridge.devices = app.cast.devices
         bridge.library = app.library
+        bridge.hearing = app.hearing
         bridge.stations = lambda: stations(app.config.get_nested('radio', 'stations'))
 
         bridge.sig_turn.connect(self.screen.turn)
@@ -47,6 +51,7 @@ class PhoneLink(QObject):
         bridge.sig_remote.connect(self.control_device)
         bridge.sig_music.connect(lambda place, song, shuffle: app.play_music(place, song, shuffle))
         bridge.sig_chat.connect(self.chat)
+        bridge.sig_heard.connect(self.heard)
         bridge.sig_desk.connect(self.desk)
         bridge.sig_reminder.connect(self.reminder)
         bridge.sig_share.connect(self.share)
@@ -136,6 +141,18 @@ class PhoneLink(QObject):
         else:
             {'stop': chat.stop, 'new': chat.start_over}[action]()
         self._share_chat()
+
+    def heard(self, text: str, about: bool, answer: Future):
+        """Do what someone said, and tell the server's thread what came of it."""
+        if not answer.set_running_or_notify_cancel():
+            return      # The phone was told already that this took too long
+        try:
+            done = self._listener.obey(text, about)
+            self._share_chat()
+        except Exception:       # One that leaves a slot ends the whole dashboard
+            logger.exception("What a phone said failed")
+            done = {'kind': 'failed', 'text': "That didn't work. The log says why."}
+        answer.set_result(done)
 
     def desk(self, action: str, value):
         """value: seconds for timer and add, the text for note."""

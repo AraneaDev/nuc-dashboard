@@ -53,6 +53,30 @@ Close the tab and open the app again. In Chrome, tap **⋮** and **Install app**
 - **Share to the screen:** on Android, share a link, text or photo from another app and choose **NUC**. On any phone, use **Show there** behind the three dots.
 - **Everything else:** the three dots also have reminders, the timer, the note, photos and calendars, and the buttons for the server. Those ask before they interrupt anything.
 
+## Talk to it
+
+You can hold a button on the phone and say what you want, in English or Dutch. It is off until you turn it on.
+
+1. On the dashboard, open Settings, **Assistant**, **Voice**, and turn on **Talk from a phone**. The first time that downloads 670 MB.
+2. On the phone, hold the microphone at the bottom and talk. The browser asks once whether it may use the microphone.
+3. Let go to send, or slide away to cancel.
+
+| You say | What happens |
+| --- | --- |
+| "Set a timer for ten minutes", "Zet een timer op tien minuten" | The timer runs. You can also stop, pause or add to it |
+| "Remind me tomorrow at half past eight to take the bins out" | You get the reminder, and the phone shows the time it understood |
+| "Show the news", "Ga naar de agenda" | That page opens on the dashboard |
+| "Play Groove Salad", "Next song", "Turn it down", "Volume 40" | Radio and your own music play on this machine. The rest goes for whatever plays |
+| "How is the server?", "What's the weather like?" | The phone shows the answer |
+| "Good night", "Undo that", "Run a speed test", "Briefing" | What the button for it does |
+| Anything else | It goes to [the assistant](assistant.md) as a message in the chat, which asks before it restarts or stops something |
+
+"At eight" is the first eight o'clock to come. An hour before six counts as the afternoon, unless you say it is the morning.
+
+This machine turns your words into text by itself, with the Parakeet model of NVIDIA. No sound is kept or leaves your network. The model takes 2 GB of memory while you use it, and leaves five minutes after your last words.
+
+Without a microphone button, check that the switch is on and the download is done. When the browser refuses the microphone, [trust the certificate](#trust-the-certificate) first, and allow the microphone for this page in the browser's settings.
+
 ## On a tablet
 
 ![The app on a tablet: the screen on the left, the chat beside it](../images/tablet.webp)
