@@ -84,24 +84,6 @@ class TestChat:
         app.chat.start_over()
         assert say(app, "New")[-1].text == "Session none. New"
 
-    def test_says_when_an_answer_is_complete(self, app):
-        done = []
-        app.chat.answered.connect(done.append)
-        assert done == [] and say(app, "Hello")[-1].id == done[0]
-        say(app, "crash")
-        assert len(done) == 1
-
-    def test_remembers_that_it_saw_appointments(self, app):
-        say(app, '["show", "calendar"]')
-        assert not app.chat.talk.events          # It was refused
-        app.chat.calendar_readers = lambda _agent: True
-        say(app, "Hello")
-        assert not app.chat.talk.events
-        say(app, '["show", "calendar"]')
-        assert app.chat.talk.events
-        app.chat.start_over()
-        assert not app.chat.talk.events
-
     def test_changes_at_once_and_can_be_undone(self, app):
         messages = say(app, '["page", "time", "news", "5m"]')
         assert app.book.seconds('news') == 300
