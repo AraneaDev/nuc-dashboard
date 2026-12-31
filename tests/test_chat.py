@@ -233,3 +233,13 @@ class TestPhone:
                                        ('send', {'text': "Hi", 'about': 'news'}, 200), ('send', {'text': "Hi", 'about': '../x'}, 200)):
             assert code('POST', f"/api/chat/{action}", json=body) == expected, action
         assert code('GET', "/api/chat") == 200
+
+
+def test_a_view_from_an_agent(app):
+    """Made at once, with a way back. Who logged in stays private until a person says yes."""
+    view = {"name": "NAS", "blocks": [{"type": "widget", "widget": "calendar"}, {"type": "list", "read": "containers"}]}
+    talk = say(app, json.dumps(["view", "make", json.dumps(view)]))
+    assert app.book.own[0].name == "NAS" and [m.role for m in talk if m.role in ('did', 'ask')] == ['did']
+    assert "kept private" in say(app, json.dumps(["view", "values", "nas"]))[-1].text
+    talk = say(app, json.dumps(["set", "assistant.logins", "on"]))
+    assert [m.role for m in talk if m.role in ('did', 'ask')] == ['did', 'ask'] and not app.config.get_nested('assistant', 'logins')

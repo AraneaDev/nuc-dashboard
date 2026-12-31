@@ -53,6 +53,7 @@ from pagebook import PageBook, Refused
 from phone_link import PhoneLink
 from phone_state import build_state
 from photos import Photos
+from readings import HISTORIES
 from reminders import Reminders
 from rotation import Rotation
 from services import DataWorker
@@ -83,6 +84,7 @@ from ui.board import (
 )
 from ui.board.kit import tabular
 from ui.board.night import NightScreen
+from ui.board.view import ViewPage
 from ui.boot import BootScreen
 from ui.chat import ChatPanel
 from ui.dialogs import (
@@ -116,6 +118,7 @@ from ui.dialogs import (
     WelcomeDialog,
     WidgetDialog,
 )
+from ui.dialogs.confirm import ask
 from ui.gestures import TouchRouter
 from ui.keyboard import Keyboard
 from ui.layers import NIGHT, TOAST, open_slabs, restack
@@ -125,6 +128,8 @@ from ui.shade import Shade
 from ui.utils import picture_of
 from upgrade import bring_along
 from version import VERSION
+from views import read as read_view
+from views import values
 from voice import Voice
 from workers import AsyncActionWorker, DataLoaderWorker
 
@@ -132,6 +137,7 @@ logger = logging.getLogger(__name__)
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
 SCREEN = (1280, 720)
+SAID_BACK = ('timer', 'music', 'speedtest', 'remote')      # Buttons on a view that give a message
 HISTORY_REFRESH_S = 60     # How often a day or week chart is read again
 HOME_SCRIM = 0.0           # Wallpaper at full strength on Home
 PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
@@ -451,9 +457,14 @@ class DashboardApp(QMainWindow):
             state = self.remote_state()
             if not self.chat.may_read_calendar():
                 state['calendar'] = NO_CALENDAR
-            return about_page(self.book, page, state)
+            return about_page(self.book, page, state, self.view_values(page))
         except Refused:
             return None
+
+    def view_values(self, page: str) -> list[dict] | None:
+        """What the blocks of a view show, as far as an agent may know; None for another page."""
+        blocks = self.book.pages[page].blocks if page in self.book.pages else ""
+        return values(read_view(blocks), self._last_data or {}, bool(self.config.get_nested('assistant', 'logins'))) if blocks else None
 
     # ------------------------------------------------------------ your own order
     def thresholds(self) -> dict:
@@ -490,9 +501,13 @@ class DashboardApp(QMainWindow):
             if widget is None or widget.page != page:
                 if widget:
                     widget.deleteLater()
-                widget = OwnPage(page, self.thresholds)
+                widget = ViewPage(page, self.thresholds) if page.blocks else OwnPage(page, self.thresholds)
                 widget.wanted.connect(self._open_from_widget)
-                widget.place_wanted.connect(lambda place, k=key: self.choose_widget(k, place))
+                if page.blocks:
+                    # After the click is done: the answer may replace the button
+                    widget.pressed.connect(lambda words: QTimer.singleShot(0, lambda: self.press(words)))
+                else:
+                    widget.place_wanted.connect(lambda place, k=key: self.choose_widget(k, place))
             self._own_pages[key] = widget
             self.stack.addWidget(widget)
         for widget in there.values():
@@ -509,6 +524,19 @@ class DashboardApp(QMainWindow):
         self.stack.blockSignals(False)
         if current and self._last_data:
             self._on_slide_changed(index)
+
+    def press(self, words: list[str]):
+        """What a button on a view does. The words are fixed at the press, whatever happens to the view meanwhile."""
+        problem = self.commands.button_problem(words)
+        if problem:
+            self.tell(problem, alarm=True)       # What it is about may be gone by now
+            return
+        question = self.commands.question(words)
+        if question and not ask(question[0], "This is what the button does.", question[1], self):
+            return
+        answer = self.commands.run(words)
+        if not answer['ok'] or words[0].lower() in SAID_BACK:       # The rest shows by itself
+            self.tell(answer['text'], alarm=not answer['ok'])
 
     def _open_from_widget(self, kind: str, what):
         """A tap on a widget opens what is behind it."""
@@ -801,7 +829,23 @@ class DashboardApp(QMainWindow):
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
+    def _refresh_view_history(self, page: ViewPage):
+        """Read what the longer charts of a view show, now and then."""
+        ranges = page.ranges_wanted()
+        if not ranges or time.time() - page.history_at <= HISTORY_REFRESH_S:
+            return
+        page.history_at = time.time()
+
+        def fetch():
+            series = {hours: self.db.get_metrics_buckets(hours) for hours in {h for r, h in ranges if r in HISTORIES}}
+            return {(r, hours): series[hours].get(HISTORIES[r][1]) or [] if r in HISTORIES else self.db.get_reading_buckets(r, hours)
+                    for r, hours in ranges}
+        self._load(fetch, lambda found: page in self.pages and page.show_history(found))        # The view may have changed meanwhile
+
     def _refresh_metric_history(self):
+        page = self.pages[self.stack.currentIndex()]
+        if isinstance(page, ViewPage):
+            self._refresh_view_history(page)
         hours = getattr(getattr(self.pages[self.stack.currentIndex()], 'ranges', None), 'hours', 0)
         if hours and time.time() - self._history_at > HISTORY_REFRESH_S:
             self._load_metric_history(hours)
@@ -1058,6 +1102,7 @@ class DashboardApp(QMainWindow):
         """Update the newly visible slide with latest data."""
         self.rail.set_current(index)
         self.bridge.kiosk_page = index
+        self.worker.open_page = self.book.ids[index]
         self._show_playing()
         self.backdrop.set_scrim(HOME_SCRIM if index == HOME else PAGE_SCRIM)
         if index not in (NEWS, REMOTE):  # Those two bring a picture of their own

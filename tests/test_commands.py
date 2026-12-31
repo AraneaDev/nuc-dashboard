@@ -423,11 +423,11 @@ class TestCommands:
 
 class TestCommandLine:
     @staticmethod
-    def call(qapp, *words):
+    def call(qapp, *words, given=""):
         """Run it next to the event loop that has to answer."""
         done = {}
         thread = threading.Thread(target=lambda: done.update(result=subprocess.run(
-            [sys.executable, CLI, *words], capture_output=True, text=True, timeout=20)))
+            [sys.executable, CLI, *words], input=given, capture_output=True, text=True, timeout=20)))
         thread.start()
         while thread.is_alive():
             QTest.qWait(10)
@@ -441,6 +441,11 @@ class TestCommandLine:
         assert result.returncode == 1 and "always there" in result.stderr
         assert json.loads(self.call(qapp, "status", "--json").stdout)['data']['page'] == 'home'
         assert os.stat(os.environ['NUCDASH_SOCKET']).st_mode & 0o077 == 0     # Only for this user
+
+    def test_a_view_from_a_file(self, app, qapp):
+        view = json.dumps({"name": "Mine", "blocks": [{"type": "figure", "read": "cpu"}]})
+        assert self.call(qapp, "view", "make", "-", given=view).stdout == "Mine is a new page\n"
+        assert self.call(qapp, "note", "-", given=view).returncode == 0 and app.desk.note == "-"
 
     def test_no_dashboard(self, qapp):
         result = self.call(qapp, "status")

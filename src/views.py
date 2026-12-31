@@ -21,6 +21,8 @@ RANGES = {'10m': 0, '24h': 24, '7d': 168}         # As people write it: hours; 0
 SMALLEST = {'figure': (2, 1), 'chart': (3, 2), 'list': (2, 2), 'text': (2, 1), 'button': (2, 1), 'widget': (2, 2)}
 FIELDS = {'figure': {'read', 'warn'}, 'chart': {'read', 'range'}, 'list': {'read'}, 'text': {'read', 'text'}, 'button': {'do'},
           'widget': {'widget'}}
+LONGEST_WORTH = 400                # Characters of one reading that an agent hears
+PRIVATE = "kept private"
 BROKEN = "This block doesn't work any more."
 
 Button = Callable[[list[str]], str | None]         # What is wrong with a button's command
@@ -152,7 +154,14 @@ def _reads(kind: str, given, reads: Callable[[str], str | None]) -> tuple[tuple[
     problems = list(dict.fromkeys(filter(None, (reads(r) for r in given))))
     if not problems and kind in ('figure', 'chart'):
         problems = [f"“{r}” gives no number, so it can't be on a {kind}." for r in given if readings.split(r)[0] not in readings.NUMBERS]
+    if not problems and kind == 'chart' and len({_unit(r) for r in given}) > 1:
+        problems = [f"“{given[0]}” and “{given[1]}” don't go on one scale. Give each a chart of its own."]
     return (() if problems else tuple(given)), problems
+
+
+def _unit(reading: str) -> str:
+    """What stands behind its number."""
+    return readings.KINDS[readings.split(reading)[0]].show(1).strip("0123456789. ")
 
 
 def _title(kind: str, found: dict) -> str:
@@ -168,7 +177,7 @@ def _cells(at) -> set[tuple[int, int]]:
 
 
 def _arrange(blocks: list[Block]) -> tuple[list[Block], list[str]]:
-    """Chosen places first; the others follow in order, and grow into what is left."""
+    """Chosen places first; the others follow in order. What is left goes to charts, lists and text, then to figures; a button stays small."""
     problems, taken = [], {}
     for i, block in enumerate(blocks):
         for cell in _cells(block.at) if block.at[2] else ():
@@ -185,10 +194,17 @@ def _arrange(blocks: list[Block]) -> tuple[list[Block], list[str]]:
             continue
         blocks[i] = replace(blocks[i], at=spot)
         taken.update(dict.fromkeys(_cells(spot), i))
-    grown = not problems
+    for some in () if problems else ([i for i in grows if blocks[i].type not in ('figure', 'button')], [i for i in grows if blocks[i].type == 'figure']):
+        _grow(blocks, some, taken)
+    return blocks, problems
+
+
+def _grow(blocks: list[Block], some: list[int], taken: dict):
+    """In turns, a column or a row at a time, until nothing is free next to them."""
+    grown = True
     while grown:
         grown = False
-        for i in grows:
+        for i in some:
             c, r, wide, high = blocks[i].at
             for bigger in ((c, r, wide + 1, high), (c, r, wide, high + 1)):
                 more = _cells(bigger) - _cells(blocks[i].at)
@@ -196,7 +212,6 @@ def _arrange(blocks: list[Block]) -> tuple[list[Block], list[str]]:
                     blocks[i], grown = replace(blocks[i], at=bigger), True
                     taken.update(dict.fromkeys(more, i))
                     break
-    return blocks, problems
 
 
 # -- the whole ----------------------------------------------------------------------------
@@ -260,6 +275,30 @@ def sketch(view: View) -> str:
     letters = {cell: chr(ord('A') + i) for i, b in enumerate(view.blocks) for cell in _cells(b.at)}
     grid = [" ".join(letters.get((c, r), "·") for c in range(1, COLUMNS + 1)) for r in range(1, ROWS + 1)]
     return "\n".join([*grid, *(f"{chr(ord('A') + i)}  {b.type}{f': {b.title}' if b.title else ''}" for i, b in enumerate(view.blocks))])
+
+
+def values(blocks, data: dict, logins: bool = False) -> list[dict]:
+    """The title and value of each block. Never events from a calendar, and who logged in only when that is allowed."""
+    def worth(reading):
+        found = readings.value(reading, data)
+        if reading == 'logins' and not logins:
+            return PRIVATE
+        return (found.text or ", ".join(found.lines))[:LONGEST_WORTH] or {'waiting': "no figures yet", 'failed': "no answer"}.get(found.state, "none")
+    told = []
+    for block in blocks:
+        entry = {'title': block.title or WIDGETS.get(block.widget, block.type)}
+        if block.wrong:
+            entry['value'] = block.wrong
+        elif block.type == 'button':
+            entry['button'] = list(block.do)
+        elif block.type == 'widget':
+            entry['value'] = PRIVATE if block.widget == 'calendar' else f"the widget {block.widget}"
+        elif len(block.reads) > 1:
+            entry['value'] = {readings.label(r): worth(r) for r in block.reads}
+        else:
+            entry['value'] = worth(block.reads[0]) if block.reads else block.text
+        told.append(entry)
+    return told
 
 
 def rules(data: dict) -> str:

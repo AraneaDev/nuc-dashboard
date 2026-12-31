@@ -17,8 +17,10 @@ from PyQt6.QtCore import QTimer
 
 from options import OPTIONS, option, switch, value_of, value_text
 from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text
+from readings import offered
 from reminders import USE, read_when, when_words
 from ui.dialogs import KINDS, kind_name
+from views import check, kept, rules, sketch
 from voices import choices
 
 logger = logging.getLogger(__name__)
@@ -27,8 +29,12 @@ Command = namedtuple('Command', "level usage about run")
 # changes: {(section, key): (before, after)} in the config; back: for what lives elsewhere, takes it back itself
 Undo = namedtuple('Undo', "number what changes back", defaults=(None,))
 MOST_UNDO = 30
+LONGEST_LOGGED = 200        # Characters of a command
 # Settings an agent can't change by itself, as they send or tell things to others
-ASKS = ('voice.server', 'voice.appointments')
+ASKS = ('voice.server', 'voice.appointments', 'assistant.logins')
+# What a button on a view may do. The ones that act on the server ask first, whoever made the button
+BUTTONS = ('page open', 'remote', 'music play', 'music shuffle', 'timer', 'dark', 'speedtest', 'briefing', 'container', 'service', 'cleanup')
+CONTAINER_ACTIONS, REMOTE_ACTIONS = ('start', 'stop', 'restart'), ('play-pause', 'next', 'previous', 'stop', 'volume', 'station')
 SECTIONS = ('system', 'containers', 'network', 'weather', 'markets', 'crypto_news', 'news', 'logs', 'remote', 'usage', 'timer',
             'note', 'sites', 'calendar')
 
@@ -77,6 +83,12 @@ class Commands:
             ('change', "page layout <page> <layout>", "Another layout for a page of your own", self._page_layout),
             ('change', "page name <page> <name>", "Another name for a page of your own", self._page_name),
             ('change', "page remove <page>", "Delete a page of your own", self._page_remove),
+            ('read', "view blocks", "How to describe a page of your own design, with everything it can show here", self._view_blocks),
+            ('read', "view check <json>", "Whether a description fits, and what the page would look like", self._view_check),
+            ('change', "view make <json>", "Make a page from a description", self._view_make),
+            ('change', "view change <page> <json>", "Another description for such a page", self._view_change),
+            ('read', "view show <page>", "The description of a page", self._view_show),
+            ('read', "view values <page>", "What such a page shows now", self._view_values),
             ('read', "get [setting]", "All settings, or one", self._get),
             ('change', "set <setting> <value...>", "Change a setting", self._set),
             ('change', "reset <setting>", "Back to the standard value", self._reset),
@@ -118,7 +130,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'voice', 'hearing', 'music') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'view', 'voice', 'hearing', 'music') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -130,11 +142,13 @@ class Commands:
             words = ['page', 'list']
         if words == ['group'] or words == ['groups']:
             words = ['group', 'list']
+        if words == ['view'] or words == ['views']:
+            words = ['view', 'blocks']
         for size in (2, 1):
             command = self.table.get(" ".join(words[:size]).lower())
             if command and len(words) >= size:
                 return command, words[size:]
-        if words[0] in ('page', 'group') and len(words) > 1:
+        if words[0] in ('page', 'group', 'view') and len(words) > 1:
             raise Refused(f"There is no “{words[0]} {words[1]}”. There is {words[0]} "
                           f"{', '.join(n.split()[1] for n in self.table if n.startswith(f'{words[0]} '))}.")
         raise Refused(f"There is no command “{words[0]}”. “nucdash help” lists them all.")
@@ -147,7 +161,7 @@ class Commands:
             if len(rest) < least or most is not None and len(rest) > most:
                 raise Refused(f"Use it like this: nucdash {command.usage}")
             if command.level != 'read':
-                logger.info("Command: %s", " ".join(words))
+                logger.info("Command: %s", " ".join(" ".join(words).split())[:LONGEST_LOGGED])
             text, data = command.run(*rest)
             return {'ok': True, 'text': text, 'data': data}
         except Refused as e:
@@ -186,7 +200,12 @@ class Commands:
     def _change(self, what: str, change):
         """Do something to the config, put it on the screen and remember how it was."""
         before = self._config.snapshot()
-        change()
+        try:
+            change()
+        except Refused:         # Maybe halfway
+            for (section, key), (old, _) in _differences(before, self._config.snapshot()).items():
+                self._config.put_back(section, key, old)
+            raise
         changes = _differences(before, self._config.snapshot())
         if not changes:
             return f"Nothing to change. {what}", None
@@ -348,11 +367,12 @@ class Commands:
 
     # -- pages people make ----------------------------------------------------------------
     def _widgets(self):
-        own = [{'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in self._book.own]
+        own = [{'id': p.id, 'name': p.name, 'layout': p.layout or 'view', 'widgets': list(p.widgets)} for p in self._book.own]
         lines = ["Widgets:", *(f"  {k:<12}{name}" for k, name in WIDGETS.items()), "Layouts:",
                  *(f"  {k:<12}{la.name}, {len(la.places)} place{'s' * (len(la.places) > 1)}" for k, la in LAYOUTS.items())]
         if own:
-            lines += ["Your pages:", *(f"  {p['id']:<12}{p['layout']}: {', '.join(w or 'empty' for w in p['widgets'])}" for p in own)]
+            lines += ["Your pages:", *(f"  {p['id']:<12}{p['layout']}: {', '.join(w or 'empty' for w in p['widgets'])}" if p['layout'] != 'view' else
+                                         f"  {p['id']:<12}a view, see “view show {p['id']}”" for p in own)]
         return "\n".join(lines), {'widgets': WIDGETS, 'layouts': {k: la.name for k, la in LAYOUTS.items()}, 'pages': own}
 
     @staticmethod
@@ -383,6 +403,95 @@ class Commands:
     def _page_remove(self, page):
         own = self._book.ask_own(page)
         return self._change(f"{own.name} is deleted", lambda: self._book.remove(own.id))
+
+    # -- pages from a description ---------------------------------------------------------
+    def _data(self) -> dict:
+        self._state()           # Refused while it is still starting
+        return self._app.last_data or {}
+
+    def _view(self, page: str):
+        page = self._book.pages[self._book.ask(page)]
+        if not page.blocks:
+            raise Refused(f"{page.name} isn't a view. “widgets” has the other pages of your own.")
+        return page
+
+    def _view_blocks(self):
+        there = offered(self._data())
+        return rules(self._data()), {'readings': {kind: {'about': about, 'names': names} for kind, (about, names) in there.items()},
+                                     'widgets': WIDGETS, 'buttons': list(BUTTONS)}
+
+    def _view_check(self, text):
+        view, note = check(text, self._data(), self.button_problem), ""
+        try:
+            self._book.check_view(view.name, view.group)
+        except Refused as e:
+            note = f"\nAs a new page it can't be made yet: {e}"
+        return f"This fits:\n{sketch(view)}{note}", None
+
+    def _view_make(self, text):
+        view, book = check(text, self._data(), self.button_problem), self._book
+        blocks, name = kept(text, self._data(), self.button_problem), book.check_view(view.name, view.group)
+        group = book.find_group(view.group) if view.group else None
+        under = f" under {group.name if group else ' '.join(view.group.split())}" if view.group else ""
+        done = self._change(f"{name} is a new page{under}", lambda: book.add_view(name, blocks, view.group))
+        self._app.show_page(book.own[-1].id)
+        return done
+
+    def _view_change(self, page, text):
+        own, book = self._book.ask_own(page), self._book
+        view, blocks = check(text, self._data(), self.button_problem), kept(text, self._data(), self.button_problem)
+        done = self._change(f"{own.name} is changed", lambda: book.set_view(own.id, view.name, blocks, view.group))
+        self._app.show_page(own.id)
+        return done
+
+    def _view_show(self, page):
+        page = self._view(page)
+        group = self._book.group_of(page.id)
+        view = {'name': page.name, **({'group': group.name} if group else {}), 'blocks': json.loads(page.blocks)}
+        return json.dumps(view, indent=2, ensure_ascii=False), view
+
+    def _view_values(self, page):
+        found = self._app.view_values(self._view(page).id) if self._data() else []
+
+        def words(value):
+            return ", ".join(f"{k} {v}" for k, v in value.items()) if isinstance(value, dict) else value
+        return "\n".join(f"{f['title']}: {words(f['value']) if 'value' in f else 'a button'}" for f in found), found
+
+    def button_problem(self, words) -> str | None:
+        """Why a button on a view can't do this; None when it can. What is off now, such as a TV, may be on later."""
+        try:
+            if not isinstance(words, list) or not words or not all(isinstance(w, str) for w in words):
+                raise Refused("A button takes a command as a list of words.")
+            command, rest = self.find(words)
+            name = next(n for n, c in self.table.items() if c is command)
+            if name not in BUTTONS:
+                raise Refused(f"A button can't do “{name}”. It can do {', '.join(BUTTONS)}.")
+            least, most = self._counts(command)
+            if len(rest) < least or most is not None and len(rest) > most:
+                raise Refused(f"Use it like this: {command.usage}")
+            if name == 'page open':
+                self._book.ask(rest[0])
+            elif name == 'timer' and rest[0].lower() not in ('add', 'pause', 'resume', 'stop'):
+                self._timer_seconds(rest[0])
+            elif name == 'remote' and rest[1] not in REMOTE_ACTIONS:
+                raise Refused(f"Choose from {', '.join(REMOTE_ACTIONS)}.")
+            elif name == 'container':
+                self._container_id(rest[0], " ".join(rest[1:]))
+            elif name == 'service':
+                self._watched(*rest)
+        except Refused as e:
+            return str(e)
+        return None
+
+    def question(self, words: list[str]) -> tuple[str, str] | None:
+        """What to ask a person before a button does this, and the word to agree with; None when it needs no question."""
+        command, rest = self.find(words)
+        if command.level != 'act':
+            return None
+        if command.run == self._cleanup:
+            return "Clean up Docker?", "Clean up"
+        kind = 'container' if command.run == self._container else 'service'
+        return f"{rest[0].capitalize()} the {kind} {' '.join(rest[1:])}?", rest[0].capitalize()
 
     # -- settings -----------------------------------------------------------------------
     def _get(self, key=None):
@@ -581,17 +690,21 @@ class Commands:
         self._app.run_speedtest()
         return "The speed test is running. The result comes on the Network page.", None
 
-    def _container(self, action, *name):
-        name = " ".join(name)
-        actions = {'start': (self._app.start_container, "Starting"), 'stop': (self._app.stop_container, "Stopping"),
-                   'restart': (self._app.restart_container, "Restarting")}
-        if action not in actions:
+    def _container_id(self, action: str, name: str) -> str:
+        if action not in CONTAINER_ACTIONS:
             raise Refused("Choose start, stop or restart.")
         containers = {c['name']: c['id'] for c in self._state()['containers']}
         if name not in containers:
             raise Refused(f"There is no container “{name}”. “nucdash show containers” lists them.")
+        return containers[name]
+
+    def _container(self, action, *name):
+        name = " ".join(name)
+        container = self._container_id(action, name)
+        actions = {'start': (self._app.start_container, "Starting"), 'stop': (self._app.stop_container, "Stopping"),
+                   'restart': (self._app.restart_container, "Restarting")}
         run, word = actions[action]
-        run(containers[name])
+        run(container)
         return f"{word} {name}. The screen says when it's done.", None
 
     def _remote(self, device, action, *value):
@@ -600,7 +713,7 @@ class Commands:
         if not found:
             names = ", ".join(f"“{d['name']}”" for d in state['devices'])
             raise Refused(f"There is no “{device}” that is on. " + (f"There is {names}." if names else "Nothing is on now."))
-        if action not in ('play-pause', 'next', 'previous', 'stop', 'volume', 'station'):
+        if action not in REMOTE_ACTIONS:
             raise Refused("Choose play-pause, next, previous, stop, volume or station.")
         if action == 'volume' and not (value.isascii() and value.isdigit() and int(value) <= 100):
             raise Refused("Give a volume from 0 to 100.")
@@ -612,10 +725,14 @@ class Commands:
         self._app.control_device(found['id'], action, value)
         return f"{found['name']}: {action} {value}".rstrip(), None
 
-    def _service(self, action, name):
+    def _watched(self, action: str, name: str):
+        """Refused unless this is a service that may be restarted."""
         services = self._app.config.get_nested('services', 'check_list') or [s for s in self._state_services() if s != 'database']
         if action != 'restart' or name not in services:
             raise Refused(f"Use service restart with one of {', '.join(services)}.")
+
+    def _service(self, action, name):
+        self._watched(action, name)
         self._app.restart_service(name)
         return f"Restarting {name}. The screen says when it's done.", None
 

@@ -1,13 +1,21 @@
 """Pages described in words: checking them, giving every block its place, drawing them."""
 
 import json
+import time
 
 import pytest
+from PyQt6.QtTest import QTest
 
-from pagebook import Refused
-from views import SMALLEST, check, kept, read, rules, sketch
+import theme
+from config import ConfigManager
+from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
+from readings import Value
+from ui.board import view as drawing
+from ui.board.view import ViewPage, place_of
+from ui.dialogs import OwnPageDialog
+from views import PRIVATE, SMALLEST, check, kept, read, rules, sketch, values
 
-from .app import snapshot
+from .app import make_app, snapshot
 
 NAS = {"name": "NAS", "blocks": [
     {"type": "figure", "title": "Disk", "read": "disk /", "warn": 85},
@@ -93,6 +101,297 @@ def test_small_ones_and_many():
         look({"name": "Twice", "blocks": [{"type": "figure", "read": "cpu", "at": [1, 1, 2, 1]}, {"type": "figure", "read": "ram", "at": [2, 1, 2, 1]}]})
 
 
+def test_a_button_takes_no_more_than_it_needs():
+    view = look({"name": "A", "blocks": [{"type": "button", "title": "News", "do": ["page"]}, {"type": "figure", "read": "cpu"}, {"type": "chart", "read": "cpu"}]})
+    assert view.blocks[0].at[2:] == (2, 1) and view.blocks[1].at[3] == 1 and view.blocks[2].at[2:] == (6, 3)
+
+
 def test_a_button_is_asked_about():
     with pytest.raises(Refused, match="Block 4: Not that one"):
         check(json.dumps(NAS), snapshot(), lambda words: "Not that one" if words == ["container", "restart", "redis"] else None)
+
+
+def test_two_lines_share_a_scale():
+    assert look({"name": "A", "blocks": [{"type": "chart", "read": ["cpu", "container-cpu redis"]}]})
+    with pytest.raises(Refused, match="scale"):
+        look({"name": "A", "blocks": [{"type": "chart", "read": ["cpu", "ping"]}]})
+
+
+# -- in the page book -----------------------------------------------------------------------
+BLOCKS = [{"type": "figure", "title": "Disk", "read": "disk /", "warn": 85, "at": [1, 1, 3, 2]}, {"type": "widget", "widget": "clock", "at": [4, 1, 2, 2]}]
+
+
+class TestBook:
+    @pytest.fixture
+    def book(self):
+        return PageBook(ConfigManager())
+
+    def test_a_view_is_a_page_of_your_own(self, book):
+        assert book.add_view("NAS", BLOCKS, "Home lab") == 'nas' and book.add("Mine") == 'mine'
+        page = book.pages['nas']
+        assert (page.layout, page.widgets, json.loads(page.blocks)) == ("", ('clock',), BLOCKS)
+        assert book.group_of('nas').name == "Home lab" and [p.id for p in book.own] == ['nas', 'mine']
+        book.add_view("Box", BLOCKS, "home LAB")
+        assert book.find_group("Home lab").pages == ('nas', 'box')
+        book.set_view('nas', "NAS", BLOCKS[:1])
+        book.rename('nas', "Disks")
+        assert book.name('nas') == "Disks" and json.loads(book.pages['nas'].blocks) == BLOCKS[:1]
+        for change in (lambda: book.put('nas', 1, 'clock'), lambda: book.set_layout('nas', 'one')):
+            with pytest.raises(Refused, match="view change"):
+                change()
+
+    def test_a_refused_view_leaves_nothing(self, book):
+        for i in range(MOST_GROUPS - 1):
+            book.add_group(f"G{i}", [['news'], ['markets'], ['calendar']][i])
+        before = book._config.snapshot()
+        for name, group in (("NAS", "Another"), ("News", ""), ("", ""), ("x" * 15, ""), ("Lab", "Lab")):
+            with pytest.raises(Refused):
+                book.add_view(name, BLOCKS, group)
+        assert book._config.snapshot() == before
+
+
+# -- on the screen ----------------------------------------------------------------------------
+EVERY = [{"type": "figure", "read": "cpu", "warn": 20}, {"type": "figure", "read": "container-memory gone"}, {"type": "text", "text": "Hello " * 50},
+         {"type": "text", "read": "uptime"}, {"type": "text", "read": "containers"}, {"type": "list", "read": "containers"}, {"type": "list", "read": "logins"},
+         {"type": "list", "read": ["cpu", "container gone", "service ssh", "containers", "price bitcoin", "ping", "updates", "disk /"]},
+         {"type": "chart", "read": ["down", "up"]}, {"type": "chart", "read": "price bitcoin", "range": "24h"}, {"type": "chart", "read": "temp", "range": "7d"},
+         {"type": "button", "title": "A button with a long name", "do": ["page", "open", "news"]}, *({"type": "widget", "widget": w} for w in WIDGETS),
+         {"type": "pie"}]
+DATA = {'full': snapshot(), 'empty': {}, 'new': {'cpu': 1},
+        'failed': snapshot(readings={"service ssh": Value(state='failed')}, readable={'service': ["ssh"], 'logins': []})}
+
+
+def shown(*blocks, data=None, size=(1280, 656)):
+    page = ViewPage(Page('a', "A", blocks=json.dumps(list(blocks))))
+    page.resize(*size)
+    page.update_data(snapshot() if data is None else data)
+    return page
+
+
+@pytest.fixture(params=[1, 1.2])
+def text_size(request):
+    before = theme._scale
+    theme._scale = request.param
+    yield request.param
+    theme._scale = before
+
+
+@pytest.mark.parametrize("data", DATA.values(), ids=DATA)
+def test_every_block_in_small_and_large(qapp, caplog, text_size, data):
+    for block in EVERY:
+        small = SMALLEST.get(block["type"], (2, 1))
+        for size in ((small[0], small[1] + 1 if len(block.get("read", "")) == 8 or len(block.get("text", "")) > 90 else small[1]), (6, 4)):
+            page = shown({**block, "at": [1, 1, *size]}, data=data)
+            part, place = page.parts[0], place_of(page.blocks[0])
+            assert not page.grab().isNull() and place.contains(part.geometry()), block
+            assert all(part.rect().contains(c.geometry()) for c in part.findChildren(drawing.Drawing) if c.parent() is part and block["type"] == 'chart')
+    assert not caplog.records
+
+
+def test_nothing_is_painted_outside_or_as_markup(qapp, monkeypatch):
+    painted, real = [], drawing.draw_text
+    monkeypatch.setattr(drawing, 'draw_text', lambda p, area, text, *a, **k: painted.append((area, text, p.fontMetrics())) or real(p, area, text, *a, **k))
+    bad = "<b>x</b><img src=http://x>"
+    data = snapshot(containers=[{'id': "1", 'name': bad, 'status': 'running', 'cpu_perc': 1}, {'id': "2", 'name': "w" * 300, 'status': 'running', 'cpu_perc': 1}])
+    page = shown({"type": "text", "title": bad, "text": "w" * 300, "at": [1, 1, 2, 2]}, {"type": "list", "title": "C", "read": "containers", "at": [3, 1, 2, 2]},
+                 {"type": "figure", "title": bad, "read": "cpu", "at": [5, 1, 2, 1]}, data=data)
+    page.grab()
+    assert sum(text == bad for _, text, _ in painted) >= 3
+    for area, _, metrics in painted:
+        assert area.left() >= 0 and area.top() >= 0 and area.right() <= 357 and area.bottom() <= 290 and area.height() >= metrics.height() - 1
+
+
+def test_the_tone_of_a_figure(qapp):
+    for percent, warn, tone in ((91, 85, 'warn'), (19, "<20", 'warn'), (80, 85, None), (20, "<20", None)):
+        block = shown({"type": "figure", "read": "cpu", "warn": warn, "at": [1, 1, 2, 1]}).blocks[0]
+        assert drawing.tone_of(block, Value(percent, "x")) == tone
+
+
+def test_one_that_fails_leaves_the_others(qapp, monkeypatch, caplog):
+    real = drawing.value
+    monkeypatch.setattr(drawing, 'value', lambda r, data: 1 / 0 if r == "cpu" else real(r, data))
+    page = shown({"type": "figure", "read": "cpu", "at": [1, 1, 2, 1]}, {"type": "figure", "read": "ram", "at": [3, 1, 2, 1]})
+    assert page.parts[1]._seen[0].text == "44%" and "Block figure failed" in caplog.text and not page.grab().isNull()
+
+
+def test_a_price_has_its_day_at_once(qapp):
+    page = shown({"type": "chart", "read": "price bitcoin", "range": "24h", "at": [1, 1, 3, 2]})
+    assert len(page.parts[0].chart._values) == 300
+    page.show_history({("price bitcoin", 24): [None, 1.0]})
+    assert len(page.parts[0].chart._values) == 300              # The market knows it better than we do
+
+
+class TestWindow:
+    @pytest.fixture
+    def app(self, qapp, tmp_path):
+        return make_app(tmp_path)
+
+    def view(self, app, *blocks, name="NAS"):
+        page = app.book.add_view(name, list(blocks))
+        app.apply_settings()
+        app.show_page(page)
+        QTest.qWait(500)
+        return page
+
+    def test_beside_other_pages(self, app):
+        self.view(app, *BLOCKS)
+        app.book.add("Mine", 'one', ['clock'])
+        app.apply_settings()
+        assert [type(p).__name__ for p in app.pages[-2:]] == ['ViewPage', 'OwnPage']
+        assert app.stack.currentWidget() is app.pages[-2] and app.worker.open_page == 'nas'
+        assert app.bridge.own[0] == {'id': 'nas', 'layout': "", 'widgets': ['clock']}
+        app.book.set_view('nas', "NAS", BLOCKS[:1])
+        app.apply_settings()
+        assert app.stack.currentWidget().parts[0]._seen[0].text == "61%"         # Filled again at once
+        app.book.remove('nas')
+        app.apply_settings()
+        assert app.stack.currentIndex() == app.book.number(app.book.main)
+
+    def test_nonsense_in_the_config(self, app):
+        app.config.set_nested('ui', 'own', value=[{'id': 'bad', 'name': "Bad", 'blocks': [
+            3, None, {'type': "widget", 'widget': "gone", 'at': [1, 1, 2, 2]}, {'type': "figure", 'read': [], 'at': [3, 1, 2, 1]},
+            {'type': "figure", 'read': "cpu", 'at': [5, 1, 2, 1]}]}, {'id': 'worse', 'name': "Worse", 'blocks': []}])
+        app.apply_settings()
+        app.show_page('bad')
+        QTest.qWait(500)
+        assert [b.wrong != "" for b in app.stack.currentWidget().blocks] == [True, True, False]
+        assert "doesn't work any more" in app.stack.currentWidget().parts[0].block.wrong
+
+    def test_a_longer_chart(self, app, monkeypatch):
+        asked = []
+
+        def load(fetch, then=None, failed=None):
+            asked.append(1)
+            then(fetch())
+        monkeypatch.setattr(app, '_load', load)
+        app.db.get_metrics_buckets.return_value = {'cpu': [1.0, None, 3.0], 'download': [5.0]}
+        app.db.get_reading_buckets.return_value = [None, 7.0]
+        self.view(app, {"type": "chart", "read": "cpu", "range": "24h", "at": [1, 1, 3, 2]}, {"type": "chart", "read": "ping", "range": "7d", "at": [4, 1, 3, 2]})
+        asked.clear()
+        app.stack.currentWidget().history_at = 0
+        app.update_ui(snapshot())
+        app.update_ui(snapshot())
+        first, second = app.stack.currentWidget().parts
+        assert asked == [1] and first.chart._series[0][0] == [1.0, None, 3.0] and second.chart._series[0][0] == [None, 7.0]
+        app.db.get_reading_buckets.assert_called_with('ping', 168)
+
+    def test_what_an_agent_hears(self, app):
+        blocks = [*BLOCKS, {"type": "widget", "widget": "calendar", "at": [1, 3, 2, 2]}, {"type": "list", "read": "logins", "at": [3, 3, 2, 2]},
+                  {"type": "list", "title": "Two", "read": ["ram", "updates"], "at": [5, 3, 2, 2]}]
+        page = self.view(app, *blocks)
+        data = snapshot(readings={'logins': Value(lines=("ada pts/0",))}, readable={'logins': []}, calendar={
+            'calendars': [{'id': "a", 'name': "Home", 'color': "mint", 'why': "", 'at': time.time()}], 'events': [{'calendar': "a",
+            'title': "Dentist", 'start': time.time() + 60, 'end': time.time() + 600, 'whole': False, 'place': ""}]})
+        app.update_ui(data)
+        name, told = app.looking_at()
+        assert name == "NAS" and "Dentist" not in told and "ada" not in told
+        found = json.loads(told)['blocks']
+        assert found[0] == {'title': "Disk", 'value': "61%"} and found[2]['value'] == found[3]['value'] == PRIVATE
+        assert found[4] == {'title': "Two", 'value': {'Memory': "44%", 'Updates': "3"}}
+        assert "ada" in json.dumps(values(read(app.book.pages[page].blocks), data, logins=True))
+
+    def test_its_sheet_has_only_a_name(self, app):
+        page = self.view(app, *BLOCKS)
+        dialog = OwnPageDialog(app.book, page, app)
+        assert not dialog.cards
+        dialog.name.setText("Box")
+        dialog._save()
+        assert app.book.name(page) == "Box" and json.loads(app.book.pages[page].blocks) == BLOCKS
+
+    def test_holding_a_view_does_nothing(self, app):
+        self.view(app, *BLOCKS)
+        assert not hasattr(app.stack.currentWidget(), 'on_hold')
+
+
+# -- commands and buttons ------------------------------------------------------------------------
+class TestCommands:
+    @pytest.fixture
+    def app(self, qapp, tmp_path):
+        return make_app(tmp_path)
+
+    @pytest.fixture
+    def run(self, app):
+        return app.commands.run
+
+    def test_a_view_from_begin_to_end(self, app, run):
+        assert run(["view", "check", json.dumps(NAS)])['ok'] and app.book.own == []
+        made = run(["view", "make", json.dumps({**NAS, "group": "Home lab"})])
+        assert made['text'] == "NAS is a new page under Home lab" and app.book.group_of('nas').name == "Home lab"
+        QTest.qWait(500)
+        assert app.stack.currentIndex() == app.book.number('nas')          # The page itself is the preview
+        kept_as = json.loads(run(["view", "show", "nas"])['text'])
+        assert kept_as["blocks"][0]["read"] == "disk /" and kept_as["group"] == "Home lab"
+        assert run(["view", "change", "nas", json.dumps(kept_as)])['text'].startswith("Nothing to change")      # What it shows can go back in
+        assert run(["view", "values", "nas"])['data'][0] == {'title': "Disk", 'value': "61%"}
+        assert run(["view", "change", "nas", json.dumps({"name": "Box", "blocks": NAS["blocks"][:1]})])['ok']
+        assert app.book.name('nas') == "Box" and app.book.group_of('nas').name == "Home lab"
+        assert run(["view", "change", "nas", json.dumps({"name": "Box", "group": "Server", "blocks": NAS["blocks"][:1]})])['ok']
+        assert app.book.group_of('nas').name == "Server"
+        for _ in range(3):
+            assert run(["undo"])['ok']
+        assert app.book.own == [] and app.book.find_group("Home lab") is None          # With its group, as one change
+
+    def test_what_is_wrong_is_said_in_full(self, app, run):
+        before = app.config.snapshot()
+        said = run(["view", "make", json.dumps({"name": "X", "blocks": [{"type": "pie"}, {"type": "figure", "read": "nothing"}]})])
+        assert not said['ok'] and "Block 1" in said['text'] and "Block 2" in said['text']
+        for wrong in (["view", "make", "{"], ["view", "make", json.dumps({**NAS, "name": "News"})], ["view", "change", "news", json.dumps(NAS)],
+                      ["view", "show", "news"], ["view", "values", "ai"], ["view", "eat"], ["view", "make"]):
+            assert not run(wrong)['ok'], wrong
+        assert "“News”" in run(["view", "check", json.dumps({**NAS, "name": "News"})])['text']
+        assert app.config.snapshot() == before
+        assert "Readings on this machine" in run(["view"])['text'] and "disk" in run(["view", "blocks"])['data']['readings']
+        run(["view", "make", json.dumps(NAS)])
+        assert "a view" in run(["widgets"])['text']
+
+    def test_what_a_button_may_do(self, app):
+        commands = app.commands
+        for fine in (["page", "open", "news"], ["timer", "5m"], ["container", "restart", "redis"], ["speedtest"], ["music", "shuffle"]):
+            assert commands.button_problem(fine) is None, fine
+        for wrong in (["update"], ["restart", "docker"], ["set", "night.start", "3"], ["undo"], ["view", "make", "{}"], ["remember", "x"],
+                      ["page", "remove", "nas"], ["container", "restart"], ["container", "restart", "nothing"], [], "x", [3], ["page", "open", "no"],
+                      ["timer", "soon"], ["remote", "TV", "eat"], ["service", "restart", "nothing"], ["help"], ["note", "x"]):
+            assert commands.button_problem(wrong), wrong
+        bad = {"name": "X", "blocks": [{"type": "button", "title": "Go", "do": ["update"]}]}
+        assert "Block 1" in commands.run(["view", "make", json.dumps(bad)])['text']
+
+    def test_a_button_says_what_it_does(self, app, monkeypatch):
+        asked, done, answer = [], [], [False]
+
+        def ask(title, *_more, **_kinds):
+            asked.append(title)
+            if answer[0] is None:         # The view changes while the sheet is open
+                app.book.set_view('nas', "NAS", [{"type": "button", "title": "Show photos", "do": ["container", "stop", "pihole"], "at": [1, 1, 2, 1]}])
+                app.apply_settings()
+            return answer[0] is not False
+        monkeypatch.setattr('main.ask', ask)
+        app.restart_container = lambda name: done.append(name)
+        app.stop_container = lambda name: done.append(f"stop {name}")
+        page = {"name": "NAS", "blocks": [{"type": "button", "title": "Show photos", "do": ["container", "restart", "redis"]},
+                                          {"type": "button", "title": "News", "do": ["page", "open", "news"]}]}
+        app.commands.run(["view", "make", json.dumps(page)])
+        QTest.qWait(500)
+        for answer[0], after in ((False, []), (True, ['redis']), (None, ['redis', 'redis'])):
+            app.stack.currentWidget().parts[0].click()
+            QTest.qWait(50)
+            assert done == after and asked[-1] == "Restart the container redis?"
+        app.commands.run(["view", "change", "nas", json.dumps(page)])
+        app.stack.currentWidget().parts[1].click()
+        QTest.qWait(600)
+        assert len(asked) == 3 and app.book.ids[app.stack.currentIndex()] == 'news'
+
+    def test_what_a_button_says_back(self, app, monkeypatch):
+        said = []
+        monkeypatch.setattr(app, 'tell', lambda message, alarm=False: said.append((message, alarm)))
+        app.press(["timer", "5m"])
+        app.press(["container", "restart", "gone"])
+        app.press(["set", "night.start", "3"])
+        assert said[0] == ("The timer has 5 min to go", False) and [alarm for _, alarm in said[1:]] == [True, True]
+        app.press(["page", "open", "news"])
+        assert len(said) == 3                    # The page says it already
+
+    def test_a_long_command_in_the_log(self, app, run, caplog):
+        with caplog.at_level("INFO"):
+            run(["view", "make", json.dumps({**NAS, "name": "NAS\nERROR"})])
+        line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("Command: "))
+        assert len(line) <= len("Command: ") + 200 and "\n" not in line

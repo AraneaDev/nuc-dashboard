@@ -101,7 +101,7 @@ class PageDialog(TouchDialog):
         self._fill_groups()
         if any(p.id == page for p in book.own):
             self.add_header_button("Delete page", self._delete, 'fault')
-            self.add_header_button("Name and layout", self._edit)
+            self.add_header_button("Name" if book.pages[page].blocks else "Name and layout", self._edit)
         self._show()
 
     def _fill_groups(self):
@@ -129,8 +129,9 @@ class PageDialog(TouchDialog):
 
     def _delete(self):
         name = self._book.name(self._page)
-        if ask(f"Delete {name}?", "The page goes, with its layout. The widgets stay available for other pages.", "Delete page",
-               self.host):
+        goes = "The page goes, with everything on it." if self._book.pages[self._page].blocks else \
+            "The page goes, with its layout. The widgets stay available for other pages."
+        if ask(f"Delete {name}?", goes, "Delete page", self.host):
             self._book.remove(self._page)
             self.accept()
             self.changed.emit()

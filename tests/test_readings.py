@@ -205,8 +205,9 @@ def test_running_a_real_program():
 
 
 def test_what_the_blocks_of_a_page_need():
-    blocks = read(json.dumps([{"type": "chart", "read": ["cpu", "ping"], "at": [1, 1, 3, 2]}, {"type": "text", "read": "service ssh", "at": [4, 1, 2, 1]},
-                              {"type": "chart", "read": "sensor a b", "at": [1, 3, 3, 2]}, {"type": "figure", "read": "load", "at": [4, 2, 2, 1]}]))
+    blocks = read(json.dumps([{"type": "chart", "read": ["cpu", "ram"], "at": [1, 1, 3, 2]}, {"type": "text", "read": "service ssh", "at": [4, 1, 2, 1]},
+                              {"type": "chart", "read": "sensor a b", "at": [1, 3, 3, 2]}, {"type": "figure", "read": "load", "at": [4, 2, 2, 1]},
+                              {"type": "chart", "read": "ping", "at": [4, 3, 3, 2]}]))
     assert wanted(blocks) == {"service ssh", "sensor a b"}
     assert charted(blocks) == {"ping", "sensor a b"}                # The processor has a history already
     assert live("cpu", snapshot())[-1] is not None and live("ping", snapshot()) == []

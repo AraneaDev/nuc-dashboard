@@ -434,6 +434,49 @@ class PageBook:
         self._keep_own([*self.own, Page(page, name, None, layout, self._fill(list(widgets), layout))])
         return page
 
+    def check_view(self, name: str, group: str = "") -> str:
+        """The name for a new view, tidied up. Refused when there is no room for it, there or in that group."""
+        there = self.find_group(group) if group else None
+        self._check_more(there)
+        if group and not there:
+            if len(self.groups) >= MOST_GROUPS:
+                raise Refused(f"There are {MOST_GROUPS} groups already. Use one of those.")
+            group = self._good_name(group, group=True)
+        name = self._good_name(name)
+        if group and name.lower() == group.lower():
+            raise Refused("A page and its group can't have the same name.")
+        return name
+
+    def add_view(self, name: str, blocks: list[dict], group: str = "") -> str:
+        """Make a page of blocks that views.kept() has checked, and return its id. A group that isn't there is made."""
+        name = self.check_view(name, group)
+        page = self._new_id(name)
+        self._keep_own([*self.own, Page(page, name, blocks=json.dumps(blocks, ensure_ascii=False))])
+        if group:
+            self._put_under(page, group)
+        return page
+
+    def _put_under(self, page: str, group: str):
+        there = self.find_group(group)
+        if there:
+            self.set_group(page, there.id)
+        else:
+            self.add_group(group, [page])
+
+    def set_view(self, page: str, name: str, blocks: list[dict], group: str = ""):
+        """Other blocks, and maybe another name or group. A page with widgets becomes a view."""
+        page = self.ask_own(page)
+        there = self.group_of(page.id)
+        if group and (not there or self.find_group(group) != there):
+            self._put_under(page.id, group)
+        self._replace(page, name=self._good_name(name, page.id), layout="", widgets=(), blocks=json.dumps(blocks, ensure_ascii=False))
+
+    def _with_widgets(self, page: str) -> Page:
+        page = self.ask_own(page)
+        if page.blocks:
+            raise Refused(f"{page.name} is a view. Change it with view change.")
+        return page
+
     def _replace(self, page: Page, **new):
         self._keep_own([replace(p, **new) if p.id == page.id else p for p in self.own])
 
@@ -444,12 +487,12 @@ class PageBook:
 
     def set_layout(self, page: str, layout: str):
         """Widgets keep their place; those without one in the new layout go."""
-        page = self.ask_own(page)
+        page = self._with_widgets(page)
         self._replace(page, layout=self._good_layout(layout), widgets=self._fill(list(page.widgets), layout))
 
     def put(self, page: str, place: int, widget: str):
         """A widget in this place, counted from 1; "" makes it empty."""
-        page = self.ask_own(page)
+        page = self._with_widgets(page)
         if not 1 <= place <= len(page.widgets):
             raise Refused(f"{page.name} has the places 1 to {len(page.widgets)}." if len(page.widgets) > 1
                           else f"{page.name} has one place, number 1.")

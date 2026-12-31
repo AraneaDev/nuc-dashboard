@@ -133,18 +133,24 @@ class OwnPageDialog(TouchDialog):
         self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
         self.problem.hide()
         v.addWidget(self.problem)
-        v.addWidget(lbl("Layout", "title"))
         self.cards = {}
+        self.layout_id = own.layout if own else 'large-two'
+        self._view = bool(own and own.blocks)          # Its blocks come from a description, so there is no layout to choose
+        self._layouts()
+        self.add_footer_button("Cancel", self.reject)
+        self.add_footer_button("Save" if page else "Add page", self._save, 'signal')
+
+    def _layouts(self):
+        if self._view:
+            return
+        self.body_layout.addWidget(lbl("Layout", "title"))
         row = QHBoxLayout()
         row.setSpacing(14)
-        self.layout_id = own.layout if own else 'large-two'
         for layout in LAYOUTS:
             card = self.cards[layout] = LayoutCard(layout, layout == self.layout_id)
             card.clicked.connect(lambda _on, k=layout: self._pick(k))
             row.addWidget(card, 1)
-        v.addLayout(row)
-        self.add_footer_button("Cancel", self.reject)
-        self.add_footer_button("Save" if page else "Add page", self._save, 'signal')
+        self.body_layout.addLayout(row)
 
     def _say(self, problem: str):
         """What is wrong; without that its line takes no room."""
@@ -162,7 +168,8 @@ class OwnPageDialog(TouchDialog):
         try:
             if self.page:
                 self._book.rename(self.page, self.name.text())
-                self._book.set_layout(self.page, self.layout_id)
+                if not self._view:
+                    self._book.set_layout(self.page, self.layout_id)
             else:
                 self.page = self._book.add(self.name.text(), self.layout_id)
         except Refused as e:
