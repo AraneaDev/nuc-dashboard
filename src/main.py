@@ -23,6 +23,7 @@ import agents
 import lines
 from agents import installed as installed_agents
 from api_server import ApiServerThread, RemoteBridge
+from approved import Approvals
 from assistant import Assistant
 from attention import Attention
 from away import Away
@@ -197,6 +198,7 @@ class DashboardApp(QMainWindow):
         self.desk = Desk()
         self.calendars = CalendarBook()
         self.photos = Photos()
+        self.approvals = Approvals()
         self.memory = Memory()
         self.attention = Attention(enabled=lambda: value_of(self.config, 'assistant.remarks'), parent=self)
         self.reminders = Reminders(before=lambda: value_of(self.config, 'reminders.before'), parent=self)
@@ -229,7 +231,7 @@ class DashboardApp(QMainWindow):
         # Start data worker
         self.worker = DataWorker(
             self.docker_mgr, self.sys_mon, self.net_mon, self.info_mgr,
-            db_manager=self.db, calendars=self.calendars, photos=self.photos, parent=self
+            db_manager=self.db, calendars=self.calendars, photos=self.photos, approvals=self.approvals, parent=self
         )
         self.worker.data_ready.connect(self.update_ui)
         self.worker.alert_triggered.connect(self.handle_alert)
@@ -464,7 +466,8 @@ class DashboardApp(QMainWindow):
     def view_values(self, page: str) -> list[dict] | None:
         """What the blocks of a view show, as far as an agent may know; None for another page."""
         blocks = self.book.pages[page].blocks if page in self.book.pages else ""
-        return values(read_view(blocks), self._last_data or {}, bool(self.config.get_nested('assistant', 'logins'))) if blocks else None
+        return values(read_view(blocks), self._last_data or {}, bool(self.config.get_nested('assistant', 'logins')),
+                      self.approvals.readable) if blocks else None
 
     # ------------------------------------------------------------ your own order
     def thresholds(self) -> dict:

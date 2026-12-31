@@ -33,7 +33,11 @@ X32 = 0x40000000        # From here on x86_64 has the same calls under other num
 
 
 class TooLong(Exception):
-    """It was still busy after LONGEST_S and has been stopped, or can't be stopped."""
+    """It was still busy after LONGEST_S. left: the process, when it couldn't be stopped either."""
+
+    def __init__(self, left=None):
+        super().__init__()
+        self.left = left
 
 
 class NoBox(Exception):
@@ -112,7 +116,7 @@ def _listen(process, until: float) -> Said:
             while both.get_map():
                 ready = both.select(max(0, until - time.monotonic()))
                 if not ready:
-                    raise TooLong
+                    raise subprocess.TimeoutExpired("", LONGEST_S)
                 for key, _ in ready:
                     piece = os.read(key.fd, 8192)
                     if piece:
@@ -124,23 +128,24 @@ def _listen(process, until: float) -> Said:
             else:
                 process.wait(max(0.1, until - time.monotonic()))
         except subprocess.TimeoutExpired:
-            raise TooLong from None
+            raise TooLong(None if _stop(process) else process) from None
         finally:
             _stop(process)
     text, error = (said[pipe].decode(errors='replace') for pipe in (process.stdout, process.stderr))
     return Said(text, error[:MOST_ERROR], process.returncode or 0)
 
 
-def _stop(process):
-    """Killing bwrap ends all that is in the box. What waits for a dead drive can't even be killed: then nobody waits for it."""
+def _stop(process) -> bool:
+    """Killing bwrap ends all that is in the box. False when it goes on: what waits for a dead drive can't be killed."""
+    process.stdout.close()
+    process.stderr.close()
     if process.poll() is None:
         process.kill()
         try:
             process.wait(1)
         except subprocess.TimeoutExpired:
-            return
-    process.stdout.close()
-    process.stderr.close()
+            return False
+    return True
 
 
 def missing() -> str:

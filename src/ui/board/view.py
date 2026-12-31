@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QWidget
 from pagebook import Page
 from readings import KINDS, Value, label, live, split, value
 from theme import FAULT_TEXT, MINT, MUTED, TEXT, TOUCH, VIOLET, WARN, px
-from views import COLUMNS, ROWS, Block, read
+from views import COLUMNS, ROWS, Block, output, read
 
 from .charts import Drawing, LineChart, Sparkline
 from .draw import alpha, display, draw_text, text_font, typeset
@@ -55,7 +55,7 @@ def said(found: Value) -> str:
 
 
 def _ink(found: Value, tone: str | None = None) -> str:
-    return MUTED if found.state != 'ok' else INKS.get(tone or found.tone, TEXT)
+    return WARN if found.state == 'asks' else MUTED if found.state != 'ok' else INKS.get(tone or found.tone, TEXT)
 
 
 class _Painted(Drawing):
@@ -68,7 +68,7 @@ class _Painted(Drawing):
 
     def fill(self, data: dict):
         """Take from a snapshot what this block shows; painted again only when that changed."""
-        found = [value(r, data) for r in self.block.reads]
+        found = [output(self.block, data)] if self.block.ask else [value(r, data) for r in self.block.reads]
         if found != self._seen:
             self._seen = found
             self.redraw()
@@ -124,7 +124,7 @@ class TextBlock(_Painted):
     def draw(self, p):
         """What someone wrote is for reading; what a reading says is short and may be larger."""
         top = self.title(p)
-        if self.block.wrong or not self.block.reads:
+        if self.block.wrong or self.block.text:
             self.lines(p, top, self.block.wrong or self.block.text, MUTED if self.block.wrong else TEXT, px(21))
             return
         found = self._seen[0] if self._seen else Value(state='waiting')
@@ -137,9 +137,9 @@ class ListBlock(_Painted):
 
     def rows(self) -> list[tuple[str, str, str]]:
         """Name, value and the colour of the value."""
-        seen = self._seen or [Value(state='waiting')] * len(self.block.reads)
-        if len(seen) == 1 and seen[0].lines:
-            pairs = split(self.block.reads[0])[0] in ('containers', 'processes')
+        seen = self._seen or [Value(state='waiting')] * max(1, len(self.block.reads))
+        if len(seen) == 1 and seen[0].lines and seen[0].state == 'ok':
+            pairs = self.block.reads and split(self.block.reads[0])[0] in ('containers', 'processes')
             return [(*line.rpartition(": ")[::2], MUTED) if pairs else (line, "", TEXT) for line in seen[0].lines]
         if len(seen) == 1:
             return [(said(seen[0]), "", _ink(seen[0]))]
@@ -157,7 +157,7 @@ class ListBlock(_Painted):
             line = QRectF(0, top + i * high, self.width(), high)
             wide = min(p.fontMetrics().horizontalAdvance(typeset(worth)) + 2, self.width() * 0.6) if worth else 0
             draw_text(p, line.adjusted(self.width() - wide, 0, 0, 0), worth, ink, right=True)
-            draw_text(p, line.adjusted(0, 0, -wide - 16 * bool(wide), 0), name, TEXT if worth or len(self.block.reads) == 1 else ink)
+            draw_text(p, line.adjusted(0, 0, -wide - 16 * bool(wide), 0), name, TEXT if worth else ink)
         if more:
             draw_text(p, QRectF(0, top + (room - 1) * high, self.width(), high), f"and {more} more", MUTED)
 

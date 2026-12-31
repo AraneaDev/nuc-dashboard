@@ -180,6 +180,22 @@ class TestWorker:
         worker.open_page = 'off'                     # A hidden page that someone opens is alive too
         assert worker._readings() == {"service ssh"}
 
+    def test_commands_for_the_views_that_show(self, worker):
+        def view(page, command):
+            return {'id': page, 'name': page, 'blocks': [{'type': 'text', 'command': command, 'at': [1, 1, 3, 2]}]}
+        worker.config.set_nested('ui', 'own', value=[view('nas', "uptime -p"), view('off', "date")])
+        worker.config.set_nested('ui', 'hidden', value=['off'])
+        worker.probes = MagicMock(there={}, **{'snapshot.return_value': {}})
+        worker.outputs, worker.approvals = MagicMock(missing=""), MagicMock()
+        worker._aside = lambda *_: None
+        worker._start_side_threads()
+        assert [a.command for a in worker.outputs.refresh.call_args.args[0]] == ["uptime -p"]
+        assert [a.command for a in worker.approvals.used.call_args.args[0]] == ["uptime -p", "date"]       # Hidden for a month isn't unused
+        worker.open_page = 'off'
+        worker._start_side_threads()
+        assert len(worker.outputs.refresh.call_args.args[0]) == 2
+        assert worker._snapshot()['no_commands'] == ""
+
     def test_it_stops_when_asked(self, worker, qtbot):
         worker._start_side_threads = worker.check_updates = lambda: None
         with qtbot.waitSignal(worker.data_ready, timeout=5000):

@@ -9,13 +9,14 @@ import pytest
 from PyQt6.QtTest import QTest
 
 import theme
+from approved import Ask
 from config import ConfigManager
 from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
 from readings import Value
 from ui.board import view as drawing
 from ui.board.view import ViewPage, place_of
 from ui.dialogs import OwnPageDialog
-from views import PRIVATE, SMALLEST, check, kept, read, rules, sketch, values
+from views import PRIVATE, SMALLEST, check, kept, output, read, rules, sketch, values
 
 from .app import make_app, snapshot
 
@@ -52,7 +53,7 @@ def test_all_problems_at_once():
     with pytest.raises(Refused) as e:
         look({"name": "X", "colour": 1, "blocks": [
             {"type": "figure", "read": "containers"}, {"type": "pie"}, {"type": "chart", "read": ["cpu"] * 3, "at": [6, 4, 3, 2]},
-            {"type": "figure", "read": "cpu", "warn": "hot"}, {"type": "text", "command": "id"}, {"type": "button", "title": "", "do": "x"}]})
+            {"type": "figure", "read": "cpu", "warn": "hot"}, {"type": "text", "command": 3}, {"type": "button", "title": "", "do": "x"}]})
     said = str(e.value).splitlines()
     assert "colour" in said[0]
     for number in range(1, 7):
@@ -67,6 +68,57 @@ def test_all_problems_at_once():
 def test_nonsense_is_refused_in_words(text):
     with pytest.raises(Refused):
         check(text, snapshot(), lambda words: None)
+
+
+UP = {"type": "text", "title": "Up", "command": "uptime -p", "every": "10m"}
+COUNT = {"type": "figure", "title": "Files", "command": "ls /mnt/nas | wc -l", "folders": ["/mnt/nas"], "unit": "files", "warn": 90}
+
+
+def test_a_command_in_a_description():
+    block = look({"name": "A", "blocks": [COUNT]}).blocks[0]
+    assert block.ask == Ask("ls /mnt/nas | wc -l", ("/mnt/nas",), 600) and block.unit == "files"
+    assert look({"name": "A", "blocks": [{**UP, "command": "a  b "}, {**UP, "type": "list", "every": "24h"}]}).blocks[0].ask.command == "a  b "
+    for wrong in ({"every": "30s"}, {"every": "2d"}, {"every": 5}, {"every": "0m"}, {"every": "25h"}, {"every": "\u0661m"}, {"command": "a\nb"}, {"command": "é"},
+                  {"command": "x" * 201}, {"command": ""}, {"command": 3}, {"command": "a\u202eb"}, {"folders": ["/etc"]}, {"folders": "/srv"}, {"folders": [["/srv"]]},
+                  {"folders": ["/a", "/b", "/c", "/d"]}, {"read": "uptime"}, {"text": "x"}, {"unit": "kg"}, {"type": "chart"}, {"type": "button"}):
+        with pytest.raises(Refused):
+            look({"name": "A", "blocks": [{**UP, **wrong}]})
+    for wrong in ({"every": "5m"}, {"folders": ["/srv"]}, {"unit": "kg"}):
+        with pytest.raises(Refused, match="only goes with"):
+            look({"name": "A", "blocks": [{"type": "figure", "read": "cpu", **wrong}]})
+
+
+def test_a_command_where_it_cannot_run():
+    text = json.dumps({"name": "A", "blocks": [UP]})
+    for data, said in ((snapshot(no_commands="No sandbox."), "No sandbox"), (snapshot(no_commands=None), "in a moment")):
+        with pytest.raises(Refused, match=said):
+            check(text, data, lambda words: None)
+    block = read(json.dumps([{**UP, "at": [1, 1, 2, 1]}]))[0]
+    assert not block.wrong and output(block, snapshot(no_commands="No sandbox.")).text == "No sandbox."
+
+
+def test_what_a_command_said():
+    figure, text = look({"name": "A", "blocks": [COUNT, UP]}).blocks
+
+    def worth(block, *lines):
+        return output(block, snapshot(outputs={block.ask: Value(lines=lines)}))
+    assert worth(figure, "up 4 days").number == 4 and worth(figure, "up 4 days").text == "4 files"
+    assert worth(figure, "x", "-3.5C").number == -3.5 and worth(figure, "none").state == 'broke' and worth(figure).state == 'broke'
+    assert drawing.tone_of(figure, worth(figure, "91")) == 'warn' and drawing.tone_of(figure, worth(figure, "90")) is None
+    assert worth(text, "up 4 days").text == "up 4 days" and worth(text, "a", "b").lines == ("a", "b") and worth(text).state == 'ok'
+    assert output(text, snapshot()).state == 'waiting'
+
+
+def test_what_an_agent_hears_of_a_command():
+    block = look({"name": "A", "blocks": [UP]}).blocks[0]
+
+    def told(found, readable=False):
+        return values([block], snapshot(outputs={block.ask: found}), readable=lambda ask: readable and ask == block.ask)[0]['value']
+    assert "person's yes" in told(Value(state='asks', text="Waiting for your yes"))
+    assert told(Value(lines=("up 4 days",))) == PRIVATE and told(Value(lines=("up 4 days",)), True) == "up 4 days"
+    broke = Value(state='broke', text="It failed (77)", lines=("secret",))
+    assert "secret" not in told(broke) and "77" not in told(broke) and "secret" in told(broke, True)
+    assert "is a link" in told(Value(state='failed', text="/a is a link to /b."))
 
 
 def test_what_is_kept_can_go_bad():

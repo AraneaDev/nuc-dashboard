@@ -107,8 +107,9 @@ def test_what_not_even_a_kill_ends(monkeypatch):
     monkeypatch.setattr(sandbox, 'LONGEST_S', 0.2)
     monkeypatch.setattr(sandbox.subprocess, 'Popen', Stuck)
     monkeypatch.setattr(sandbox.platform, 'machine', lambda: 'x86_64')
-    with pytest.raises(sandbox.TooLong):
+    with pytest.raises(sandbox.TooLong) as e:
         REAL_RUN("ls /mnt/nas", ["/mnt/nas"])
+    assert e.value.left.killed
 
 
 def test_what_is_missing(monkeypatch):
