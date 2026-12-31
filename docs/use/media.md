@@ -22,6 +22,12 @@ Open Settings, **Radio**, or hold a station on the Remote page.
 
 Is your station missing? Give its name and the address of its stream at the bottom. There is room for 15 stations. To give them another order, carry them on the Remote page.
 
+### Listen on the NUC itself
+
+Plug a speaker into the machine the dashboard runs on and choose **NUC** at the top. It plays the same stations, through the output your system uses. Its volume works within the volume of the system. The music stops when the dashboard restarts.
+
+**NUC** also shows with nothing plugged in, as long as the machine has a sound output.
+
 ## Use a TV remote
 
 An Android or Google TV gets arrows, volume and apps. The first time, the TV shows a code of six characters. Type it on the dashboard once.

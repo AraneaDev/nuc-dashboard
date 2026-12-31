@@ -12,7 +12,7 @@ UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DATA="${NUCDASH_HOME:-$HOME/.nuc-dashboard}"
 PACKAGES=(python3-venv libglib2.0-bin libgssapi-krb5-2 libwayland-cursor0 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
           libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
-          libxcb-xinerama0 libdbus-1-3 libfontconfig1 iputils-ping iproute2 openssl)
+          libxcb-xinerama0 libdbus-1-3 libfontconfig1 libpulse0 iputils-ping iproute2 openssl)
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
