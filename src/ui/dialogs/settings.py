@@ -40,6 +40,7 @@ class SettingsDialog(TouchDialog):
 
     memory_wanted = pyqtSignal()        # What the assistant remembers
     agents_wanted = pyqtSignal()        # Which agents this machine has
+    voice_wanted = pyqtSignal()         # What it says aloud, and how
     away_wanted = pyqtSignal()          # Phones away from home
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
 
@@ -239,7 +240,7 @@ class SettingsDialog(TouchDialog):
         v.addSpacing(10)
         row = QHBoxLayout()
         row.setSpacing(16)
-        box, self.before_spin = self._stepper("Tell me about an appointment before it starts", 0, 240, 5, "min")
+        box, self.before_spin = self._stepper("Tell me about appointments ahead", 0, 240, 5, "min")
         self.before_spin.setSpecialValueText("Not")
         row.addWidget(box, 1)
         self.memory = button("What it remembers")
@@ -248,7 +249,10 @@ class SettingsDialog(TouchDialog):
         self.agents = button("AI agents")
         self.agents.setMinimumWidth(170)
         self.agents.clicked.connect(self.agents_wanted.emit)
-        for b in (self.agents, self.memory):
+        self.voice = button("Voice")
+        self.voice.setMinimumWidth(110)
+        self.voice.clicked.connect(self.voice_wanted.emit)
+        for b in (self.voice, self.agents, self.memory):
             row.addWidget(b, 0, Qt.AlignmentFlag.AlignBottom)
         v.addLayout(row)
         v.addStretch()

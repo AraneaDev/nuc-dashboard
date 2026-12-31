@@ -15,6 +15,7 @@ from logic.radio import MOST, STATIONS, parse_station, station_line
 from logic.sites import MOST as MOST_SITES
 from logic.sites import parse_site
 from pagebook import USUAL_SECONDS, Refused
+from voices import ENGINES
 
 FIGURE_KEYS = ('cpu', 'ram', 'disk', 'containers', 'heat', 'down', 'up', 'connections', 'updates')
 ON, OFF = ('on', 'yes', 'true', '1'), ('off', 'no', 'false', '0')
@@ -38,7 +39,7 @@ class Option:
     high: float = 0
     choices: tuple = ()
     count: int = 0                        # For a list: exactly this many
-    word: str = ""                         # For a list of words: what each has to look like
+    word: str = ""                         # What it, or each of a list, has to look like
     line: Callable | None = None          # For a list of lines: gives None for one that isn't right
 
     @property
@@ -48,6 +49,8 @@ class Option:
             return "on or off"
         if isinstance(self.usual, list):
             return ("any of " if len(self.choices) != self.count else "") + ", ".join(self.choices) if self.choices else "a list"
+        if self.word and "http" in self.word:
+            return "an address that starts with http"
         return " or ".join(self.choices) if self.choices else f"{self.low} to {self.high}" if self.high else "text"
 
     def read(self, words: list[str]):
@@ -65,7 +68,7 @@ class Option:
             if not self.low <= value <= self.high:
                 raise Refused(f"{text} is out of range. It should be {self.limits}.")
             return value
-        if not text or self.choices and text not in self.choices:
+        if not text or self.choices and text not in self.choices or self.word and not re.fullmatch(self.word, text):
             raise Refused(f"“{text}” won't do. It should be {self.limits}.")
         return text
 
@@ -115,6 +118,13 @@ OPTIONS = {
     'assistant.briefing': Option("A briefing at the first touch in the morning", True),
     'assistant.ai': Option("The chosen agent writes along with the briefing and looks into problems", True),
     'reminders.before': Option("Minutes an appointment is told ahead; 0 for not at all", 30, 0, 240),
+    'voice.enabled': Option("Say reminders, the briefing, a finished timer and urgent alerts aloud", False),
+    'voice.muted': Option("Keep the voice silent for now", False),
+    'voice.engine': Option("What speaks: a model on this machine, or a speech server elsewhere", 'kokoro', choices=tuple(ENGINES)),
+    'voice.voice': Option("Which voice, such as bm_george", 'bm_george', word=r"[\w.\-]{1,80}"),
+    'voice.server': Option("Address of a speech server, for the engine “server”", "", word=r"https?://\S{1,300}"),
+    'voice.volume': Option("How loud the voice is, within the volume of the system (%)", 90, 5, 100),
+    'voice.appointments': Option("Say appointments aloud as well, for anyone in the room to hear", False),
     'throttle.weather_seconds': Option("Seconds between weather updates", 1800, 300, 7200),
     'throttle.crypto_seconds': Option("Seconds between crypto prices", 300, 60, 1800),
     'throttle.news_seconds': Option("Seconds between news updates", 600, 300, 3600),

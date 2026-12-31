@@ -19,6 +19,7 @@ from options import OPTIONS, option, switch, value_of, value_text
 from pagebook import LAYOUTS, WIDGETS, Refused, parse_time, time_text
 from reminders import USE, read_when, when_words
 from ui.dialogs import KINDS, kind_name
+from voices import choices
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,8 @@ Command = namedtuple('Command', "level usage about run")
 # changes: {(section, key): (before, after)} in the config; back: for what lives elsewhere, takes it back itself
 Undo = namedtuple('Undo', "number what changes back", defaults=(None,))
 MOST_UNDO = 30
+# Settings an agent can't change by itself, as they send or tell things to others
+ASKS = ('voice.server', 'voice.appointments')
 SECTIONS = ('system', 'containers', 'network', 'weather', 'markets', 'crypto_news', 'news', 'logs', 'remote', 'usage', 'timer',
             'note', 'sites', 'calendar')
 
@@ -90,6 +93,9 @@ class Commands:
             ('read', "remarks", "What the dashboard points out, and what it keeps quiet about", self._remarks),
             ('change', "mute <kind> [on|off]", "No longer point something out; “mute disk off” for after all", self._mute),
             ('change', "briefing", "Show the morning briefing now", self._briefing),
+            ('read', "voice", "How the voice stands, and the ones to choose from", self._voice),
+            ('change', "voice test", "Let the chosen voice say something", self._voice_test),
+            ('act', "voice install", "Download what the chosen voice needs", self._voice_install),
             ('change', "speedtest", "Measure the internet connection", self._speedtest),
             ('act', "container <start|stop|restart> <name>", "Start, stop or restart a container", self._container),
             ('act', "service restart <name>", "Restart one of the services the dashboard watches", self._service),
@@ -100,7 +106,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] == 'page' else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'voice') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -146,7 +152,7 @@ class Commands:
             return False       # run() will say what is wrong
         # What is remembered speaks to every agent from then on, and silence can hide something
         return command.level == 'act' or command.run in (self._remember, self._mute) or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
-            and OPTIONS[rest[0]].line is not None
+            and (OPTIONS[rest[0]].line is not None or rest[0] in ASKS)
 
     def about(self, words: list[str]) -> str:
         """What this command does, in words for a person."""
@@ -456,6 +462,23 @@ class Commands:
         self._app.light()
         QTimer.singleShot(0, self._app.assistant.open_briefing)       # The sheet returns only when it closes
         return "The briefing is on the screen", None
+
+    def _voice(self):
+        voice = self._app.voice
+        engine = voice.chosen.engine
+        names = choices(engine, voice.folder)
+        text = [voice.state] + ([f"Voices of {engine}: {', '.join(names)}"] if names else [])
+        return "\n".join(text), {'state': voice.state, 'ready': voice.ready, 'engine': engine, 'voice': voice.chosen.voice, 'voices': names}
+
+    def _voice_test(self):
+        if not self._app.voice.ready:
+            raise Refused("The voice isn't there yet. “nucdash voice install” downloads it.")
+        self._app.voice.sample()
+        return "Listen…", None
+
+    def _voice_install(self):
+        self._app.voice.install()
+        return "Downloading. That can take some minutes; “nucdash voice” says how it stands.", None
 
     def _speedtest(self):
         self._app.run_speedtest()

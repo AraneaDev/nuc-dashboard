@@ -8,7 +8,7 @@ Pull down the shade and tap **Settings**. Nothing changes until you tap **Save c
 | --- | --- |
 | **Alerts** | From which processor load, memory use, disk use and temperature you get an alert, and how soon it may repeat |
 | **Display** | How long a page and a story stay, large text, and the dark screen |
-| **Assistant** | What it points out by itself, the briefing, the AI agents, and how early it tells about an appointment |
+| **Assistant** | What it points out by itself, the briefing, the [voice](../use/voice.md), the AI agents, and how early it tells about an appointment |
 | **Refresh** | How often it asks for weather, news and prices |
 | **Data** | The place for the weather, Celsius or Fahrenheit, the coins, and the news feeds |
 | **Radio** | The [stations](../use/media.md#choose-your-stations) |

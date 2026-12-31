@@ -23,6 +23,7 @@ from .reminders import LaterDialog, ReminderDialog, RemindersDialog
 from .settings import SettingsDialog
 from .storage import StorageDetailDialog
 from .system import SystemControlDialog, SystemDetailDialog
+from .voice import VoiceDialog
 from .weather import WeatherDetailDialog
 from .welcome import WelcomeDialog
 
@@ -32,6 +33,6 @@ __all__ = [
     'ControlsDialog', 'CryptoDetailDialog', 'DayDialog', 'LaterDialog', 'LogDialog', 'MemoryDialog', 'NetworkInfoDetailDialog', 'NewsDetailDialog',
     'NoteDialog', 'OwnPageDialog', 'PairingDialog', 'PhotoDialog', 'PlaceDialog', 'ProcessDetailDialog', 'RemarkDialog', 'ReminderDialog',
     'RemindersDialog', 'SettingsDialog', 'SharedDialog', 'SitesDialog', 'StationDialog', 'StorageDetailDialog', 'SystemControlDialog', 'SystemDetailDialog',
-    'TimerDialog', 'UsageDialog', 'WeatherDetailDialog', 'WelcomeDialog', 'WidgetDialog',
+    'TimerDialog', 'UsageDialog', 'VoiceDialog', 'WeatherDetailDialog', 'WelcomeDialog', 'WidgetDialog',
     'kind_name',
 ]

@@ -104,6 +104,7 @@ from ui.dialogs import (
     SystemDetailDialog,
     TimerDialog,
     UsageDialog,
+    VoiceDialog,
     WeatherDetailDialog,
     WelcomeDialog,
     WidgetDialog,
@@ -117,6 +118,7 @@ from ui.shade import Shade
 from ui.utils import picture_of
 from upgrade import bring_along
 from version import VERSION
+from voice import TIMER_OVER, Voice
 from workers import AsyncActionWorker, DataLoaderWorker
 
 logger = logging.getLogger(__name__)
@@ -199,6 +201,8 @@ class DashboardApp(QMainWindow):
         self.setup_ui()
         self.apply_styles()
         self.setup_layers()
+        self.voice = Voice(self.config, self.cast, lambda: self.is_dark or self.night.nobody_up(), self._load, self)
+        self.voice.changed.connect(self._show_voice)
         self.assistant = Assistant(self)
         self.boot.step(0.8, "Reading the server")
 
@@ -253,6 +257,7 @@ class DashboardApp(QMainWindow):
         self._show_desk()
         self.desk.start()
         self.assistant.start()
+        self.voice.refresh()
 
         # The command line, and AI agents
         self.control = ControlServer(self.commands.run, self)
@@ -388,6 +393,7 @@ class DashboardApp(QMainWindow):
         self.shade.settings_wanted.connect(self.show_settings)
         self.chat_panel = ChatPanel(self, self.chat, self.looking_at)
         self.shade.chat_wanted.connect(lambda: self.chat_panel.ask(False))
+        self.shade.mute_wanted.connect(lambda: self.keep_voice('muted', not value_of(self.config, 'voice.muted')))
         self.shade.reminders_wanted.connect(lambda: self.assistant.open_reminders())
         self.shade.power_wanted.connect(self.show_system_menu)
         self.notices.changed.connect(lambda: self.rail.set_unread(self.notices.unread))
@@ -536,7 +542,23 @@ class DashboardApp(QMainWindow):
         if self._night_screen:
             self.alert_overlay.layer = NIGHT + 1
         self.alert_overlay.say(message, alarm=True, ms=0)
+        self.voice.say(TIMER_OVER, 'timer')
         self.bridge.set_action(message, 'done')
+
+    # ---------------------------------------------------------------- the voice
+    def _show_voice(self):
+        self.shade.show_voice(self.voice.enabled, bool(value_of(self.config, 'voice.muted')))
+
+    def keep_voice(self, key: str, value):
+        """A setting of the voice, from its sheet or the shade. It counts at once."""
+        self.config.set_nested('voice', key, value=value)
+        self.config.save()
+        self.voice.problem = ""
+        self.voice.refresh()
+
+    def show_voice(self):
+        """The sheet of the voice."""
+        VoiceDialog(self.voice, self.config, self.keep_voice, self).exec()
 
     def choose_widget(self, page: str, place: int):
         """Ask what goes in a place of a page someone made."""
@@ -574,6 +596,7 @@ class DashboardApp(QMainWindow):
         self.containers_page.set_order(self.config.get_nested('ui', 'containers'))
         self.markets_page.set_order(self.config.get_nested('ui', 'quotes'))
         self.remote_page.show_stations()
+        self.voice.refresh()
         self.rotation.paused = bool(value_of(self.config, 'display.paused'))
         self.rotation.restart()
 
@@ -890,6 +913,7 @@ class DashboardApp(QMainWindow):
                 dialog.tabs.setCurrentIndex(i)
         dialog.agents_wanted.connect(self.show_agents)
         dialog.memory_wanted.connect(self.assistant.open_memory)
+        dialog.voice_wanted.connect(self.show_voice)
         dialog.away_wanted.connect(self.show_away)
         dialog.settings_saved.connect(self.on_settings_saved)
         dialog.exec()
@@ -1115,6 +1139,7 @@ class DashboardApp(QMainWindow):
         """Stop everything that runs, and leave."""
         logger.info("Dashboard application shutting down")
 
+        self.voice.close()
         self.cast.close()
         self.chat.stop()
         self.assistant.close()

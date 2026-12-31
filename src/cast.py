@@ -96,6 +96,10 @@ class CastHub(QObject):
         """The dashboard is leaving: silence here. What plays elsewhere goes on."""
         self._speaker.close()
 
+    def soften(self, on: bool):
+        """The radio on this machine gets softer while the voice speaks."""
+        self._speaker.soften(on)
+
     def _start(self):
         try:
             import zeroconf
