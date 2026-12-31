@@ -91,11 +91,14 @@ def test_a_command_stands_there_as_it_is(qapp):
     from ui.board.kit import code, lbl
     qapp.setStyleSheet(board_theme())
     try:
-        def picture(label):
+        def first(label):
             label.resize(200, 40)
-            return label.grab().toImage()
-        apart = picture(lbl("<\u200b=  +\u200b+", "mono"))
-        assert picture(lbl("<=  ++", "mono")) != apart == picture(code("<=  ++"))
+            label.ensurePolished()
+            return label.grab().toImage().copy(0, 0, label.fontMetrics().horizontalAdvance("<") - 1, 40)
+        for text in ("<=", "!=", "->", "=="):
+            alone = first(code(text[0]))
+            assert first(code(text)) == alone, text
+            assert first(lbl(text, "mono")) != alone, text
     finally:
         qapp.setStyleSheet("")
 
