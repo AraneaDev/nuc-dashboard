@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import random
 import re
 import subprocess
 import threading
@@ -24,7 +25,7 @@ from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
 
 import speaker
 import voices
-from lines import FIXED, SAMPLE
+from lines import FIXED, SAMPLE, ways
 from options import value_of
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ IDLE_MS = 120_000       # Then the process ends, and its memory is free again
 STALE_S = 180           # News that waited longer isn't said any more
 KEPT_S, LINES_KEPT_S = 24 * 3600, 30 * 24 * 3600      # The second since a line was last expected
 LONGEST_PLAY_S = 150
+ANSWER_AGAIN_S = 20     # Someone who does five things in a row needn't hear five answers
 
 
 def speakable(text: str) -> str:
@@ -116,7 +118,10 @@ class Voice(QObject):
         self.folder = folder or voices.FOLDER
         self._sounds = os.path.join(self.folder, 'said')
         self._lines = os.path.join(self.folder, 'lines')
-        self._known = dict.fromkeys(map(speakable, FIXED))      # The lines to have ready, in order
+        self._expected: list[str | tuple] = list(FIXED)
+        self._known: dict[str, None] = {}           # The lines to have ready, in order: every way to say each of those
+        self._last_way: dict[tuple, str] = {}       # So the same words don't come twice in a row
+        self._answered = -ANSWER_AGAIN_S            # When
         self._to_make: deque[str] = deque()         # Those that aren't there yet
         self._go_on = None          # What waits for the last words
         self._engine = Engine(self.folder)
@@ -128,6 +133,7 @@ class Voice(QObject):
         self._closed = False
         self.busy, self.problem = "", ""        # What it is fetching; what went wrong last
         self._made.connect(self._ready)
+        self._learn()
         self._over = QTimer(self, singleShot=True)      # In case the end never comes
         self._over.timeout.connect(self._played)
         self._idle = QTimer(self, singleShot=True, interval=IDLE_MS)
@@ -171,8 +177,9 @@ class Voice(QObject):
             return self.problem
         if not self.ready:
             return "Give the address of the other machine" if self.chosen.engine == 'server' else "Not downloaded yet"
+        name = f"{self._value('name')} ({self.chosen.name})" if self._value('name') else self.chosen.name
         making = f". Lines still to make: {len(self._to_make)}" if self._to_make else ""
-        return ("Ready" if not self.enabled else "Muted" if self._value('muted') else "On") + f": {self.chosen.name}{making}"
+        return ("Ready" if not self.enabled else "Muted" if self._value('muted') else "On") + f": {name}{making}"
 
     def refresh(self):
         """The settings changed, or a minute went by."""
@@ -214,12 +221,13 @@ class Voice(QObject):
         if self.on:
             self._make(speakable(text))
 
-    def keep(self, texts: list[str]):
+    def keep(self, texts: list[str | tuple]):
         """The lines to have ready for good, the most likely ones first. Call it again when they may have changed."""
-        self._known = dict.fromkeys(t for t in map(speakable, texts) if t)
+        self._expected = list(texts)
         self._stock_up()
 
     def _stock_up(self):
+        self._learn()
         self._to_make.clear()
         for text in self._known if self.on else ():
             path = self._file(text)
@@ -229,17 +237,32 @@ class Voice(QObject):
                 os.utime(path)      # Still expected
         self._make_next_line()
 
+    def _learn(self):
+        name = self._value('name')
+        self._known = dict.fromkeys(t for line in self._expected for t in map(speakable, ways(line, name)) if t)
+
+    def _way(self, line: str | tuple) -> str:
+        """One way to say this: not the last one, and if possible one that is there already."""
+        found = [speakable(w) for w in ways(line, self._value('name'))]
+        if isinstance(line, str) or len(found) == 1:
+            return found[0]
+        there = [w for w in found if os.path.exists(self._file(w))] or found[:1]
+        chosen = random.choice([w for w in there if w != self._last_way.get(line)] or there)
+        self._last_way[line] = chosen
+        return chosen
+
     def _make_next_line(self):
         """One at a time and only when nothing else is made, so news never waits for more than one of them."""
         if self._to_make and not self._making and self.on:
             self._make(self._to_make.popleft())
             self.changed.emit()
 
-    def last_words(self, text: str, go_on):
+    def last_words(self, line: str | tuple, go_on):
         """Say it before the machine or the dashboard goes, then call go_on. When it can't be said at once, nobody waits for it."""
         if self._go_on:
             return      # Already leaving
-        if not self.on or self._quiet() or not os.path.exists(self._file(speakable(text))):
+        text = self._way(line)
+        if not self.on or self._quiet() or not os.path.exists(self._file(text)):
             go_on()
             return
         self.stop()
@@ -262,16 +285,25 @@ class Voice(QObject):
         if go_on:
             go_on()
 
-    def say(self, text: str, kind: str, at_night: bool = False):
+    def answer(self, line: tuple, at_night: bool = False):
+        """A short word that something arrived. Only at once, not over anything else, and not time after time."""
+        if not self.on or self._playing or self._waiting or time.monotonic() - self._answered < ANSWER_AGAIN_S:
+            return
+        text = self._way(line)
+        if os.path.exists(self._file(text)) and (at_night or not self._quiet()):
+            self._answered = time.monotonic()
+            self._line_up(text, 'answer')
+
+    def say(self, line: str | tuple, kind: str, at_night: bool = False):
         """kind: what it is about, for stop(). At night only what someone asked for then."""
         if self.on and (at_night or not self._quiet()):
-            self._line_up(text, kind)
+            self._line_up(self._way(line), kind)
 
     def sample(self):
         """Let someone hear the chosen voice, also while it is off."""
         if self.ready and not self._closed:
             self.stop()
-            self._line_up(SAMPLE, 'sample')
+            self._line_up(ways(SAMPLE, self._value('name'))[0], 'sample')
 
     def stop(self, kind: str = ""):
         """Be silent about this, or altogether."""

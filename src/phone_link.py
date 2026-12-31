@@ -7,6 +7,7 @@ import logging
 
 from PyQt6.QtCore import QObject, QTimer
 
+import lines
 from api_server import RemoteBridge
 from logic.radio import stations
 from pagebook import Refused
@@ -42,7 +43,7 @@ class PhoneLink(QObject):
         bridge.sig_quit_app.connect(app.close)
         bridge.sig_container_action.connect(self._container)
         bridge.sig_system_action.connect(self._system)
-        bridge.sig_speedtest.connect(app.run_speedtest)
+        bridge.sig_speedtest.connect(self._speedtest)
         bridge.sig_remote.connect(self.control_device)
         bridge.sig_music.connect(lambda place, song, shuffle: app.play_music(place, song, shuffle))
         bridge.sig_chat.connect(self.chat)
@@ -80,12 +81,19 @@ class PhoneLink(QObject):
     def _container(self, action: str, container: str):
         {'start': self._app.start_container, 'stop': self._app.stop_container,
          'restart': self._app.restart_container}[action](container)
+        self._app.voice.answer(lines.YES)
 
     def _system(self, action: str):
         """The phone asked for confirmation already."""
         logger.info(f"A phone asks for: {action}")
         {'reboot': self._app.reboot, 'shutdown': self._app.shut_down, 'update': self._app.start_system_update,
          'restart-docker': self._app.restart_docker, 'restart-app': self._app.restart_app}[action]()
+        if action in ('update', 'restart-docker'):      # The others say something themselves before they go
+            self._app.voice.answer(lines.YES)
+
+    def _speedtest(self):
+        self._app.voice.answer(lines.MEASURING)
+        self._app.run_speedtest()
 
     def control_device(self, key: str, action: str, value: str):
         """A TV or speaker. action: one of REMOTE_ACTIONS; also for the command line."""
@@ -137,6 +145,8 @@ class PhoneLink(QObject):
                 {'timer': desk.run_timer, 'add': desk.add_time, 'note': desk.write}[action](value)
             else:
                 {'pause': desk.pause, 'resume': desk.resume, 'stop': desk.stop_timer}[action]()
+            if action in ('timer', 'note') and value:
+                self._app.voice.answer(lines.TIMER_SET if action == 'timer' else lines.NOTED)
         except Refused as e:        # Someone else was faster
             self._bridge.set_action(str(e), 'failed')
 
@@ -144,6 +154,8 @@ class PhoneLink(QObject):
         """One of REMINDER_ACTIONS."""
         try:
             self._app.assistant.from_phone(action, body)
+            if action == 'add':
+                self._app.voice.answer(lines.WILL_REMIND)
         except Refused as e:
             self._bridge.set_action(str(e), 'failed')
         except Exception:       # One that leaves a slot ends the whole dashboard
@@ -179,3 +191,4 @@ class PhoneLink(QObject):
             sheet.finish()
         if paired:
             self._app.alert_overlay.say("Phone paired")
+            self._app.voice.answer(lines.WELCOME)

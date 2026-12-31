@@ -7,7 +7,8 @@ from collections.abc import Callable
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from options import value_of
+from options import OPTIONS, value_of
+from pagebook import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton, VolumeBar
@@ -28,7 +29,8 @@ class VoiceDialog(TouchDialog):
         col = self.body_layout
         col.setSpacing(16)
         self.enabled = self._switch(col, 'enabled', "Speak aloud",
-                                    "Reminders, the morning briefing, a finished timer and urgent alerts. Silent at night, except for reminders")
+                                    "Reminders, the briefing, a finished timer, urgent alerts and short answers to your phone. "
+                                    "Silent at night, except for reminders")
         self.appointments = self._switch(col, 'appointments', "Say appointments too", "Anyone in the room hears them")
         col.addWidget(Rule())
         row = QHBoxLayout()
@@ -48,7 +50,16 @@ class VoiceDialog(TouchDialog):
         self.volume = VolumeBar()
         self.volume.set_value(value_of(config, 'voice.volume'))
         self.volume.moved.connect(lambda level: keep('volume', max(5, level)))
-        col.addWidget(field("Volume", self.volume))
+        self.called = QLineEdit(value_of(config, 'voice.name'))
+        self.called.setPlaceholderText("None")
+        self.called.setMaxLength(20)
+        self.called.setFixedHeight(TOUCH)
+        self.called.editingFinished.connect(self._rename)
+        foot = QHBoxLayout()
+        foot.setSpacing(24)
+        foot.addWidget(field("Its name", self.called), 1)
+        foot.addWidget(field("Volume", self.volume), 2)
+        col.addLayout(foot)
         col.addStretch()
         voice.changed.connect(self.show_state)
         self.show_state()
@@ -123,7 +134,17 @@ class VoiceDialog(TouchDialog):
         self._keep('server', address)
         self._keep('voice', name or "default")
 
+    def _rename(self):
+        name = self.called.text().strip()
+        if name == value_of(self._config, 'voice.name'):
+            return
+        try:
+            self._keep('name', OPTIONS['voice.name'].read([name]) if name else "")
+        except Refused:
+            self.state.setText("A name has letters only, at most 20")
+
     def _hear(self):
+        self._rename()
         self._voice.sample()
         self.show_state()
 

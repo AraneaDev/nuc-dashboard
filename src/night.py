@@ -38,6 +38,11 @@ class NightWatch:
         s = {**DEFAULTS, **(self._settings() or {})}
         return in_window(time.localtime(self._clock()).tm_hour, s['start'], s['end'])
 
+    def bedtime(self) -> bool:
+        """From two hours before the night until it ends, and not while the screen is dark already."""
+        s = {**DEFAULTS, **(self._settings() or {})}
+        return not self._asked and in_window(time.localtime(self._clock()).tm_hour, (s['start'] - 2) % 24, s['end'])
+
     def is_dark(self) -> bool:
         """Whether the screen should be dark now."""
         return self._asked or {**DEFAULTS, **(self._settings() or {})}['enabled'] and self.nobody_up()

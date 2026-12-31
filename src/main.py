@@ -136,6 +136,7 @@ PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
 HELLO_AFTER_MS, HELLO_AGAIN_S, JUST_STARTED_S = 2500, 600, 900      # When the voice says that it is there again
+A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
 LAST_WORDS = {"Rebooting…": lines.REBOOTING, "Shutting down…": lines.SHUTTING_DOWN}      # Said before it happens
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
@@ -734,6 +735,8 @@ class DashboardApp(QMainWindow):
 
     def darken(self):
         """Someone asked for the dark."""
+        if self.night.bedtime():
+            self.voice.answer(lines.GOOD_NIGHT, at_night=True)
         self.night.darken()
         self._check_night()
 
@@ -1121,6 +1124,8 @@ class DashboardApp(QMainWindow):
         self.alert_overlay.busy(message, message)
         self.bridge.set_action(message, 'busy')
 
+        began = time.monotonic()
+
         def finish(worked: bool, said: str):
             self.attention.handled(whom)        # It may have taken a while
             said = said if worked else f"That didn't work: {said}"
@@ -1128,6 +1133,8 @@ class DashboardApp(QMainWindow):
             self.bridge.set_action(said, 'done' if worked else 'failed')
             if ended:
                 ended(worked)
+            elif not worked or time.monotonic() - began > A_WHILE_S:
+                self.voice.say(lines.DONE if worked else lines.FAILED, 'result')
 
         worker = AsyncActionWorker(action, *args, done=done, parent=self)     # The window keeps it until it is done
         worker.ended.connect(finish)

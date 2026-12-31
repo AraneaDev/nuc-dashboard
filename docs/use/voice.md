@@ -10,10 +10,13 @@ You need a speaker on the machine the dashboard runs on.
 2. Choose a voice with the arrows and tap **Download**. Kokoro takes about 350 MB, and some more for the packages it needs.
 3. Tap **Hear it**, and turn on **Speak aloud** when you like it.
 
+Give it a name if you like, at **Its name**. It then introduces itself with that now and then.
+
 From a terminal:
 
 ```bash
 scripts/nucdash set voice.voice bm_george
+scripts/nucdash set voice.name Ada
 scripts/nucdash voice install
 scripts/nucdash voice test
 scripts/nucdash set voice.enabled on
@@ -29,13 +32,16 @@ scripts/nucdash set voice.enabled on
 | An urgent alert | When a service or container stops, the disk is nearly full or the processor runs hot. The same one at most once an hour |
 | Updates | When they are installed, or didn't install |
 | Coming and going | Before a restart or shutdown that someone asked for on the dashboard, and when the dashboard is there again. Not at night, and at most once in ten minutes |
+| A short answer | When you ask for something on your phone: a restart, a timer, a reminder, a note, a speed test, or something to show. Not for the volume or turning pages, and at most one in 20 seconds |
+| How it ended | When something you asked for took longer than 20 seconds, or didn't work |
+| Good night | When you tap **Dark now** in the evening |
 | An appointment | Only with **Say appointments too**, as anyone in the room hears it |
 
 Except for reminders it is silent during the hours of the dark screen, once nobody has touched the dashboard for a while. **Mute voice** in the shade keeps it silent until you tap it again.
 
 Radio on the NUC gets softer while it speaks. Radio on a TV or another speaker doesn't.
 
-What it says in the same words each time is made ahead, once, and kept: the lines above, a line for each container and service that can stop, and reminders that repeat. That takes some minutes after you turn it on or choose another voice; the Voice sheet counts down. Such a line then comes at once.
+What it says in the same words each time is made ahead, once, and kept: the lines above, a line for each container and service that can stop, and reminders that repeat. That takes some minutes after you turn it on or choose another voice; the Voice sheet counts down. Such a line then comes at once. Most have a few variants, so you don't hear the same words twice in a row.
 
 The screen always shows the message first. Anything new can come some seconds later on a slow machine.
 
