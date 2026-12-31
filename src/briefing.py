@@ -15,6 +15,7 @@ from ui.board.wording import day_temps, updates_text, weather_icon, weather_text
 
 LATEST_HOUR = 12        # A first touch after this isn't the morning any more
 MOST_LINES = 6
+MOST_SPOKEN = 4
 
 
 def greeting(hour: int) -> str:
@@ -81,6 +82,22 @@ def question(brief: dict, may_read_calendar: bool, memory: str = "") -> str:
             "their morning briefing. The facts are listed below it, so don't sum them up: say what matters most today and how things "
             "hang together, such as rain around an appointment. Calm and friendly, without a greeting and without exclamation marks. "
             f"When nothing stands out, one sentence is enough.\n{fenced(json.dumps(facts, ensure_ascii=False))}")
+
+
+def spoken(brief: dict, said: str, appointments: bool) -> str:
+    """The briefing as the voice says it. said: the agent's sentences, if any; appointments: whether the room may hear those."""
+    parts = [f"{brief['hello']}. It's {brief['day']}."]
+    weather = brief['weather']
+    if said:
+        parts.append(said)
+    elif weather:
+        parts.append(f"{weather['text']}, {weather['temp']}." + (f" {weather['rain']}." if weather['rain'] else ""))
+    agenda = [a for a in brief['agenda'] if appointments or not a['event']]
+    parts += [f"{a['time']}: {a['text']}." for a in agenda[:MOST_SPOKEN]]
+    if len(agenda) > MOST_SPOKEN:
+        parts.append("The rest is on the screen.")
+    parts += [f"{text}." for text in brief['server'][:2]] or (["The server had a quiet night."] if not brief['night'] else [])
+    return " ".join(parts)
 
 
 def tidy(answer: str) -> str:

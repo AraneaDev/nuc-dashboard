@@ -35,10 +35,10 @@ class NightWatch:
 
     def is_dark(self) -> bool:
         """Whether the screen should be dark now."""
-        if self._asked:
-            return True
+        return self._asked or {**DEFAULTS, **(self._settings() or {})}['enabled'] and self.nobody_up()
+
+    def nobody_up(self) -> bool:
+        """The same hours and the same wait, also for people who keep the screen lit at night."""
         s = {**DEFAULTS, **(self._settings() or {})}
         now = self._clock()
-        if not s['enabled'] or not in_window(time.localtime(now).tm_hour, s['start'], s['end']):
-            return False
-        return now - self._touched >= s['idle_minutes'] * 60
+        return self._asked or in_window(time.localtime(now).tm_hour, s['start'], s['end']) and now - self._touched >= s['idle_minutes'] * 60

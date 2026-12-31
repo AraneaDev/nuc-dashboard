@@ -20,6 +20,8 @@ The first touch after the night opens it: your day, the weather, and what happen
 
 ![The briefing: a sentence about the day, today's appointments, the weather, and what happened at night](../images/briefing.webp)
 
+A [voice](voice.md) can read it to you, and say your reminders.
+
 ## What it points out
 
 An **alert** comes when the processor is too hot or too busy, when memory or a disk is too full, and when a service stops. Set the limits in Settings, **Alerts**.

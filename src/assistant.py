@@ -25,6 +25,7 @@ from ui.board.status import SERVICE_NAMES, assess, verdict
 from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
+from voice import TIMER_OVER
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ BRIEFING_STAYS_MS = 10 * 60_000
 STALE_S = 2 * 3600              # Sentences this old are written anew
 MOST_MISSED = 3
 LOG_LINES = 60
+PREPARE_S = 15 * 60             # The voice gets a reminder ready this long ahead
 WERE = {"HIGH CPU LOAD": "Processor load was high", "HIGH MEMORY": "Memory use was high",
         "DISK FULL": "The system disk was nearly full", "HIGH CPU TEMP": "The processor ran hot"}
 
@@ -67,6 +69,8 @@ class Assistant(QObject):
         self.errands = Errands(self._agent, self)
         self._briefing = None               # The sheet, while it is open
         self._said, self._said_at, self._asking = "", 0.0, False
+        self._said_events = False           # Those sentences may hold appointments
+        self._spoken: dict[str, float] = {}     # Alerts the voice said, and when
         self._looking = False               # The window is about to draw a new snapshot anyway
         self._missed: list[tuple[str, float]] = []      # Alerts since the screen went dark, as the service words them
         self._flared: dict[str, float] = {}
@@ -151,16 +155,27 @@ class Assistant(QObject):
         self._app.bridge.reminders = {'due': self.reminders.due(), 'all': self.reminders.all()}
         self._refresh()
 
-    def _reminder_came(self, _reminder: dict):
+    def _reminder_came(self, reminder: dict):
         if self._app._night_screen:
             self._app._night_screen.flare()
+        voice = self._app.voice
+        if not reminder['event']:       # Someone chose this moment, so it is said at night too
+            voice.say("There is a reminder for you." if self._app.lock_screen.is_open else self._reminder_words(reminder), 'reminder', True)
+        elif voice.appointments and not self._app.lock_screen.is_open:
+            voice.say(f"At {datetime.fromtimestamp(reminder['at']):%H:%M}: {reminder['text']}.", 'reminder')
+
+    @staticmethod
+    def _reminder_words(reminder: dict) -> str:
+        return f"A reminder: {reminder['text']}."
 
     def done(self, number):
         """From the card or a phone."""
+        self._app.voice.stop('reminder')
         self._try(lambda: self.reminders.done(number))
 
     def _ask_later(self, number):
         shown = self.card.shown
+        self._app.voice.stop('reminder')
         seconds = LaterDialog(shown['text'], self._app).choose() if shown else None
         if seconds:
             self._try(lambda: self.reminders.later(number, float(seconds)))
@@ -240,6 +255,10 @@ class Assistant(QObject):
         head, _, about = message.partition(":")
         if head == "SERVICE DOWN":
             self._service_stopped(service_of(about, self._data))
+        if is_urgent(message):
+            about = about.strip()
+            self._say_alert(f"{SERVICE_NAMES.get(about.lower(), about.capitalize())} has stopped" if head == "SERVICE DOWN" else
+                            friendly_alert(message).partition(":")[0])
         if not screen:
             return
         self._missed.append((message, now))
@@ -248,6 +267,13 @@ class Assistant(QObject):
         if is_urgent(message) and now - self._flared.get(message.split(" ")[0] + head, 0) > FLARE_AGAIN_S:
             self._flared[message.split(" ")[0] + head] = now
             screen.flare()
+
+    def _say_alert(self, words: str):
+        """Not again and again: the screen keeps showing it."""
+        now = time.time()
+        if now - self._spoken.get(words, 0) > FLARE_AGAIN_S:
+            self._spoken[words] = now
+            self._app.voice.say(f"{words}.", 'alert')
 
     def after_waking(self):
         """Someone touched the dark screen: bring them to what is wrong."""
@@ -286,6 +312,7 @@ class Assistant(QObject):
     # ----------------------------------------------------------------- looking into problems
     def _container_stopped(self, container: str, name: str):
         c = next((c for c in self._data.get('containers') or [] if c['id'] == container), {})
+        self._say_alert(f"{name} stopped by itself")
         problem = Remark(f"container:{name}", f"{name} stopped by itself", f"It ended with code {c['exit_code']}." if c.get('exit_code') else "",
                          'containers', ('container', 'start', name), f"Start {name}", 'fault')
         self._report(problem, f"It ran the image {c.get('image')} and ended with code {c.get('exit_code')}, after {c.get('restarts', 0)} restarts.",
@@ -330,13 +357,26 @@ class Assistant(QObject):
 
     def _look_at_clock(self):
         """Have the sentences ready before someone gets up."""
-        if self._is_morning() and not self._said_at:
-            self._ask_for_words(self._brief())
+        voice = self._app.voice
+        voice.prepare(TIMER_OVER)
+        for r in self.reminders.all():
+            if not r['due'] and r['at'] - time.time() < PREPARE_S:
+                voice.prepare(self._reminder_words(r))
+        if self._is_morning():
+            brief = self._brief()
+            if not self._said_at:
+                self._ask_for_words(brief)
+            if not self._asking:
+                voice.prepare(self._briefing_words(brief))
 
     def _brief(self) -> dict:
         app = self._app
         alerts = [(n.text, n.at) for n in app.notices.all() if n.alarm]
         return briefing.make(self._data, self.reminders.all(), alerts, time.time(), app.thresholds(), self.attention.all())
+
+    def _briefing_words(self, brief: dict) -> str:
+        may = self._app.voice.appointments
+        return briefing.spoken(brief, self._said if may or not self._said_events else "", may)
 
     def _ask_for_words(self, brief: dict):
         def came(answer):
@@ -347,6 +387,7 @@ class Assistant(QObject):
         if self._asking:
             return
         self._said_at = time.time()
+        self._said_events = self._app.chat.may_read_calendar() and any(a['event'] for a in brief['agenda'])
         self._asking = self.errands.ask(
             briefing.question(brief, self._app.chat.may_read_calendar(), self.memory.for_agent()), came)
 
@@ -371,5 +412,7 @@ class Assistant(QObject):
         over = QTimer(sheet, singleShot=True)       # Pages turn again when nobody closes it
         over.timeout.connect(sheet.reject)
         over.start(BRIEFING_STAYS_MS)
+        self._app.voice.say(self._briefing_words(brief), 'briefing')
         sheet.exec()
+        self._app.voice.stop('briefing')
         self._briefing, self._said, self._said_at = None, "", 0.0

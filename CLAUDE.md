@@ -75,6 +75,8 @@ src/
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
 ├── device.py            # Device: what the Remote page knows of a TV or speaker
 ├── speaker.py           # Speaker: radio on this machine's own output, in CastHub's list as `here`
+├── voice.py             # Voice: what is said aloud, when, and what is made ahead
+├── voices.py            # The voices to choose from, and downloading one
 ├── tvremote.py          # TvRemote: Android TV remote control and its pairing
 ├── lock.py              # PinStore: the PIN, kept as a hash
 ├── logic/               # Core business logic
@@ -118,6 +120,7 @@ install.sh               # Installs, updates and removes the service; piped from
 scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
 ├── nucdash-mcp          # The one tool an AI agent gets: it passes commands on
+├── speak.py             # Text to sound, in a process with Python packages of its own (voice.py starts it)
 ├── screenshots.py       # The pictures in docs/images/, of the screen and the phone, with made-up data
 ├── check-doc-kit.mjs    # From the doc-kit: is the README whole, and do the texts follow its rules
 ├── compact-db.py        # Back up and thin out the database (dashboard stopped)
@@ -263,6 +266,14 @@ What helps is a button for a person.
 - Logs go through `redact()` before an agent gets them. `Memory` speaks to every agent, so an agent adds to it only with a yes.
 These things show on the NUC; phones get no notifications.
 
+### Voice
+`Voice` repeats aloud what the screen shows already: reminders, the briefing, a finished timer and urgent alerts (`say(text, kind, at_night)`).
+Making a sentence takes as long as saying it on this machine, so `Assistant._look_at_clock` has reminders and the briefing made ahead; sounds stay a
+day in `~/.nuc-dashboard/voice/said`. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
+packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
+`voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
+`commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
+
 ### Lock
 The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. Reboot and shutdown on the screen go
 through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
@@ -405,6 +416,7 @@ DashboardApp.update_ui
 - `sites`: `list`, lines with a name and an address (at most 10)
 - `photos`: `seconds` each photo stays
 - `radio`: `stations`, lines with a name and an address (empty = standard list)
+- `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `server`, `volume`, `appointments`
 - `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
 - `services`: `check_list`, the systemd services that give an alert when they stop (of the usual ones only those installed)
 - `news`: Feeds, one line each (empty = standard list)
@@ -446,6 +458,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_assistant.py`: Remarks and their rules, the briefing, the dark screen, memory, looking into problems
 - `test_phone_screen.py`: The phone as a remote control, typing, trackpad, sharing, `/api/live`, and that the page knows the same words
 - `test_speaker.py`: Radio on this machine itself, with a stand-in player
+- `test_voice.py`: What is said and when, making it ahead, downloading a voice, speech servers
 - `test_remote.py`: Remote page, cast devices, TV pairing (with stand-ins)
 - `test_news.py`: Reading feeds, choosing stories, article text
 - `test_api.py`, `test_pairing.py`: Phone API and pairing

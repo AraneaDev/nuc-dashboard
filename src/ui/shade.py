@@ -61,6 +61,7 @@ class Shade(Slab):
     arrange_wanted = pyqtSignal()
     settings_wanted = pyqtSignal()
     power_wanted = pyqtSignal()
+    mute_wanted = pyqtSignal()       # The voice silent, or not any more
 
     def __init__(self, host, hub, notices):
         panel = _Panel()
@@ -119,6 +120,10 @@ class Shade(Slab):
         self.volume.moved.connect(lambda level: self._device and self._hub.set_volume(self._device, level))
         row.addWidget(self.play)
         row.addWidget(self.volume, 1)
+        self.voice = button("Mute voice")
+        self.voice.clicked.connect(self.mute_wanted.emit)
+        self.voice.hide()
+        row.addWidget(self.voice)
         col.addLayout(row)
         return col
 
@@ -173,6 +178,11 @@ class Shade(Slab):
         self.play.set_sign(('pause' if d.can_pause else 'stop') if d.playing else 'play')
         self.volume.setEnabled(not d.fixed_volume)
         self.volume.set_value(0 if d.muted else d.volume)
+
+    def show_voice(self, there: bool, muted: bool):
+        """there: someone wants a voice at all."""
+        self.voice.setVisible(there)
+        self.voice.setText("Unmute voice" if muted else "Mute voice")
 
     def _play(self):
         if self._device:

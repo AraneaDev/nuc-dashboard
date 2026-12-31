@@ -24,6 +24,7 @@ START_S = 15            # For the first sound
 STALL_S = 6             # Without going on; what was fetched ahead has played by then
 PAUSES = (1, 3, 6, 12)  # Before each new try
 STEADY_S = 30           # Playing this long counts as going well again
+SOFTER = 0.35           # What is left of the volume while the voice speaks
 NOTHING = {'app': "", 'state': "", 'title': "", 'image': "", 'starting': ""}
 
 
@@ -83,6 +84,7 @@ class Speaker(QObject):
         self._wanted = False        # Someone wants to hear it now
         self._heard = False         # It has played since it was asked for
         self._tries = 0
+        self._soft = False
         self._again = None          # When to try again
         self._position, self._moved, self._began = 0, 0.0, 0.0
         self.volume = self._read_volume()
@@ -128,9 +130,17 @@ class Speaker(QObject):
     def set_volume(self, level: int):
         """level: 0 to 100, within the volume of the system."""
         self.volume = level
-        if self._player:
-            self._player.set_volume(level)
+        self._set_loudness()
         self._save_soon.start()
+
+    def soften(self, on: bool):
+        """Make room for the voice; the volume people chose stays."""
+        self._soft = on
+        self._set_loudness()
+
+    def _set_loudness(self):
+        if self._player:
+            self._player.set_volume(round(self.volume * SOFTER) if self._soft else self.volume)
 
     # -- radio ---------------------------------------------------------------
     def play(self, name: str, url: str):
