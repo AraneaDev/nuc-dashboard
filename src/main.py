@@ -207,6 +207,10 @@ class DashboardApp(QMainWindow):
         self.setup_layers()
         self.voice = Voice(self.config, self.cast, lambda: self.is_dark or self.night.nobody_up(), self._load, self)
         self.voice.changed.connect(self._show_voice)
+        self.voice.changed.connect(self.chat.show_again)
+        self.chat.reads = lambda number: "" if not self.voice.on else 'now' if self.voice.reading == number else 'can'
+        self.chat.moved_on.connect(self._moved_on)
+        self.chat.answered.connect(self._answered)
         self.assistant = Assistant(self)
         self.boot.step(0.8, "Reading the server")
 
@@ -403,6 +407,9 @@ class DashboardApp(QMainWindow):
         self.shade.arrange_wanted.connect(self.show_arrange)
         self.shade.settings_wanted.connect(self.show_settings)
         self.chat_panel = ChatPanel(self, self.chat, self.looking_at)
+        self.chat_panel.read_wanted.connect(self.read_answer)
+        self.chat_panel.finished.connect(lambda _code: self.voice.stop('chat'))
+        self.lock_screen.locked.connect(lambda: self.voice.stop('chat'))
         self.shade.chat_wanted.connect(lambda: self.chat_panel.ask(False))
         self.shade.mute_wanted.connect(lambda: self.keep_voice('muted', not value_of(self.config, 'voice.muted')))
         self.shade.reminders_wanted.connect(lambda: self.assistant.open_reminders())
@@ -567,6 +574,28 @@ class DashboardApp(QMainWindow):
         self.config.save()
         self.voice.problem = ""
         self.voice.refresh()
+
+    def read_answer(self, number: int):
+        """Someone tapped the speaker beside an answer: read it, or stop."""
+        if self.voice.reading == number:
+            self.voice.stop('chat')
+        elif not self.lock_screen.is_open:
+            self.voice.read(self.chat.answer_of(number), number)
+
+    def _moved_on(self):
+        """What was said before is over. Someone who has answers read soon gets one."""
+        self.voice.stop('chat')
+        if self._reads_answers():
+            self.voice.warm_up()
+
+    def _reads_answers(self) -> bool:
+        return value_of(self.config, 'voice.chat') and self.chat_panel.is_open and not self.lock_screen.is_open \
+            and not self.voice.quiet and (self.voice.appointments or not self.chat.talk.events)
+
+    def _answered(self, number: int):
+        """Reads the start of a new answer by itself, if people want that and someone is here to hear it."""
+        if self._reads_answers():
+            self.voice.read(self.chat.answer_of(number), number, start_only=True)
 
     def show_voice(self):
         """The sheet of the voice."""

@@ -223,6 +223,7 @@ body.keys .dock, body.keys .bar, body.keys .strip { display: none; }
 .msg code { font-family: var(--tech); font-size: 15px; color: var(--mint); }
 .msg.you { align-self: flex-end; max-width: 86%; white-space: pre-wrap; padding: 11px 16px; --ink: rgba(59, 255, 158, 0.4); --fill: #123526; }
 .msg.did { display: flex; align-items: center; gap: 12px; } .msg.did .btn { min-height: 46px; font-size: 16px; }
+.msg.heard { display: flex; align-items: flex-start; gap: 12px; } .msg.heard > div { flex: 1; min-width: 0; } .msg.heard .btn { flex: none; width: 48px; min-height: 48px; padding: 0; justify-content: center; }
 .msg.ask .mono { text-transform: none; letter-spacing: 0; margin: 8px 0 14px; }
 .hello { display: flex; flex-direction: column; gap: 10px; }
 .chat-foot { padding: 6px var(--gutter) 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -1157,7 +1158,7 @@ function rich(said) {
 }
 function message(m) {
   if (m.role === "you") return `<div class="msg you cut">${m.about ? `<div class="meta">About ${esc(m.about)}</div>` : ""}${esc(m.text)}</div>`;
-  if (m.role === "agent") return `<div class="msg">${rich(m.text)}</div>`;
+  if (m.role === "agent") return `<div class="msg${m.read ? " heard" : ""}">${m.read ? `<div>${rich(m.text)}</div><button class="btn cut" data-read-aloud="${m.id}" aria-label="${m.read === "now" ? "Stop reading" : "Read aloud on the NUC"}">${sign(m.read === "now" ? "stop" : "sound")}</button>` : rich(m.text)}</div>`;
   if (m.role === "did") return `<div class="msg did"><span class="dot rise"></span><span class="meta grow">${esc(m.text)}</span>${m.undo ? `<button class="btn cut" data-undo="${m.id}">Undo</button>` : ""}</div>`;
   if (m.role === "ask") return `<div class="msg ask cut glass"><div class="title">${esc(m.text)}</div><div class="mono">${esc(m.command)}</div>${
     m.state === "open" ? `<div class="row-of"><button class="btn cut" data-no="${m.id}">No</button><button class="btn cut signal" data-yes="${m.id}">Yes, do it</button></div>` : `<div class="meta">You said ${esc(m.state)}</div>`}</div>`;
@@ -1221,9 +1222,10 @@ $("#c-ideas").addEventListener("click", e => {
 $("#c-new").onclick = () => tellChat("new");
 $("#c-agents").addEventListener("click", e => { const b = e.target.closest("[data-agent]"); if (b) tellChat("agent", { agent: b.dataset.agent }); });
 list.addEventListener("click", e => {
-  const b = e.target.closest("[data-yes], [data-no], [data-undo]");
+  const b = e.target.closest("[data-yes], [data-no], [data-undo], [data-read-aloud]");
   if (!b) return;
-  buzz(12); b.disabled = true;
+  buzz(12); if (b.dataset.readAloud) return tellChat("read", { id: +b.dataset.readAloud });
+  b.disabled = true;
   if (b.dataset.undo) tellChat("undo", { id: +b.dataset.undo }); else tellChat("answer", { id: +(b.dataset.yes || b.dataset.no), yes: !!b.dataset.yes });
 });
 // While someone types, the keyboard takes the place of everything else at the foot

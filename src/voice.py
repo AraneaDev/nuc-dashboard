@@ -1,7 +1,7 @@
 """
 The voice: says reminders, the briefing, a finished timer and urgent alerts through this machine's speaker.
 
-It only repeats what the screen shows already, so nothing is lost when it can't speak. Making a sentence takes about as
+It only repeats what the screen shows already, answers in the chat included, so nothing is lost when it can't speak. Making a sentence takes about as
 long as saying it, or longer; what can be known ahead is therefore made ahead and kept for a day. The work is done by
 scripts/speak.py in a process of its own, or by another machine that speaks the usual web format for speech.
 """
@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import subprocess
+import textwrap
 import threading
 import time
 import wave
@@ -38,16 +39,57 @@ IDLE_MS = 120_000       # Then the process ends, and its memory is free again
 STALE_S = 180           # News that waited longer isn't said any more
 KEPT_S = 24 * 3600
 LONGEST_PLAY_S = 150
+AHEAD = 2               # Sentences of an answer made while one sounds
+SENTENCE, ONE_BREATH = 60, 300      # Characters: shorter ones go together, longer ones are cut
+START_OF_ANSWER = 280   # About as much as it reads by itself
 
 
-def speakable(text: str) -> str:
+def speakable(text: str, longest: int | None = LONGEST) -> str:
     """Written text as it should sound."""
     text = re.sub(r"https?://\S+", "a link", text)
     text = re.sub(r"\s*°\s*[CF]?(?![A-Za-z])", " degrees", text).replace("%", " percent").replace("&", " and ")
-    text = re.sub(r"[*_`#|<>\[\]{}~^\\]", " ", text)
+    text = re.sub(r"[*`]", "", text)
+    text = re.sub(r"[_#|<>\[\]{}~^\\]", " ", text)
     text = re.sub(r"(?<=\w)-(?=\w)", " ", text)
     text = "".join(c for c in text if c.isprintable() and ord(c) < 0x2E80 or c.isspace())     # No emoji or box drawing
-    return " ".join(text.split())[:LONGEST]
+    return " ".join(text.split())[:longest]
+
+
+def sentences(text: str, start_only: bool = False) -> list[str]:
+    """An answer in Markdown as pieces to say one by one, without code, tables and addresses."""
+    text = re.sub(r"```.*?(```|\Z)", "\n\n", text, flags=re.S)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<?https?://[^\s>]+>?", "", text)
+    blocks, fresh = [], True
+    for row in text.split("\n"):
+        begins = re.match(r"\s*(#+|[-*+]|\d+[.)])\s+", row)
+        row = row.strip()
+        if not row or row.startswith("|") or re.fullmatch(r"[-*_=\s]+", row):
+            fresh = True
+            continue
+        row = re.sub(r"^(#+|[-*+])\s+", "", row)
+        if fresh or begins:
+            blocks.append(row)
+        else:
+            blocks[-1] += " " + row
+        fresh = bool(begins and begins[1].startswith("#"))
+    pieces = []
+    for block in blocks:
+        block = speakable(block, None)
+        if not re.search(r"\w", block):
+            continue
+        block += "" if block[-1] in ".!?:;" else "."
+        waiting = ""
+        for part in re.split(r"(?<=[^\d\s][.!?])\s+(?=[A-Z0-9\"“‘'(])", block):
+            waiting = f"{waiting} {part}".strip()
+            if len(waiting) >= SENTENCE or not pieces:      # The first one alone, to begin soon
+                pieces += textwrap.wrap(waiting, ONE_BREATH)
+                waiting = ""
+        pieces += [waiting] if waiting else []
+    if start_only:
+        upto = next((i for i in range(1, len(pieces)) if sum(map(len, pieces[:i + 1])) > START_OF_ANSWER), len(pieces))
+        return pieces[:upto]
+    return pieces
 
 
 class Engine:
@@ -120,6 +162,11 @@ class Voice(QObject):
         self._making: set[str] = set()
         self._waiting: deque[tuple[str, str, float]] = deque()      # File, kind and when it was asked for
         self._playing = ""          # The kind of what sounds now
+        self._path = ""             # And its file
+        self._soft = False          # Whether the radio is softer for it
+        self.reading = 0            # The answer in the chat it reads, by its number
+        self._to_read: deque[str] = deque()         # What is still to come of it
+        self._fleeting: set[str] = set()            # Files of the chat, which are gone once they were said
         self._player = None
         self._closed = False
         self.busy, self.problem = "", ""        # What it is fetching; what went wrong last
@@ -159,6 +206,11 @@ class Voice(QObject):
         return self._value('appointments')
 
     @property
+    def quiet(self) -> bool:
+        """Whether nobody is up, so only what someone asks for may sound."""
+        return self._quiet()
+
+    @property
     def state(self) -> str:
         """How it stands, in words."""
         if self.busy:
@@ -172,9 +224,11 @@ class Voice(QObject):
     def refresh(self):
         """The settings changed, or a minute went by."""
         if not self.on:         # A sample plays on: it is for hearing one before turning it on
+            self._stop_reading()
             self._waiting = deque(w for w in self._waiting if w[1] == 'sample')
             if self._playing not in ("", 'sample'):
                 self._played()
+            self._tidy_up()
         self.prepare(TIMER_OVER)
         if self._player:
             self._player.set_volume(self._value('volume'))
@@ -220,11 +274,62 @@ class Voice(QObject):
             self.stop()
             self._line_up(SAMPLE, 'sample')
 
+    def read(self, text: str, number: int, start_only: bool = False):
+        """Read an answer from the chat, sentence by sentence. number: which one, for `reading`."""
+        self.stop('chat')
+        pieces = sentences(text, start_only) if self.on else []
+        if pieces:
+            self.reading = number
+            self._to_read.extend(pieces)
+            self._next()
+            self.changed.emit()
+
+    def warm_up(self):
+        """An answer is on its way that will be read: have the model loaded by then."""
+        if self.on and self.chosen.engine != 'server':
+            self._fleeting.add(self._file("Yes."))
+            self._make("Yes.")
+
+    def _stop_reading(self):
+        self._to_read.clear()
+        if self.reading:
+            self.reading = 0
+            self.changed.emit()
+
+    @property
+    def _in_line(self) -> int:
+        """How many sentences of an answer wait."""
+        return sum(w[1] == 'chat' for w in self._waiting)
+
+    def _feed(self):
+        """Have the next sentences made. Only a few, so stopping is cheap and a reminder needn't wait for them all."""
+        while self._to_read and self._in_line < AHEAD:
+            text = self._to_read.popleft()
+            path = self._file(text)
+            self._fleeting.add(path)
+            self._waiting.append((path, 'chat', time.monotonic()))
+            self._make(text)
+
+    def _tidy_up(self):
+        """After every change: is the answer read, may the radio be louder, and which files can go."""
+        if self._soft and (self._closed or not (self._playing or self._in_line)):
+            self._soft = False
+            self._hub.soften(False)
+        if self.reading and not (self._to_read or self._in_line or self._playing == 'chat'):
+            self._stop_reading()
+        for path in [p for p in self._fleeting if p != self._path and p not in self._making and all(p != w[0] for w in self._waiting)]:
+            self._fleeting.discard(path)
+            if os.path.exists(path):
+                os.remove(path)
+
     def stop(self, kind: str = ""):
         """Be silent about this, or altogether."""
+        if kind in ("", 'chat'):
+            self._stop_reading()
         self._waiting = deque(w for w in self._waiting if kind and w[1] != kind)
         if self._playing and kind in ("", self._playing):
             self._played()
+        self._tidy_up()
 
     def close(self):
         """The dashboard is leaving."""
@@ -233,11 +338,14 @@ class Voice(QObject):
         self._idle.stop()
         self._jobs.shutdown(wait=False, cancel_futures=True)
         self._engine.stop()
+        self._making.clear()
+        self._tidy_up()
 
     def _line_up(self, text: str, kind: str):
         text = speakable(text)
         if text:
-            self._waiting.append((self._make(text), kind, time.monotonic()))
+            # Before the rest of an answer that is being read
+            self._waiting.insert(len(self._waiting) - self._in_line, (self._make(text), kind, time.monotonic()))
             self._next()
 
     def _make(self, text: str) -> str:
@@ -279,6 +387,8 @@ class Voice(QObject):
             self._idle.start()
         if problem:
             self._waiting = deque(w for w in self._waiting if w[0] != path)
+            if path in self._fleeting:      # The rest wouldn't work either
+                self.stop('chat')
         if problem != self.problem:
             self.problem = problem
             self.changed.emit()
@@ -286,15 +396,18 @@ class Voice(QObject):
 
     def _next(self):
         """Say the first one in line, once it is made."""
+        self._feed()
         while self._waiting and not self._playing:
             path, kind, asked = self._waiting[0]
-            if time.monotonic() - asked > STALE_S:
+            if kind != 'chat' and time.monotonic() - asked > STALE_S:
                 self._waiting.popleft()
             elif path in self._making:
-                return
+                break
             else:
                 self._waiting.popleft()
                 self._play(path, kind)
+                self._feed()
+        self._tidy_up()
 
     def _play(self, path: str, kind: str):
         if not self._player:
@@ -303,10 +416,11 @@ class Voice(QObject):
             except ImportError as e:
                 logger.warning(f"No sound on this machine: {e}")
                 self._waiting.clear()
+                self._stop_reading()
                 return
         if not self._player.has_output() or not os.path.exists(path):
             return
-        self._playing = kind
+        self._playing, self._path, self._soft = kind, path, True
         self._hub.soften(True)
         self._player.set_volume(self._value('volume'))
         self._player.open(QUrl.fromLocalFile(path).toString())
@@ -327,8 +441,6 @@ class Voice(QObject):
 
     def _played(self):
         self._over.stop()
-        self._playing = ""
+        self._playing = self._path = ""
         self._player.close()
         self._next()
-        if not self._playing:
-            self._hub.soften(False)

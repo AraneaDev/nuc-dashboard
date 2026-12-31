@@ -48,12 +48,15 @@ class Talk:
     news: list = field(default_factory=list)      # What happened since, for the agent's next turn
     seen: str = ""        # What the agent was last shown of a page
     known: str = ""       # What it was told of Memory
+    events: bool = False  # Whether the agent saw appointments, which it may repeat
 
 
 class Chat(QObject):
     """One conversation per agent, and one answer at a time."""
 
     changed = pyqtSignal()
+    answered = pyqtSignal(int)      # The number of an answer that is complete
+    moved_on = pyqtSignal()         # A new question, another agent or a new conversation
 
     def __init__(self, commands, found, config, parent=None):
         """found: the agents to choose from."""
@@ -64,6 +67,7 @@ class Chat(QObject):
         self._count = 0
         self.calendar_readers = lambda _agent: False       # Set by the app: whether this agent may read the calendar
         self.memory = lambda: ""        # Set by the app: what people asked to remember, for an agent
+        self.reads = lambda _number: ""         # Set by the app: 'can' when it can be read aloud, 'now' while that happens
         self._process = None
         self._current = None          # The answer that is growing
         self._fresh = False
@@ -103,6 +107,7 @@ class Chat(QObject):
             'agents': [{'id': a.id, 'name': a.name} for a in self.agents.values()],
             'agent': self.agent, 'busy': self.busy, 'doing': self.doing,
             'messages': [{'id': m.id, 'role': m.role, 'text': m.text, 'state': m.state, 'command': " ".join(m.words), 'about': m.about,
+                          'read': self.reads(m.id) if m.role == 'agent' and m is not self._current else "",
                           'undo': bool(m.change) and m.change == self._commands.last_change} for m in self.talk.messages],
         }
 
@@ -139,6 +144,7 @@ class Chat(QObject):
         if agent in self.agents and agent != self.agent and not self.busy:
             self._config.set_nested('chat', 'agent', value=agent)
             self._config.save()
+            self.moved_on.emit()
             self._tell()
 
     def start_over(self):
@@ -146,6 +152,7 @@ class Chat(QObject):
         self.stop()
         if self.agent:
             self._talks[self.agent] = Talk()
+        self.moved_on.emit()
         self._tell()
 
     def send(self, text: str, about: tuple[str, str] | None = None) -> bool:
@@ -154,12 +161,15 @@ class Chat(QObject):
         if not text or self.busy or not self.agent:
             return False
         talk = self.talk
+        self.moved_on.emit()
         self._add('you', text, about=about[0] if about else "")
         parts = [*talk.news, text]
         if about:
             seen = prompt_about(*about)
             parts.insert(-1, seen if seen != talk.seen else f"[The person asks about “{about[0]}”, which still shows the same.]")
             talk.seen = seen
+            # Pages come as data; a sheet is only words, which may hold anything
+            talk.events |= self.may_read_calendar() and (not about[1].startswith("{") or '"calendar"' in about[1])
         known = self.memory()
         if known != talk.known:
             parts.insert(0, known or "[Forget what you were asked to remember before.]")
@@ -168,6 +178,14 @@ class Chat(QObject):
         talk.news = []
         self._start(prompt, talk.session)
         return True
+
+    def answer_of(self, number: int) -> str:
+        """The text of an answer in this conversation, or nothing."""
+        return next((m.text for m in self.talk.messages if m.id == number and m.role == 'agent'), "")
+
+    def show_again(self):
+        """Something beside the conversation changed, such as whether it can be read aloud."""
+        self._tell()
 
     def stop(self):
         """Cut the answer off."""
@@ -209,6 +227,7 @@ class Chat(QObject):
         self._tell()
         if [w.lower() for w in words[:2]] == ['show', 'calendar'] and not self.may_read_calendar():
             return {'ok': False, 'data': None, 'text': NO_CALENDAR}
+        self.talk.events |= [w.lower() for w in words[:2]] == ['show', 'calendar']
         if self._commands.needs_yes(words):
             if any(m.state == 'open' and m.words == words for m in self.talk.messages):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}
@@ -300,3 +319,6 @@ class Chat(QObject):
         self._current = None
         process.deleteLater()
         self._tell()
+        last = self.talk.messages[-1] if self.talk.messages else None
+        if last and last.role == 'agent':       # Nothing went wrong after it
+            self.answered.emit(last.id)

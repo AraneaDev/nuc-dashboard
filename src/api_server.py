@@ -52,7 +52,7 @@ REMOTE_ACTIONS = {'play-pause', 'next', 'previous', 'stop', 'volume', 'station',
 TV_KEYS = {'POWER', 'HOME', 'BACK', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER',
            'VOLUME_UP', 'VOLUME_DOWN', 'VOLUME_MUTE', 'MEDIA_PLAY_PAUSE'}
 # What each chat action needs in its body
-CHAT_ACTIONS = {'send': {'text': str}, 'answer': {'id': int, 'yes': bool}, 'undo': {'id': int}, 'agent': {'agent': str},
+CHAT_ACTIONS = {'send': {'text': str}, 'answer': {'id': int, 'yes': bool}, 'undo': {'id': int}, 'read': {'id': int}, 'agent': {'agent': str},
                 'stop': {}, 'new': {}}
 REMINDER_ACTIONS = {'add': {'text': str, 'at': str, 'every': str}, 'done': {'id': str}, 'later': {'id': str, 'seconds': int},
                     'remove': {'id': str}}
