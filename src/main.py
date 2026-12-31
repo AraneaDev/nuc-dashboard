@@ -19,6 +19,7 @@ from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 
 import agents
+import lines
 from agents import installed as installed_agents
 from api_server import ApiServerThread, RemoteBridge
 from assistant import Assistant
@@ -122,7 +123,7 @@ from ui.shade import Shade
 from ui.utils import picture_of
 from upgrade import bring_along
 from version import VERSION
-from voice import TIMER_OVER, Voice
+from voice import Voice
 from workers import AsyncActionWorker, DataLoaderWorker
 
 logger = logging.getLogger(__name__)
@@ -134,6 +135,8 @@ HOME_SCRIM = 0.0           # Wallpaper at full strength on Home
 PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
+HELLO_AFTER_MS, HELLO_AGAIN_S, JUST_STARTED_S = 2500, 600, 900      # When the voice says that it is there again
+LAST_WORDS = {"Rebooting…": lines.REBOOTING, "Shutting down…": lines.SHUTTING_DOWN}      # Said before it happens
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
 
@@ -554,10 +557,16 @@ class DashboardApp(QMainWindow):
         if self._night_screen:
             self.alert_overlay.layer = NIGHT + 1
         self.alert_overlay.say(message, alarm=True, ms=0)
-        self.voice.say(TIMER_OVER, 'timer')
+        self.voice.say(lines.TIMER_OVER, 'timer')
         self.bridge.set_action(message, 'done')
 
     # ---------------------------------------------------------------- the voice
+    def _say_hello(self):
+        """That the machine or the dashboard is there again. Not at night, and not over and over when it keeps restarting."""
+        started = 0 < ((self._last_data or {}).get('uptime') or 0) < JUST_STARTED_S
+        if self.voice.on and not self.night.at_night() and self.voice.first_in(HELLO_AGAIN_S):
+            self.voice.say(lines.SERVER_IS_ON if started else lines.BACK, 'hello')
+
     def _show_voice(self):
         self.shade.show_voice(self.voice.enabled, bool(value_of(self.config, 'voice.muted')))
 
@@ -818,9 +827,10 @@ class DashboardApp(QMainWindow):
             return
         self._updating = True
 
-        def ended(_worked):
+        def ended(worked):
             self._updating = False
             self.worker.check_updates()
+            self.voice.say(lines.UPDATED if worked else lines.NOT_UPDATED, 'updates')
         self._execute_async_action(self.sys_control.update_system, "Installing system updates…", ended=ended)
 
     def show_system_menu(self):
@@ -973,7 +983,7 @@ class DashboardApp(QMainWindow):
         """Leave with the exit code that makes run.sh start again."""
         logger.info("Restarting the dashboard")
         self.exit_code = RESTART
-        self.close()
+        self.voice.last_words(lines.RESTARTING, self.close)
 
     def on_settings_saved(self):
         """Someone pressed Save on the Settings sheet."""
@@ -1078,6 +1088,7 @@ class DashboardApp(QMainWindow):
         if first:
             self.boot.finish()
             QTimer.singleShot(600, self._welcome)
+            QTimer.singleShot(HELLO_AFTER_MS, self._say_hello)
             self._cold = list(self.stack.order)
             self.warm_timer.start(1500)
 
@@ -1121,7 +1132,10 @@ class DashboardApp(QMainWindow):
         worker = AsyncActionWorker(action, *args, done=done, parent=self)     # The window keeps it until it is done
         worker.ended.connect(finish)
         worker.finished.connect(worker.deleteLater)
-        worker.start()
+        if message in LAST_WORDS:
+            self.voice.last_words(LAST_WORDS[message], worker.start)
+        else:
+            worker.start()
 
     def _container_name(self, container_id: str) -> str:
         containers = (self._last_data or {}).get('containers', [])

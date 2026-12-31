@@ -33,6 +33,11 @@ class NightWatch:
         """Dark until the next touch."""
         self._asked = True
 
+    def at_night(self) -> bool:
+        """Whether these are the hours of the dark screen, also just after a start."""
+        s = {**DEFAULTS, **(self._settings() or {})}
+        return in_window(time.localtime(self._clock()).tm_hour, s['start'], s['end'])
+
     def is_dark(self) -> bool:
         """Whether the screen should be dark now."""
         return self._asked or {**DEFAULTS, **(self._settings() or {})}['enabled'] and self.nobody_up()

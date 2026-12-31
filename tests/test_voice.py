@@ -10,15 +10,17 @@ import wave
 from types import SimpleNamespace
 
 import pytest
+from PyQt6.QtTest import QTest
 
 import briefing
 import speaker
 import voice as voice_module
 import voices
 from config import ConfigManager
+from lines import TIMER_OVER, expected
 from tests.app import make_app
 from ui.dialogs import VoiceDialog
-from voice import TIMER_OVER, Voice, ask_server, speakable
+from voice import Voice, ask_server, speakable
 
 
 def wav(seconds=0.1) -> bytes:
@@ -286,6 +288,74 @@ def app(qapp, tmp_path, monkeypatch, config):
     return app
 
 
+class TestLines:
+    """What is said in the same words each time."""
+
+    def test_made_once_and_kept(self, v):
+        v.keep(["Hello there.", "Bye now."])
+        assert v._engine.made == ["Hello there.", "Bye now."] and v.said == [] and len(os.listdir(v._lines)) == 2
+        for name in os.listdir(v._lines):
+            os.utime(os.path.join(v._lines, name), (time.time() - 20 * 86400,) * 2)
+        v.keep(["Hello there."])
+        v.say("Something else.", 'alert')       # Making something looks for what is old
+        assert v._engine.made[2:] == ["Something else."] and len(os.listdir(v._lines)) == 2
+        for name in os.listdir(v._lines):
+            os.utime(os.path.join(v._lines, name), (time.time() - 40 * 86400,) * 2)
+        v.keep(["Hello there."])
+        v.prepare("Yet another.")
+        assert len(os.listdir(v._lines)) == 1       # Nobody expects the other any more
+
+    def test_another_voice_gets_its_own_and_off_makes_nothing(self, v, config):
+        v.keep(["Hello."])
+        config.set_nested('voice', 'voice', value='bm_daniel')
+        v.refresh()
+        assert v._engine.made == ["Hello.", "Hello."]
+        config.set_nested('voice', 'enabled', value=False)
+        v.keep(["Bye."])
+        assert len(v._engine.made) == 2
+
+    def test_news_waits_for_one_line_at_most(self, v):
+        jobs = []
+        v._jobs.submit = lambda f, *a: jobs.append((f, a))
+        v.keep([f"Line {n}." for n in range(5)])
+        assert len(jobs) == 1 and "still to make: 4" in v.state
+        v.say("Fire.", 'alert')
+        assert [a[1] for _, a in jobs] == ["Line 0.", "Fire."]
+        for f, a in jobs[:2]:
+            f(*a)
+        assert v._playing == 'alert' and len(jobs) == 3
+
+    def test_a_failure_stops_until_the_next_look(self, v):
+        v._engine.fails = True
+        v.keep(["One.", "Two."])
+        assert v.problem and not v._to_make
+
+    def test_last_words(self, v, qtbot):
+        gone = []
+        v.last_words("Bye.", lambda: gone.append(1))
+        assert gone == [1] and v.said == []         # Not made yet: nobody waits
+        v.keep(["Bye."])
+        v.last_words("Bye.", lambda: gone.append(2))
+        v.last_words("Bye.", lambda: gone.append(3))        # Tapped twice
+        assert gone == [1] and v._playing == 'last'
+        v._player.end()
+        qtbot.waitUntil(lambda: gone == [1, 2])
+        v.night = True
+        v.last_words("Bye.", lambda: gone.append(4))
+        assert gone[-1] == 4
+        v.night = False
+        v._player.has_output = lambda: False
+        v.last_words("Bye.", lambda: gone.append(5))
+        assert gone[-1] == 5
+
+    def test_what_can_be_expected(self):
+        found = expected({'services': {'ssh': True, 'nginx': True}, 'containers': [{'name': "web"}, {}]},
+                         [{'text': "Pills", 'every': 'day'}, {'text': "Once", 'every': ""}])
+        assert {"SSH has stopped.", "Nginx has stopped.", "web stopped by itself.", "A reminder: Pills.", "The system disk is nearly full.",
+                TIMER_OVER} <= set(found)
+        assert not any("Once" in f or "Memory" in f for f in found)
+
+
 class TestWindow:
     def words(self, app):
         return [text for text, _ in app.voice.said]
@@ -317,6 +387,42 @@ class TestWindow:
         app.assistant.hear("DISK FULL: 97.0%")
         app.assistant.hear("DISK FULL: 97.1%")
         assert self.words(app)[1:] == ["The system disk is nearly full."]
+
+    def test_everything_it_says_by_itself_was_expected(self, app):
+        app.assistant._look_at_clock()
+        known = app.voice._known
+        app.assistant.hear("SERVICE DOWN: SSH")
+        app.assistant.hear("HIGH CPU TEMP: 91.0C")
+        name = app._last_data['containers'][0]
+        app.assistant._container_stopped(name['id'], name['name'])
+        waiting = {os.path.dirname(w[0]) for w in app.voice._waiting}
+        assert known and waiting == {app.voice._lines} and len(app.voice._waiting) == 2
+
+    def test_hello(self, app, monkeypatch):
+        monkeypatch.setattr(app.night, 'at_night', lambda: True)
+        app._say_hello()
+        assert not app.voice._playing
+        monkeypatch.setattr(app.night, 'at_night', lambda: False)
+        app._say_hello()
+        assert app.voice._playing == 'hello'
+        app.voice.stop()
+        app._say_hello()        # It keeps restarting
+        assert not app.voice._playing
+
+    def test_says_goodbye_first(self, app, qtbot, monkeypatch):
+        closed = []
+        monkeypatch.setattr(app, 'close', lambda: closed.append(1))
+        app.voice.refresh()
+        app.restart_app()
+        assert app.voice._playing == 'last' and not closed
+        app.voice._player.end()
+        qtbot.waitUntil(lambda: closed == [1])
+        app.sys_control.reboot.reset_mock()
+        app.reboot()
+        QTest.qWait(100)
+        app.sys_control.reboot.assert_not_called()
+        app.voice._player.end()
+        qtbot.waitUntil(lambda: app.sys_control.reboot.called)
 
     def test_the_agents_words_stay_silent_when_they_may_hold_an_appointment(self, app):
         app.assistant._said, app.assistant._said_events = "Leave early for the dentist.", True
