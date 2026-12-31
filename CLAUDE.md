@@ -73,6 +73,8 @@ src/
 ├── errands.py           # Single questions the dashboard asks an agent by itself, without any tool
 ├── memory.py            # What people asked the assistant to remember
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
+├── device.py            # Device: what the Remote page knows of a TV or speaker
+├── speaker.py           # Speaker: radio on this machine's own output, in CastHub's list as `here`
 ├── tvremote.py          # TvRemote: Android TV remote control and its pairing
 ├── lock.py              # PinStore: the PIN, kept as a hash
 ├── logic/               # Core business logic
@@ -275,7 +277,9 @@ other programs: there is no way back from them.
 ### Remote page
 `CastHub` finds cast devices by their own announcements (mDNS) and holds a connection to each; a device shows
 while that connection stands, so it appears when it turns on. Library callbacks come from other threads: they only
-replace a frozen `Device` and emit `changed`, and commands run one by one on the hub's own thread. `TvRemote` speaks
+replace a frozen `Device` and emit `changed`, and commands run one by one on the hub's own thread. `Speaker` (`speaker.py`) plays radio on this machine
+itself with Qt's player, on the screen's thread; `CastHub` passes on what is asked of `HERE`. Qt says a dead stream still plays, so only a
+position that moves counts. `TvRemote` speaks
 Google's TV remote protocol; the TV shows a six-character code once, and the certificate stays in
 `~/.nuc-dashboard/tv-*.pem`. Radio starts on its own
 thread (`_start_station`): an idle TV refuses the first request to open its player, so it is asked again after a
@@ -441,6 +445,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_reminders.py`: Times in words, repeating, being due, appointments
 - `test_assistant.py`: Remarks and their rules, the briefing, the dark screen, memory, looking into problems
 - `test_phone_screen.py`: The phone as a remote control, typing, trackpad, sharing, `/api/live`, and that the page knows the same words
+- `test_speaker.py`: Radio on this machine itself, with a stand-in player
 - `test_remote.py`: Remote page, cast devices, TV pairing (with stand-ins)
 - `test_news.py`: Reading feeds, choosing stories, article text
 - `test_api.py`, `test_pairing.py`: Phone API and pairing

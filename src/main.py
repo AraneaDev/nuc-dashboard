@@ -1115,6 +1115,7 @@ class DashboardApp(QMainWindow):
         """Stop everything that runs, and leave."""
         logger.info("Dashboard application shutting down")
 
+        self.cast.close()
         self.chat.stop()
         self.assistant.close()
         self.control.stop()

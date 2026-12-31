@@ -30,6 +30,9 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(agents, 'installed', list)      # Nor the real agents
     monkeypatch.setattr(agents, 'which', lambda _name: None)
     monkeypatch.setattr(agents, 'sandbox_works', lambda: False)
+    import speaker  # Nor the speaker
+    monkeypatch.setattr(speaker, 'Player', lambda *_: (_ for _ in ()).throw(ImportError("no sound in tests")))
+    monkeypatch.setattr(speaker, 'SPEAKER_FILE', str(tmp_path / 'speaker.json'))
     import away  # Nor the firewall, the tunnel or the keys of this machine
     monkeypatch.setattr(away.Away.__init__, '__defaults__', (str(tmp_path / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.50"))
     yield

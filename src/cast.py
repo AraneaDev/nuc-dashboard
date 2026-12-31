@@ -5,17 +5,20 @@ They announce themselves on the network, so one that is switched on shows up by
 itself. A device counts as present while its connection stands: many don't say
 goodbye when their power goes. All library callbacks come from other threads;
 the page only sees plain copies through devices() and the changed signal.
+The speaker of this machine itself (speaker.py) stands in the same list.
 """
 
 import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from device import Device
 from logic.radio import LOGOS, content_type
+from speaker import HERE, Speaker
 
 logger = logging.getLogger(__name__)
 
@@ -29,40 +32,6 @@ LAUNCH_TRIES = 4
 LAUNCH_WAIT_S = 12        # For its answer
 LAUNCH_PAUSE_S = 4
 START_WAIT_S = 15
-
-
-@dataclass(frozen=True)
-class Device:
-    """A TV or speaker as it was at one moment. Never changed: news about it makes a new one."""
-
-    id: str
-    name: str
-    model: str = ""
-    host: str = ""
-    kind: str = ""          # "speaker" for ones without a screen
-    online: bool = False
-    app: str = ""           # What runs on it, "" when idle
-    state: str = ""         # PLAYING, PAUSED, BUFFERING, IDLE or ""
-    title: str = ""
-    artist: str = ""
-    image: str = ""
-    volume: int = 0         # Percent
-    muted: bool = False
-    fixed_volume: bool = False
-    can_pause: bool = False
-    can_skip: bool = False
-    starting: str = ""       # The station on its way
-    tv_remote: bool = False  # Takes an Android TV remote as well
-
-    @property
-    def playing(self) -> bool:
-        """Also while it fetches the first seconds."""
-        return self.state in ("PLAYING", "BUFFERING")
-
-    @property
-    def busy(self) -> bool:
-        """Whether anything is open on it, playing or not."""
-        return bool(self.app)
 
 
 class _Listener:
@@ -101,7 +70,7 @@ class CastHub(QObject):
     changed = pyqtSignal()
     failed = pyqtSignal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, speaker: Speaker | None = None):
         super().__init__(parent)
         self._lock = threading.Lock()
         self._devices: dict[str, Device] = {}
@@ -112,11 +81,20 @@ class CastHub(QObject):
         self._levels: dict[str, int] = {}    # Volume still to be sent, per device
         # One at a time and in order, so quick taps on volume can't overtake each other
         self._jobs = ThreadPoolExecutor(1, thread_name_prefix="cast")
+        self._speaker = speaker or Speaker(self)
+        self._speaker.changed.connect(lambda values: self._set(HERE, **values))
+        self._speaker.failed.connect(self.failed)
+        self._add(self._speaker.device())
 
     # -- finding -------------------------------------------------------------
     def start(self):
         """Start looking for devices."""
+        self._speaker.start()
         self._jobs.submit(self._start)
+
+    def close(self):
+        """The dashboard is leaving: silence here. What plays elsewhere goes on."""
+        self._speaker.close()
 
     def _start(self):
         try:
@@ -188,9 +166,9 @@ class CastHub(QObject):
             self.changed.emit()
 
     def devices(self) -> list[Device]:
-        """The ones that are on, by name."""
+        """The ones that are on, by name; this machine itself comes last."""
         with self._lock:
-            return sorted((d for d in self._devices.values() if d.online), key=lambda d: d.name.lower())
+            return sorted((d for d in self._devices.values() if d.online), key=lambda d: (d.id == HERE, d.name.lower()))
 
     # -- control -------------------------------------------------------------
     def _do(self, key: str, action, what: str):
@@ -216,6 +194,8 @@ class CastHub(QObject):
                 self.stop(key)
         elif device and device.starting:
             self.stop(key)
+        elif key == HERE:
+            self._speaker.resume()
         else:
             self._do(key, lambda c: c.media_controller.play(), "play")
 
@@ -229,6 +209,9 @@ class CastHub(QObject):
 
     def stop(self, key: str):
         """Close what is open on it."""
+        if key == HERE:
+            self._speaker.stop()
+            return
         self._turns[key] = self._turns.get(key, 0) + 1  # Gives up a start as well
         self._set(key, starting="")
         self._do(key, lambda c: c.quit_app(), "stop")
@@ -244,6 +227,9 @@ class CastHub(QObject):
         """level: 0 to 100."""
         level = max(0, min(100, int(level)))
         self._set(key, volume=level, muted=False)  # Shows at once; the device confirms later
+        if key == HERE:
+            self._speaker.set_volume(level)
+            return
         self._levels[key] = level
 
         def send(cast):
@@ -259,6 +245,9 @@ class CastHub(QObject):
 
     def play_station(self, key: str, name: str, url: str):
         """Has its own thread: a TV can take twenty seconds, and volume must keep working."""
+        if key == HERE:
+            self._speaker.play(name, url)
+            return
         turn = self._turns[key] = self._turns.get(key, 0) + 1
         self._set(key, starting=name)
         threading.Thread(target=self._start_station, args=(key, name, url, turn), name="radio", daemon=True).start()
