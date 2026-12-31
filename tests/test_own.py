@@ -276,7 +276,7 @@ class TestWindow:
         app.config.set_nested('ui', 'own', value=[{'id': 'ai', 'name': "AI", 'layout': 'one', 'widgets': ['clock']}])
         app.config.set_nested('ui', 'pages', value=['home', 'news', 'ai', 'system'])
         app.apply_settings()
-        assert app.book.own == [] and app.stack.count() == 10 and app.bridge.order[:4] == ['home', 'news', 'ai', 'system']
+        assert app.book.own == [] and app.stack.count() == 10 and app.bridge.order[4:6] == ['ai', 'system']
         assert app.book.pages['ai'].widgets == ('usage', 'status', 'clock')
         assert not app.commands.run(['page', 'remove', 'ai'])['ok'] and not app.commands.run(['page', 'put', 'ai', '1', 'news'])['ok']
         self.run(app, 'page', 'open', 'ai')
@@ -305,7 +305,7 @@ class TestWindow:
         for index in range(12):
             app.rail.set_current(index)
             app.rail.grab()
-            tab = app.rail._tab_rects[app.rail._order.index(index)]
+            tab = app.rail._tab_rects[app.rail.items.index(index)]
             assert tab.left() >= 0 and tab.right() <= app.rail.width() - CORNER + 16, index
 
     def test_the_assistant_can_see_the_usage(self, app):

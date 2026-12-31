@@ -1,5 +1,5 @@
 """
-What the Remote page knows of a TV or speaker, wherever its sound comes from.
+What the Media page knows of a TV or speaker, wherever its sound comes from.
 """
 
 from dataclasses import dataclass

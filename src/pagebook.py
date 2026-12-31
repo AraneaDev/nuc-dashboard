@@ -34,7 +34,7 @@ class Layout:
     places: tuple                  # Column, row, columns and rows of each, on a grid of 6 by 2
 
 
-BUILT_IN = (Page('home', "Home"), Page('remote', "Remote", 0), Page('system', "System"), Page('containers', "Containers"),
+BUILT_IN = (Page('home', "Home"), Page('remote', "Media", 0), Page('system', "System"), Page('containers', "Containers"),
             Page('network', "Network"), Page('markets', "Markets"), Page('news', "News"), Page('logs', "Logs", 0),
             Page('ai', "AI", None, 'large-two', ('usage', 'status', 'clock')),
             Page('calendar', "Calendar"))
@@ -50,6 +50,8 @@ WIDGETS = {
     'calendar': "Calendar", 'photo': "Photos",
 }
 MOST_OWN, LONGEST_NAME = 4, 14     # As many as fit the bar at the top
+GROUP, GROUP_NAME = 'server', "Server"      # The pages that share one name in the bar
+USUAL_GROUP = ('system', 'containers', 'network', 'logs', 'ai')
 HOME = 'home'                      # Always there, and always first
 USUAL_SECONDS, NEWS_MINUTES = 60, 10
 SHORTEST, LONGEST = 10, 4 * 3600
@@ -127,6 +129,8 @@ class PageBook:
     def find(self, text) -> str | None:
         """By id or by name; names is also how older configs wrote them down."""
         text = str(text).strip().lower()
+        if text in self.pages:      # Somebody's own page may have the name of a built-in one as its id
+            return text
         return next((p.id for p in self.pages.values() if text in (p.id, p.name.lower())), None)
 
     def ask(self, text) -> str:
@@ -147,9 +151,33 @@ class PageBook:
     # -- order ---------------------------------------------------------------------
     @property
     def order(self) -> list[str]:
-        """All pages. Home comes first; ones the config doesn't know yet join at the end."""
+        """All pages. Home comes first; ones the config doesn't know yet join at the end. Those under Server stand together."""
         listed = self._listed('pages')
-        return [HOME] + [p for p in listed + [p for p in self.ids if p not in listed] if p != HOME]
+        order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed] if p != HOME]
+        group = [p for p in order if p in self.group]
+        if not group:
+            return order
+        last = order.index(group[-1])       # They stand where the last of them does
+        return [p for p in order[:last] if p not in group] + group + order[last + 1:]
+
+    @property
+    def group(self) -> list[str]:
+        """The pages under Server in the bar, as people chose them."""
+        kept = self._listed(GROUP) if isinstance(self._config.get_nested('ui', GROUP), list) else list(USUAL_GROUP)
+        return [p for p in kept if p != HOME]
+
+    def set_grouped(self, page: str, on: bool):
+        """Put a page under Server, as the last one there, or back in the bar right after it."""
+        page, group = self.ask(page), self.group
+        if page == HOME:
+            raise Refused("Home is always in the bar itself.")
+        if on == (page in group):
+            return
+        order = [p for p in self.order if p != page]
+        others = [p for p in order if p in group]
+        place = order.index(others[-1]) + 1 if others else self.order.index(page)
+        self._set('pages', [*order[:place], page, *order[place:]])
+        self._set(GROUP, [p for p in group if p != page] + [page] * on)
 
     @property
     def hidden(self) -> list[str]:
@@ -167,16 +195,33 @@ class PageBook:
         pages = list(dict.fromkeys(self.ask(p) for p in pages))
         self._set('pages', [HOME] + [p for p in pages + [p for p in self.order if p not in pages] if p != HOME])
 
-    def move(self, page: str, place: int):
-        """To this place in the order, counted from 1."""
+    def moved(self, page: str, place: int) -> list[str]:
+        """The order with a page, or the whole of Server, at this place, counted from 1. A page under Server stays under it."""
+        order, group = self.order, self.group
+        if page == GROUP and page not in self.pages:
+            if not 2 <= place <= len(order):
+                raise Refused(f"Choose a place from 2 to {len(order)}. Home always comes first.")
+            rest = [p for p in order if p not in group]
+            return rest[:place - 1] + [p for p in order if p in group] + rest[place - 1:]
         page = self.ask(page)
         if page == HOME:
             raise Refused("Home always comes first.")
         if not 2 <= place <= len(self.ids):
             raise Refused(f"Choose a place from 2 to {len(self.ids)}. Home always comes first.")
-        order = [p for p in self.order if p != page]
-        order.insert(place - 1, page)
-        self._set('pages', order)
+        new = [p for p in order if p != page]
+        new.insert(place - 1, page)
+        if page in group:
+            inside = iter([p for p in new if p in group])
+            return [next(inside) if p in group else p for p in order]
+        block = [p for p in new if p in group]      # Another page can't stand between them
+        if block and new.index(block[0]) < place - 1 < new.index(block[-1]):
+            new = [p for p in new if p not in group]
+            new[new.index(page):new.index(page)] = block
+        return new
+
+    def move(self, page: str, place: int):
+        """See moved()."""
+        self._set('pages', self.moved(page, place))
 
     def set_hidden(self, page: str, hide: bool):
         """Leave a page out, or bring it back."""
@@ -204,6 +249,8 @@ class PageBook:
             raise Refused("Give the page a name.")
         if len(name) > LONGEST_NAME:
             raise Refused(f"A name can have {LONGEST_NAME} characters, to fit the bar at the top.")
+        if name.lower() == GROUP and page != GROUP:
+            raise Refused(f"{GROUP_NAME} is already in the bar, with pages under it.")
         if self.find(name) not in (None, page):
             raise Refused(f"There already is a page “{name}”.")
         return name
@@ -268,7 +315,7 @@ class PageBook:
         if page == self.main:
             self._set('main', HOME)
         self._set('times', {k: v for k, v in self._times().items() if k != page})
-        for key in ('pages', 'hidden'):
+        for key in ('pages', 'hidden', GROUP):
             if isinstance(self._config.get_nested('ui', key), list):
                 self._set(key, [p for p in self._listed(key) if p != page])
         self._keep_own([p for p in self.own if p.id != page])

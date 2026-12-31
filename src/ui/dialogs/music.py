@@ -1,5 +1,5 @@
 """
-Your own music: whether it shows on the Remote page, and the folders it comes from.
+Your own music: whether it shows on the Media page, and the folders it comes from.
 """
 
 import os
@@ -88,7 +88,7 @@ class MusicDialog(TouchDialog):
         words = QVBoxLayout()
         words.setSpacing(2)
         words.addWidget(lbl("Play your own music", "title"))
-        note = lbl("On the Remote page, through the speaker of this machine. Your files are only read, never changed", "meta")
+        note = lbl("On the Media page, through the speaker of this machine. Your files are only read, never changed", "meta")
         note.setWordWrap(True)
         words.addWidget(note)
         row.addLayout(words, 1)

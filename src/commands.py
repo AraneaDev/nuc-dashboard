@@ -16,7 +16,7 @@ from dataclasses import asdict
 from PyQt6.QtCore import QTimer
 
 from options import OPTIONS, option, switch, value_of, value_text
-from pagebook import LAYOUTS, WIDGETS, Refused, parse_time, time_text
+from pagebook import GROUP, GROUP_NAME, LAYOUTS, WIDGETS, Refused, parse_time, time_text
 from reminders import USE, read_when, when_words
 from ui.dialogs import KINDS, kind_name
 from voices import choices
@@ -60,7 +60,8 @@ class Commands:
             ('read', "page list", "The pages: order, time, main page, hidden ones", self._page_list),
             ('change', "page open <page>", "Put a page on the screen", self._page_open),
             ('change', "page time <page> <30s|5m|1h|usual|never>", "How long a page stays; never: only when opened", self._page_time),
-            ('change', "page move <page> <place|before page|after page>", "Another place in the order", self._page_move),
+            ('change', "page move <page> <place|before page|after page>", "Another place in the order; “server” moves all pages under it", self._page_move),
+            ('change', "page group <page> <on|off>", "Keep a page under Server in the bar, or in the bar itself", self._page_group),
             ('change', "page show <page>", "Put a hidden page back", self._page_show),
             ('change', "page hide <page>", "Keep a page out of the bar and the rotation", self._page_hide),
             ('change', "page main <page>", "The page to start with and to come back to", self._page_main),
@@ -244,9 +245,9 @@ class Commands:
     # -- pages -----------------------------------------------------------------------
     def _page_list(self):
         book, hidden = self._book, self._book.hidden
-        rows = [{'id': p, 'name': book.name(p), 'seconds': book.seconds(p), 'main': p == book.main, 'hidden': p in hidden}
+        rows = [{'id': p, 'name': book.name(p), 'seconds': book.seconds(p), 'main': p == book.main, 'hidden': p in hidden, 'group': p in book.group}
                 for p in book.order]
-        text = [f"{i:>2}  {r['id']:<12}{time_text(r['seconds']):<14}" + ("main" if r['main'] else "hidden" if r['hidden'] else "")
+        text = [f"{i:>2}  {r['id']:<12}{time_text(r['seconds']):<14}" + ("main" if r['main'] else "hidden" if r['hidden'] else "under Server" if r['group'] else "")
                 for i, r in enumerate(rows, 1)]
         if book.between:
             text.append("The main page comes back between all others.")
@@ -265,18 +266,30 @@ class Commands:
                             lambda: self._book.set_time(page, seconds))
 
     def _page_move(self, page, place, beside=None):
-        page = self._book.ask(page)
+        page = page.lower() if page.lower() == GROUP and GROUP not in self._book.pages else self._book.ask(page)
         if place.isdecimal() and beside is None:
             place = int(place)
         elif place in ('before', 'after') and beside:
             beside = self._book.ask(beside)
             if beside == page:
                 raise Refused("Choose another page to put it next to.")
-            others = [p for p in self._book.order if p != page]
+            if page == GROUP and beside in self._book.group:
+                raise Refused(f"{self._book.name(beside)} is under Server itself.")
+            others = [p for p in self._book.order if p != page and (page != GROUP or p not in self._book.group)]
             place = others.index(beside) + (1 if place == 'before' else 2)
         else:
             raise Refused("Say where: a number, or before or after another page.")
-        return self._change(f"{self._book.name(page)} is now number {place}", lambda: self._book.move(page, place))
+        order = self._book.moved(page, place)
+        if page == GROUP and page not in self._book.pages:
+            what = f"{GROUP_NAME} now begins at number {1 + min(order.index(p) for p in self._book.group)}" if self._book.group else "Nothing is under Server"
+        else:
+            what = f"{self._book.name(page)} is now number {order.index(page) + 1}"
+        return self._change(what, lambda: self._book.move(page, place))
+
+    def _page_group(self, page, on):
+        page, on = self._book.ask(page), switch(on)
+        return self._change(f"{self._book.name(page)} is {'under Server' if on else 'in the bar itself'}",
+                            lambda: self._book.set_grouped(page, on))
 
     def _page_show(self, page):
         page = self._book.ask(page)

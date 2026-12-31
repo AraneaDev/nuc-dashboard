@@ -1,8 +1,8 @@
 # Music, TV and radio
 
-The Remote page finds Chromecasts, TVs with Google Cast and speakers on your network by itself. A device appears when it turns on.
+The Media page finds Chromecasts, TVs with Google Cast and speakers on your network by itself. A device appears when it turns on.
 
-![Remote: what plays in the kitchen, with large controls, volume and fourteen radio stations](../images/remote.webp)
+![Media: what plays in the kitchen, with large controls, volume and fourteen radio stations](../images/remote.webp)
 
 Tap a device at the top to choose it. The controls work for whatever plays there, also when you started it on a phone.
 
@@ -12,7 +12,7 @@ Tap a station and it plays on the chosen device. A TV that is idle needs a few s
 
 ### Choose your stations
 
-Open Settings, **Music**, or hold a station on the Remote page.
+Open Settings, **Music**, or hold a station on the Media page.
 
 ![Settings, Music: fourteen stations, each with a button to remove it](../images/settings-radio.webp)
 
@@ -20,7 +20,7 @@ Open Settings, **Music**, or hold a station on the Remote page.
 
 ![Add a station: a search for jazz with six results, and fields for an address of your own](../images/add-station.webp)
 
-Is your station missing? Give its name and the address of its stream at the bottom. There is room for 15 stations. To give them another order, carry them on the Remote page.
+Is your station missing? Give its name and the address of its stream at the bottom. There is room for 15 stations. To give them another order, carry them on the Media page.
 
 ### Listen on the NUC itself
 
@@ -30,9 +30,9 @@ Plug a speaker into the machine the dashboard runs on and choose **NUC** at the 
 
 ## Play your own music
 
-Have a folder with music, on this machine or on a drive in your network? Open Settings, **Music**, **Your own music**. Tap **Add a folder**, walk to it, tap **Use this one**, and turn on the switch. Then choose **NUC** on the Remote page and tap **Music**.
+Have a folder with music, on this machine or on a drive in your network? Open Settings, **Music**, **Your own music**. Tap **Add a folder**, walk to it, tap **Use this one**, and turn on the switch. Then choose **NUC** on the Media page and tap **Music**.
 
-![Remote, Music: a list of artists with the letters A to Z above it, and the song that plays](../images/remote-music.webp)
+![Media, Music: a list of artists with the letters A to Z above it, and the song that plays](../images/remote-music.webp)
 
 - Tap an artist, an album and a song. The rest of the album follows.
 - Slide along the letters to get through a long list.

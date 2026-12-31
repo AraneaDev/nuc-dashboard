@@ -11,6 +11,7 @@ from PyQt6.QtTest import QTest
 
 from context import LONGEST, SECTIONS, WIDGET_SECTIONS, about_page, prompt_about
 from pagebook import BUILT_IN, WIDGETS
+from ui.board import MARKETS
 from ui.dialogs import LogDialog, NewsDetailDialog, PairingDialog, SettingsDialog
 from ui.gestures import TwoFingers
 
@@ -107,7 +108,7 @@ class TestOnTheScreen:
         tab = app.rail.grab() and app.rail._tab_rects[2].center()
         fingers.tap((tab.x(), tab.y()))
         QTest.qWait(450)
-        assert app.stack.currentIndex() == 2 and not app.chat_panel.is_open
+        assert app.stack.currentIndex() == MARKETS and not app.chat_panel.is_open
 
     @pytest.mark.parametrize("together", [True, False])
     def test_two_open_and_close_it_and_press_nothing(self, app, fingers, together):
@@ -122,7 +123,7 @@ class TestOnTheScreen:
         assert not app.chat_panel.is_open and app.stack.currentIndex() == 0
         fingers.tap((tab.x(), tab.y()))            # And one finger works again
         QTest.qWait(450)
-        assert app.stack.currentIndex() == 2
+        assert app.stack.currentIndex() == MARKETS
 
     def test_on_every_page(self, app):
         app.commands.run(['page', 'add', 'Mine', 'one', 'usage'])

@@ -20,7 +20,7 @@ from ui.board.hours import HourChart
 from ui.board.news import Pictures, fit_lines
 from ui.board.tvpanel import TvPanel
 from ui.dialogs import CalendarsDialog, NoteDialog, SettingsDialog, SitesDialog
-from ui.dialogs.arrange import ArrangeDialog
+from ui.dialogs.arrange import GROUP_ROW, ArrangeDialog
 from ui.lock import PinDialog
 
 GAPS = {'current_weather': {'temperature': 3, 'weathercode': 1},
@@ -161,7 +161,11 @@ def test_moved_pages_leave_no_old_rows(app):
     settle(app)
     old = dict(d.rows)
     order = list(app.book.order)
-    d._moved([order[0], order[2], order[1], *order[3:]])
+    d._moved([order[0], order[2], order[1], order[3], GROUP_ROW, 'calendar'])
+    assert app.book.order == [order[0], order[2], order[1], *order[3:]]
+    inside = [p for p in order if p in app.book.group]
+    d._moved_inside(inside[::-1])
+    assert [p for p in app.book.order if p in app.book.group] == inside[::-1] and d.group_grid.keys == inside[::-1]
     assert d.rows['news'] is not old['news']
     assert not old['news'].isVisible()
 

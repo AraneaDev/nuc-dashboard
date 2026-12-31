@@ -1,5 +1,5 @@
 """
-Radio stations for the Remote page: the standard ones, and finding others. In the config a line is a name and an address.
+Radio stations for the Media page: the standard ones, and finding others. In the config a line is a name and an address.
 """
 
 import logging

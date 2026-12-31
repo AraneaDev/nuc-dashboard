@@ -12,8 +12,9 @@ from config import ConfigManager
 from lock import PinStore
 from ui import TouchDialog
 from ui.alerts import AlertOverlay, Notices
-from ui.board import AI, CALENDAR, CONTAINERS, HOME, LOGS, MARKETS, NEWS, REMOTE, SYSTEM
+from ui.board import AI, CALENDAR, CONTAINERS, HOME, LOGS, MARKETS, NETWORK, NEWS, REMOTE, SYSTEM
 from ui.board.home import USUAL_FIGURES, chosen_figures, short_rate
+from ui.board.nav import BACK, GROUP
 from ui.layers import open_slabs
 from ui.lock import PinDialog
 from ui.scrolling import Kinetic
@@ -96,7 +97,48 @@ class TestPages:
             finger.down(800, 300).to(600, 300, steps=4).up()
             QTest.qWait(40)
         settle(app)
-        assert app.stack.currentIndex() == 3
+        assert app.stack.currentIndex() == app.stack.order[3]
+
+    def tap(self, app, finger, item):
+        app.rail.grab()
+        spot = app.rail._tab_rects[app.rail.items.index(item)].center()
+        finger.down(spot.x(), spot.y()).up()
+        settle(app)
+
+    def test_server_opens_its_pages_in_the_bar(self, app, finger):
+        rail = app.rail
+        assert rail.items == [HOME, REMOTE, MARKETS, NEWS, GROUP, CALENDAR]
+        self.tap(app, finger, GROUP)
+        assert app.stack.currentIndex() == SYSTEM and rail.items == [BACK, SYSTEM, CONTAINERS, NETWORK, LOGS, AI]
+        self.tap(app, finger, LOGS)
+        assert app.stack.currentIndex() == LOGS
+        self.tap(app, finger, BACK)             # Only the bar changes
+        assert app.stack.currentIndex() == LOGS and GROUP in rail.items and rail._line_of(LOGS)
+        self.tap(app, finger, GROUP)
+        assert app.stack.currentIndex() == LOGS and BACK in rail.items
+        self.tap(app, finger, BACK)
+        self.tap(app, finger, NEWS)
+        self.tap(app, finger, GROUP)            # Where someone was the last time
+        assert app.stack.currentIndex() == LOGS and BACK in rail.items
+
+    def test_swiping_goes_in_and_out_of_server(self, app, finger):
+        app.open_page(NEWS)
+        settle(app)
+        for page in (SYSTEM, CONTAINERS, NETWORK, LOGS, AI, CALENDAR):
+            finger.down(800, 300).to(400, 300, steps=4).up()
+            settle(app)
+            assert app.stack.currentIndex() == page and (BACK in app.rail.items) == (page != CALENDAR)
+
+    def test_trouble_under_server_shows_on_its_name(self, app):
+        app.update_ui(snapshot(cpu=99))
+        assert app.rail._group_tone == 'warn' and GROUP in app.rail.items
+        app.update_ui(snapshot())
+        assert app.rail._group_tone == 'rise'
+
+    def test_one_page_left_keeps_its_own_name(self, app):
+        for page in ('system', 'containers', 'network', 'logs'):
+            app.commands.run(['page', 'hide', page])
+        assert app.rail.items == [HOME, REMOTE, MARKETS, NEWS, AI, CALENDAR]
 
     def test_the_first_page_comes_after_the_last(self, app, finger):
         finger.down(300, 300).to(700, 300, steps=4).up()
