@@ -30,7 +30,9 @@ from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath,
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
+from device import Device  # noqa: E402
 from pairing import PairingManager  # noqa: E402
+from speaker import HERE  # noqa: E402
 
 DAY = 86400
 QUOTES = {'bitcoin': 81234, 'ethereum': 2890.4, 'solana': 142.6}
@@ -84,6 +86,14 @@ JOURNAL = (
     ('ERROR', "paperless", "Could not open the consume folder: no such file"), ('INFO', "systemd", "Finished Rotate log files"),
     ('INFO', "NetworkManager", "eno1: connected"), ('INFO', "cron", "Backup finished in 42 seconds"),
     ('WARNING', "smartd", "sda: temperature changed from 39 to 41"), ('INFO', "systemd", "Reached target Timer Units"))
+OTHERS = (
+    "Amber Falls", "Birch and Bone", "Blue Hour Club", "Cedar Lane", "Dune Radio", "Eleven Lamps", "Fjord", "Glass Orchard",
+    "Harbour Lights", "Ink and Ivory", "Juniper Sky", "Kites", "Low Tide", "Moss", "Night Ferry", "Old Maps", "Pale Moon Trio",
+    "Quiet Engines", "Rain Dept", "Salt Road", "Tin Roof", "Umber", "Velvet Static", "Winter Cabin", "Yonder", "Zephyr Four",
+    "Marble Arcade", "North Pier", "Open Window", "Red Kettle", "Stone Garden", "Thistle", "Violet Lane", "West Pier",
+    "Wild Oats", "Paper Lanterns", "Lantern Street", "Harvest Moon Duo", "Copper Coast")
+BANDS = {"The Example Band": ("Slow Rivers", "Paper Boats")} | dict.fromkeys(OTHERS, ("First Light",))
+SONGS = ("Morning Ferry", "The Long Way Home", "Lanterns", "Undertow", "Half Past Blue", "Letters", "Driftwood", "Last Bus")
 STAGE = 2       # Seconds the slowest thing needs to come to rest
 
 
@@ -106,17 +116,53 @@ class Studio:
         self.config = ConfigManager()
         self.config.set_nested('crypto', 'coins', value=list(QUOTES))
         self.config.set_nested('reminders', 'before', value=0)
+        self._music()
         load_fonts()
         from tests.app import SPEAKER, make_app, put_devices, snapshot
         self.window = make_app(FOLDER)
         self.window.look_for_agents = lambda then=None: then and then(self.found)
         self.window._load = lambda work, then=None, failed=None: then and then(work())
-        put_devices(self.window, replace(SPEAKER, title="Slow Rivers", artist="The Example Band"))
+        library = self.window.library
+        while not library.count or library.busy:       # It looks by itself
+            QTest.qWait(50)
+        library.close()
+        self.song = library.browse(('album', "The Example Band", "Slow Rivers")).rows[2]
+        self.kitchen = replace(SPEAKER, title="Slow Rivers", artist="The Example Band")
+        self.nuc = Device(HERE, "NUC", kind="speaker", online=True, volume=40)
+        self.put = lambda *devices: put_devices(self.window, *devices)
+        self.put(self.kitchen)
         self.data = self._data(snapshot)
         self._words()
         self.window.update_ui(self.data)
         self.window.bridge.update_data(self.data)
         self.window.show()
+
+    def _music(self):
+        """A folder with songs that hold nothing but their names."""
+        for band, albums in BANDS.items():
+            for album in albums:
+                folder = FOLDER / 'music' / band / album
+                folder.mkdir(parents=True, exist_ok=True)
+                for i, title in enumerate(SONGS, 1):
+                    (folder / f"{i:02}. {band} - {title}.mp3").write_bytes(b"\0" * 9)
+        dusk(3).scaled(900, 600).save(str(FOLDER / 'music' / "The Example Band" / "Slow Rivers" / "cover.jpg"))
+        self.config.set_nested('music', 'enabled', value=True)
+        self.config.set_nested('music', 'folders', value=[f"Albums {FOLDER / 'music'}"])
+
+    def own_music(self):
+        """The Remote page with people's own music."""
+        if not self._wants('remote-music'):
+            return
+        window, page = self.window, self.window.remote_page
+        cover = window.library.cover(self.song.song)
+        page._covers.get = lambda url: QPixmap(cover) if url else None
+        self.put(self.kitchen, replace(self.nuc, app="Music", state="PLAYING", title=self.song.name, artist="The Example Band, Slow Rivers",
+                                       song=self.song.song, image=cover, can_pause=True, can_skip=True))
+        page.choose(HERE)
+        self.page('remote-music', 'remote')
+        page._covers.get = lambda url: None
+        page._chosen_by_hand = False
+        self.put(self.kitchen)
 
     def _data(self, snapshot) -> dict:
         now = time.time()
@@ -199,6 +245,7 @@ class Studio:
         window = self.window
         for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai'):
             self.page(name)
+        self.own_music()
         window.commands.run(['page', 'add', "Kitchen", 'quarters', 'clock', 'weather', 'note', 'sites'])
         self.page('own-page', window.book.ids[-1])
         window.commands.run(['page', 'remove', "Kitchen"])
@@ -221,7 +268,7 @@ class Studio:
                 ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
                 ('weather', lambda: WeatherDetailDialog(self.data['weather'], window)),
                 ('reminders', lambda: RemindersDialog(window.reminders, window)),
-                ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Radio")),
+                ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Music")),
                 ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
                 ('agents', lambda: AgentsDialog(window.look_for_agents, window))):
             self.sheet(name, make, *more)

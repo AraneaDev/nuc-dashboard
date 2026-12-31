@@ -60,6 +60,7 @@ from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.calendar import CalendarDialog, CalendarsDialog
 from ui.dialogs.desk import NoteDialog, SitesDialog, TimerDialog
 from ui.dialogs.find import PlaceDialog, StationDialog
+from ui.dialogs.music import MusicDialog
 from ui.dialogs.own import OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
@@ -119,6 +120,15 @@ def luminance(color: str) -> float:
     c = QColor(color)
     parts = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in (c.redF(), c.greenF(), c.blueF())]
     return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def a_library(folders):
+    """Somebody's own music, not looked at yet."""
+    from music import Library
+    config = ConfigManager()
+    config.set_nested('music', 'enabled', value=True)
+    config.set_nested('music', 'folders', value=[f"A name as long as fits, {i} /mnt/somewhere/on/a/drive/with/a/long/path/{i}" for i in range(folders)])
+    return Library(config)
 
 
 def a_voice(engine):
@@ -434,6 +444,8 @@ class TestDialogs:
         lambda: PhotoDialog(Photos("")),
         lambda: VoiceDialog(a_voice('kokoro'), ConfigManager(), None),
         lambda: VoiceDialog(a_voice('server'), ConfigManager(), None),
+        lambda: MusicDialog(a_library(0), ConfigManager(), None, None),
+        lambda: MusicDialog(a_library(6), ConfigManager(), None, None),
         lambda: PlaceDialog(None, None),
         lambda: StationDialog(None, None),
         lambda: AgentsDialog(lambda then: then(look(where=lambda _: None))),

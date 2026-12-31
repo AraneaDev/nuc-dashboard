@@ -25,6 +25,7 @@ class Device:
     fixed_volume: bool = False
     can_pause: bool = False
     can_skip: bool = False
+    song: int = 0            # Of people's own music (music.py); 0 for anything else
     starting: str = ""       # The station on its way
     tv_remote: bool = False  # Takes an Android TV remote as well
 

@@ -13,6 +13,7 @@ from .controls import ControlsDialog
 from .crypto import CryptoDetailDialog
 from .desk import NoteDialog, SitesDialog, TimerDialog
 from .find import PlaceDialog, StationDialog
+from .music import FolderDialog, MusicDialog
 from .network import NetworkInfoDetailDialog
 from .news import NewsDetailDialog
 from .own import OwnPageDialog, UsageDialog, WidgetDialog
@@ -29,10 +30,46 @@ from .welcome import WelcomeDialog
 
 __all__ = [
     'KINDS',
-    'AgentsDialog', 'ArrangeDialog', 'AwayCodeDialog', 'AwayDialog', 'BriefingDialog', 'CalendarDialog', 'CalendarsDialog', 'ConfirmDialog', 'ContainerDialog',
-    'ControlsDialog', 'CryptoDetailDialog', 'DayDialog', 'LaterDialog', 'LogDialog', 'MemoryDialog', 'NetworkInfoDetailDialog', 'NewsDetailDialog',
-    'NoteDialog', 'OwnPageDialog', 'PairingDialog', 'PhotoDialog', 'PlaceDialog', 'ProcessDetailDialog', 'RemarkDialog', 'ReminderDialog',
-    'RemindersDialog', 'SettingsDialog', 'SharedDialog', 'SitesDialog', 'StationDialog', 'StorageDetailDialog', 'SystemControlDialog', 'SystemDetailDialog',
-    'TimerDialog', 'UsageDialog', 'VoiceDialog', 'WeatherDetailDialog', 'WelcomeDialog', 'WidgetDialog',
+    'AgentsDialog',
+    'ArrangeDialog',
+    'AwayCodeDialog',
+    'AwayDialog',
+    'BriefingDialog',
+    'CalendarDialog',
+    'CalendarsDialog',
+    'ConfirmDialog',
+    'ContainerDialog',
+    'ControlsDialog',
+    'CryptoDetailDialog',
+    'DayDialog',
+    'FolderDialog',
+    'LaterDialog',
+    'LogDialog',
+    'MemoryDialog',
+    'MusicDialog',
+    'NetworkInfoDetailDialog',
+    'NewsDetailDialog',
+    'NoteDialog',
+    'OwnPageDialog',
+    'PairingDialog',
+    'PhotoDialog',
+    'PlaceDialog',
+    'ProcessDetailDialog',
+    'RemarkDialog',
+    'ReminderDialog',
+    'RemindersDialog',
+    'SettingsDialog',
+    'SharedDialog',
+    'SitesDialog',
+    'StationDialog',
+    'StorageDetailDialog',
+    'SystemControlDialog',
+    'SystemDetailDialog',
+    'TimerDialog',
+    'UsageDialog',
+    'VoiceDialog',
+    'WeatherDetailDialog',
+    'WelcomeDialog',
+    'WidgetDialog',
     'kind_name',
 ]

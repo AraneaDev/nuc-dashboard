@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPixmap
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from logic.radio import LOGOS, SHORT, letters
+from speaker import HERE
 from theme import LIGHT, SHEET
 from ui.sorting import SortGrid
 
@@ -16,6 +17,7 @@ from .controls import Artwork, SignButton, Tab, VolumeBar
 from .draw import EmptyState
 from .kit import SIDE, ElidedLabel, lbl
 from .news import Pictures
+from .shelves import Shelves
 from .tvpanel import TvPanel
 
 COLUMNS = 5
@@ -63,10 +65,14 @@ class RemotePage(QWidget):
     stations_moved = pyqtSignal(list)   # The stations in their new order
     stations_wanted = pyqtSignal()      # One was held and let go: choose other ones
 
-    def __init__(self, hub, tv, stations, parent=None):
-        """stations: called for the (name, address) pairs, as people can change them."""
+    music_wanted = pyqtSignal(tuple, int, bool)     # A place in the library, a song in it or 0, and whether to shuffle
+
+    def __init__(self, hub, tv, stations, library, parent=None):
+        """stations: called for the (name, address) pairs, as people can change them. library: people's own music."""
         super().__init__(parent)
         self._hub, self._get_stations = hub, stations
+        self._library, self._own = library, False       # Whether the shelves show rather than the stations
+        self._song = 0
         self._chosen = None
         self._chosen_by_hand = False
         self._shown_ids = None
@@ -89,12 +95,19 @@ class RemotePage(QWidget):
         v.setSpacing(0)
 
         top = QHBoxLayout()
+        top.setSpacing(6)
         self._tabs = QHBoxLayout()
         self._tabs.setSpacing(6)
         self._group = QButtonGroup(self)
         top.addLayout(self._tabs)
         top.addStretch()
         self.music_tab, self.tv_tab = Tab("", "Music and radio"), Tab("", "TV remote")
+        self.radio_tab, self.own_tab = Tab("", "Radio"), Tab("", "Music")
+        self._sources = QButtonGroup(self)
+        for tab, own in ((self.radio_tab, False), (self.own_tab, True)):
+            self._sources.addButton(tab)
+            tab.clicked.connect(lambda _=False, o=own: self.show_own_music(o))
+            top.addWidget(tab)
         self._modes = QButtonGroup(self)
         for tab, on in ((self.music_tab, False), (self.tv_tab, True)):
             self._modes.addButton(tab)
@@ -113,9 +126,16 @@ class RemotePage(QWidget):
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(56)
         h.addLayout(self._now_playing(), 1)
-        h.addLayout(self._radio())
+        self.sources = QStackedWidget()
+        self.radio = QWidget()
+        self.radio.setLayout(self._radio())
+        self.sources.addWidget(self.radio)
+        self.shelves = Shelves(library, lambda place, song, shuffle: self.music_wanted.emit(place, song, shuffle))
+        self.sources.addWidget(self.shelves)
+        h.addWidget(self.sources)
 
         hub.changed.connect(self.refresh)
+        library.changed.connect(self.refresh)
         self.show_stations()
 
     # -- building ------------------------------------------------------------
@@ -158,6 +178,7 @@ class RemotePage(QWidget):
     def _radio(self):
         right = QVBoxLayout()
         right.setSpacing(0)
+        right.setContentsMargins(0, 0, 0, 0)
         right.addStretch()
         self._grid = SortGrid(COLUMNS, TILE + 32, (14, 12), cell_width=TILE)
         self._grid.reordered.connect(self._stations_moved)
@@ -236,6 +257,11 @@ class RemotePage(QWidget):
             self._chosen_by_hand = True
         self.refresh()
 
+    def show_own_music(self, on: bool):
+        """The shelves with people's own music, or the radio stations."""
+        self._own, self._chosen_by_hand = on, True
+        self.refresh()
+
     def _pick_device(self, devices):
         """Stay on the one picked by hand; otherwise follow what's playing."""
         current = next((d for d in devices if d.id == self._chosen), None)
@@ -286,6 +312,18 @@ class RemotePage(QWidget):
         if d is None:
             self._show_glow("")
             return
+        own = d.id == HERE and self._library.enabled
+        if d.song and not self._song:       # It began, from a phone or a command perhaps
+            self._own = True
+        self._song = d.song
+        for tab in (self.radio_tab, self.own_tab):
+            tab.setVisible(own)
+        own = own and self._own
+        (self.own_tab if own else self.radio_tab).setChecked(True)
+        self.sources.setCurrentWidget(self.shelves if own else self.radio)
+        # The widest one doesn't make the other one wide
+        self.sources.setFixedWidth(self.shelves.width() if own else self.radio.sizeHint().width())
+        self.shelves.set_song(d.song)
         tv_mode = d.tv_remote and self._tv_mode.get(d.id, False)
         for tab in (self.music_tab, self.tv_tab):
             tab.setVisible(d.tv_remote)
@@ -299,7 +337,7 @@ class RemotePage(QWidget):
         self._show_playing(d)
 
     def _show_playing(self, d):
-        station = d.starting or (d.title if d.title in self.tiles else "")
+        station = d.starting or (d.title if d.title in self.tiles and not d.song else "")
         for name, tile in self.tiles.items():
             tile.set_lit(name == station)
         if station:
@@ -318,7 +356,7 @@ class RemotePage(QWidget):
             self.title.setText(d.title or (d.app if d.busy else "Nothing is playing"))
             where = {'PAUSED': "Paused", 'BUFFERING': "Loading"}.get(d.state, "Radio" if station else d.app)
             self.artist.setText((d.artist if d.state == 'PLAYING' and not station else "") or
-                                (where if d.busy else "Tap a station to start"))
+                                (where if d.busy else "Choose something to play" if self.sources.currentWidget() is self.shelves else "Tap a station to start"))
         self.play.set_sign(("pause" if d.can_pause and not station else "stop") if d.playing or d.starting else "play")
         self.play.setVisible(bool(d.state or d.starting))
         self.previous.setVisible(d.can_skip and not d.starting)

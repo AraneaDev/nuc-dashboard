@@ -11,7 +11,7 @@ Pull down the shade and tap **Settings**. Nothing changes until you tap **Save c
 | **Assistant** | What it points out by itself, the briefing, the [voice](../use/voice.md), the AI agents, and how early it tells about an appointment |
 | **Refresh** | How often it asks for weather, news and prices |
 | **Data** | The place for the weather, Celsius or Fahrenheit, the coins, and the news feeds |
-| **Radio** | The [stations](../use/media.md#choose-your-stations) |
+| **Music** | The radio [stations](../use/media.md#choose-your-stations), and the folders with [your own music](../use/media.md#play-your-own-music) |
 | **Phones** | Paired phones, and use [away from home](../use/away.md) |
 | **Lock** | The PIN |
 

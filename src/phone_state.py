@@ -240,7 +240,9 @@ def _devices(bridge) -> list[dict]:
     """The TVs and speakers that are on."""
     return [{
         'id': d.id, 'name': d.name, 'kind': d.kind or "tv", 'app': d.app, 'state': d.state, 'title': d.title,
-        'artist': d.artist, 'image': d.image, 'volume': 0 if d.muted else d.volume, 'fixed_volume': d.fixed_volume,
+        'artist': d.artist, 'song': d.song,
+        'image': (f"/api/music/cover/{d.song}" if d.image else "") if d.song else d.image,      # Its file is of no use to a phone
+        'volume': 0 if d.muted else d.volume, 'fixed_volume': d.fixed_volume,
         'can_pause': d.can_pause, 'can_skip': d.can_skip, 'starting': d.starting, 'tv_remote': d.tv_remote,
         'busy': d.busy,
     } for d in bridge.devices()]
@@ -256,6 +258,7 @@ def _state_of_remote(bridge):
     return {
         'devices': _devices(bridge),
         'stations': stations,
+        'music': [{'name': name, 'place': list(place)} for name, place in bridge.library.tabs()] if bridge.library and bridge.library.enabled else [],
         'apps': [{'name': app, 'paper': paper, 'ink': ink} for app, _link, paper, ink in APPS],
     }
 

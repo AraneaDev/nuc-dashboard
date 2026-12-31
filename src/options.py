@@ -12,6 +12,7 @@ from logic.coins import MOST as MOST_COINS
 from logic.coins import RATE, USUAL
 from logic.news import FEEDS, feed_line, parse_feed
 from logic.radio import MOST, STATIONS, parse_station, station_line
+from logic.shelves import MOST_SHELVES, parse_shelf
 from logic.sites import MOST as MOST_SITES
 from logic.sites import parse_site
 from pagebook import USUAL_SECONDS, Refused
@@ -41,6 +42,7 @@ class Option:
     count: int = 0                        # For a list: exactly this many
     word: str = ""                         # What it, or each of a list, has to look like
     line: Callable | None = None          # For a list of lines: gives None for one that isn't right
+    needs: str = "an address that starts with http"      # What follows the name in such a line
 
     @property
     def limits(self) -> str:
@@ -77,7 +79,7 @@ class Option:
             items = [w.strip() for w in words if w.strip()]
             wrong = next((w for w in items if not self.line(w)), None)
             if wrong:
-                raise Refused(f"“{wrong}” needs a name and then an address that starts with http.")
+                raise Refused(f"“{wrong}” needs a name and then {self.needs}.")
         else:
             items = list(dict.fromkeys(w.strip() for word in words for w in word.split(",") if w.strip()))
         if self.choices:
@@ -138,6 +140,10 @@ OPTIONS = {
     'news.feeds': Option("News feeds: each “tech Wired https://…”", [feed_line(f) for f in FEEDS], line=parse_feed),
     'radio.stations': Option("Radio stations: each “FIP https://…”", [station_line(s) for s in STATIONS], high=MOST,
                              line=parse_station),
+    'music.enabled': Option("Play your own music on this machine's speaker", False),
+    'music.folders': Option("Folders with your music: each “Albums /mnt/nas/Music/Albums”", [], high=MOST_SHELVES, line=parse_shelf,
+                            needs="a path that starts with /"),
+    'music.skip': Option("Names of folders in them to leave out", [], high=20, word=r"[^/]{1,60}"),
     'services.check_list': Option("Services that give an alert when they stop, by their systemd name", ['docker', 'ssh'], high=20,
                                   word=r"[\w@][\w@.:\-]*"),
     'photos.seconds': Option("Seconds each photo stays", 60, 10, 3600),

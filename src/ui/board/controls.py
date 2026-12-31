@@ -198,6 +198,15 @@ def paint_sign(p: QPainter, sign: str, center: QPointF, size: float, ink: QColor
         strokes(QPen(ink, 0.15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawRoundedRect(QRectF(-0.95, -0.7, 1.9, 1.2), 0.14, 0.14)
         p.drawLine(QPointF(-0.4, 0.8), QPointF(0.4, 0.8))
+    elif sign == 'search':
+        strokes(QPen(ink, 0.18, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawEllipse(QPointF(-0.15, -0.15), 0.62, 0.62)
+        p.drawLine(QPointF(0.32, 0.32), QPointF(0.85, 0.85))
+    elif sign == 'shuffle':
+        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        for y in (0.5, -0.5):
+            p.drawPolyline(QPolygonF([QPointF(-0.9, y), QPointF(-0.45, y), QPointF(0.3, -y), QPointF(0.85, -y)]))
+            p.drawPolyline(QPolygonF([QPointF(0.6, -y - 0.25), QPointF(0.88, -y), QPointF(0.6, -y + 0.25)]))
     elif sign == 'speaker':
         strokes(QPen(ink, 0.15))
         p.drawRoundedRect(QRectF(-0.58, -0.95, 1.16, 1.9), 0.18, 0.18)

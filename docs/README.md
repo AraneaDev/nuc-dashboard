@@ -11,7 +11,7 @@ Each page answers one question. The [project README](../README.md) is the short 
 ## Use it
 
 - [The pages](use/pages.md): what each of the ten pages shows, and what a tap opens
-- [Music, TV and radio](use/media.md): control TVs, Chromecasts and speakers, and choose the radio stations
+- [Music, TV and radio](use/media.md): control TVs, Chromecasts and speakers, choose the radio stations, and play your own music
 - [The assistant](use/assistant.md): which AI agents work, what they may do, and what they get to see
 - [Reminders, briefing and night](use/reminders.md): what the dashboard says by itself, and when it keeps quiet
 - [The voice](use/voice.md): have reminders, the briefing and alerts read aloud, and choose who speaks

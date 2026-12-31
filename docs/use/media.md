@@ -12,9 +12,9 @@ Tap a station and it plays on the chosen device. A TV that is idle needs a few s
 
 ### Choose your stations
 
-Open Settings, **Radio**, or hold a station on the Remote page.
+Open Settings, **Music**, or hold a station on the Remote page.
 
-![Settings, Radio: fourteen stations, each with a button to remove it](../images/settings-radio.webp)
+![Settings, Music: fourteen stations, each with a button to remove it](../images/settings-radio.webp)
 
 **Add a station** searches the public list of [Radio Browser](https://www.radio-browser.info) by name or by kind of music:
 
@@ -24,9 +24,35 @@ Is your station missing? Give its name and the address of its stream at the bott
 
 ### Listen on the NUC itself
 
-Plug a speaker into the machine the dashboard runs on and choose **NUC** at the top. It plays the same stations, through the output your system uses. Its volume works within the volume of the system. The music stops when the dashboard restarts.
+Plug a speaker into the machine the dashboard runs on and choose **NUC** at the top. It plays the same stations and [your own music](#play-your-own-music), through the output your system uses. Its volume works within the volume of the system. The music stops when the dashboard restarts.
 
 **NUC** also shows with nothing plugged in, as long as the machine has a sound output.
+
+## Play your own music
+
+Have a folder with music, on this machine or on a drive in your network? Open Settings, **Music**, **Your own music**. Tap **Add a folder**, walk to it, tap **Use this one**, and turn on the switch. Then choose **NUC** on the Remote page and tap **Music**.
+
+![Remote, Music: a list of artists with the letters A to Z above it, and the song that plays](../images/remote-music.webp)
+
+- Tap an artist, an album and a song. The rest of the album follows.
+- Slide along the letters to get through a long list.
+- The magnifying glass searches artists, albums and songs. The crossed arrows play what you see in any order.
+
+### Which folders to choose
+
+It expects folders like `Artist/Album/Artist - Title.mp3`. Choose the folder that holds the artists. A folder with a folder for each song becomes one list. You can add six folders, and each one can hold MP3, FLAC, Ogg, Opus, M4A, AAC, WAV and WMA files.
+
+Folders with samples or backups in between? Give their names under **Leave out folders with these names**.
+
+A drive in your network has to be mounted by your system first. The dashboard opens files the way any program on this machine does.
+
+### How it finds new music
+
+The first look takes about a minute for 30,000 songs on a network drive, and then you can start. After that it reads what the files say about themselves, for the order of the songs on an album. That can take a few hours, and goes on by itself after a restart.
+
+It looks for new music at night. **Look again** does it now. When the drive is off, the list stays, and songs play again once the drive is back. Your files are only read, never changed.
+
+Your own music plays on this machine only, not on a TV or another speaker.
 
 ## Use a TV remote
 

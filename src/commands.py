@@ -96,6 +96,11 @@ class Commands:
             ('read', "voice", "How the voice stands, and the ones to choose from", self._voice),
             ('change', "voice test", "Let the chosen voice say something", self._voice_test),
             ('act', "voice install", "Download what the chosen voice needs", self._voice_install),
+            ('read', "music", "Your own music: how many songs there are, and where they come from", self._music),
+            ('read', "music find <words...>", "Look for artists, albums and songs", self._music_find),
+            ('change', "music play <words...>", "Play an artist, an album or a song on this machine's speaker", self._music_play),
+            ('change', "music shuffle [words...]", "The same in any order; without words, everything", self._music_shuffle),
+            ('change', "music look", "Look for new music in the folders now", self._music_look),
             ('change', "speedtest", "Measure the internet connection", self._speedtest),
             ('act', "container <start|stop|restart> <name>", "Start, stop or restart a container", self._container),
             ('act', "service restart <name>", "Restart one of the services the dashboard watches", self._service),
@@ -106,7 +111,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'voice') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'voice', 'music') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -462,6 +467,39 @@ class Commands:
         self._app.light()
         QTimer.singleShot(0, self._app.assistant.open_briefing)       # The sheet returns only when it closes
         return "The briefing is on the screen", None
+
+    def _music_there(self):
+        library = self._app.library
+        if not library.enabled:
+            raise Refused("Your own music is off. Turn it on in Settings, Music, or with “nucdash set music.enabled on”"
+                          + ("." if library.shelves else ", and give it a folder there or with “set music.folders”."))
+        return library
+
+    def _music(self):
+        library = self._app.library
+        text = [library.state] + [f"{name}: {path}" for name, path in library.shelves]
+        return "\n".join(text), {'state': library.state, 'songs': library.count, 'enabled': library.enabled, 'folders': [n for n, _ in library.shelves]}
+
+    def _music_find(self, *words):
+        rows = self._music_there().browse(('search', " ".join(words))).rows
+        if not rows:
+            raise Refused(f"There is nothing like “{' '.join(words)}”.")
+        return "\n".join(f"{r.name} ({r.note})" if r.note else r.name for r in rows[:30]), [{'name': r.name, 'about': r.note} for r in rows[:30]]
+
+    def _music_play(self, *words, shuffle=False):
+        library, words = self._music_there(), " ".join(words)
+        name = library.match(words)[0] if words else "everything"
+        count = self._app.play_music(('search', words) if words else (), 0, shuffle)
+        if not count:
+            raise Refused(f"There is nothing like “{words}”." if words else "There is no music yet.")
+        return f"{'Shuffling' if shuffle else 'Playing'} {name}" + (f", {count:,} songs" if count > 1 else ""), None
+
+    def _music_shuffle(self, *words):
+        return self._music_play(*words, shuffle=True)
+
+    def _music_look(self):
+        self._music_there().look()
+        return "Looking. “nucdash music” says how it stands.", None
 
     def _voice(self):
         voice = self._app.voice
