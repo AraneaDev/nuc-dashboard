@@ -8,6 +8,7 @@ calendars, photos) runs on side threads, so a slow answer never holds up the liv
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime
 
@@ -23,11 +24,15 @@ from logic.network import NetworkMonitor
 from logic.sites import SiteMonitor, read_sites
 from logic.system import SystemMonitor
 from logic.usage import UsageMonitor
+from pagebook import PageBook
 from photos import Photos
+from readings import Probes, charted, value, wanted
+from views import Block
+from views import read as read_view
 
 from .alert_service import AlertRecord, AlertService
 from .external_data import ExternalDataService
-from .history_manager import HistoryManager
+from .history_manager import HISTORY_LENGTH, HistoryManager
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +67,10 @@ class DataWorker(QThread):
         self.sites = SiteMonitor()
         self.calendar = CalendarMonitor(calendars or CalendarBook(""))
         self.photos = photos or Photos("")
+        self.probes = Probes()
+        self.open_page = ""                                 # Its id, set by the window; a hidden page is read for while it is open
         self.history = HistoryManager(self.db, coins=self._coins())
+        self._charted: dict[str, deque] = {}                # The last ten minutes of what stands on people's charts
 
         self._cycle = 0
         self._threads: dict[str, threading.Thread] = {}     # Side threads by what they do
@@ -115,12 +123,33 @@ class DataWorker(QThread):
             self._aside('calendars', self.calendar.refresh)
         if self.photos.due:
             self._aside('photos', self.photos.refresh)
+        self.probes.refresh(self._readings())
 
     def _coins(self) -> tuple[str, ...]:
         return coins(self.config.get_nested('crypto', 'coins'))
 
     def _sites(self) -> list[tuple[str, str]]:
         return read_sites(self.config.get_nested('sites', 'list'))
+
+    def _blocks(self) -> list[Block]:
+        """What stands on the views that turn by, and on the one that is open."""
+        book = PageBook(self.config)
+        hidden = set(book.hidden) - {self.open_page}
+        return [b for page in book.own if page.blocks and page.id not in hidden for b in read_view(page.blocks)]
+
+    def _readings(self) -> set[str]:
+        return wanted(self._blocks())
+
+    def _follow_readings(self, snapshot: dict):
+        """Keep what stands on a chart and has no history of its own. The snapshot gets the last ten minutes."""
+        now = {name: value(name, snapshot).number for name in sorted(charted(self._blocks()))}
+        self._charted = {name: self._charted.get(name, deque(maxlen=HISTORY_LENGTH)) for name in now}
+        for name, number in now.items():
+            self._charted[name].append(number)
+        snapshot['reading_history'] = {name: list(series) for name, series in self._charted.items()}
+        known = {name: number for name, number in now.items() if number is not None}
+        if known and self.db and self._now(EVERY_MINUTE):
+            self.db.save_readings(known)
 
     # -- in the loop -------------------------------------------------------------------
     def _now(self, cycles: int) -> bool:
@@ -232,6 +261,7 @@ class DataWorker(QThread):
             'docker': self.docker_mgr.available, 'coins': self._coins(), 'fx_history_api': get('fx_history'),
             'coin_histories': {coin: get(f'{coin}_history') or self.history.prices(coin) for coin in self._coins()},
             'usage': self.usage.snapshot(), 'calendar': self.calendar.snapshot(), 'sites': self.sites.snapshot(self._sites()),
+            'readings': self.probes.snapshot(), 'readable': self.probes.there,
         }
 
     # -- the loop ----------------------------------------------------------------------------
@@ -245,7 +275,9 @@ class DataWorker(QThread):
                 self._collect_details()
                 self._start_side_threads()
                 self._keep_downloads()
-                self.data_ready.emit(self._snapshot())
+                snapshot = self._snapshot()
+                self._follow_readings(snapshot)
+                self.data_ready.emit(snapshot)
                 self._cycle += 1
             except Exception as e:
                 logger.error(f"Error in DataWorker loop: {e}", exc_info=True)

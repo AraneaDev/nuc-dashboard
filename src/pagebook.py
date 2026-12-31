@@ -8,6 +8,7 @@ Pages go by their id here and in the config. The number a page has in the pager 
 dashboard runs. Setters check first and raise Refused in plain words; saving is up to the caller.
 """
 
+import json
 import re
 from dataclasses import dataclass, replace
 
@@ -25,6 +26,7 @@ class Page:
     seconds: int | None = None     # None: as long as pages usually stay; 0: only when someone opens it
     layout: str = ""               # For pages made of widgets: AI, and the ones people made
     widgets: tuple = ()            # A widget's id for each place, "" where there is none
+    blocks: str = ""               # For a view: its blocks as JSON (views.py reads them)
 
 
 @dataclass(frozen=True)
@@ -116,9 +118,13 @@ class PageBook:
             entry = entry if isinstance(entry, dict) else {}
             page, name, layout, widgets = (entry.get(k) for k in ('id', 'name', 'layout', 'widgets'))
             if isinstance(page, str) and re.fullmatch(r"[a-z][a-z0-9-]*", page) and page not in self._built_in \
-                    and isinstance(name, str) and name.strip() and layout in LAYOUTS:
-                found[page] = Page(page, name.strip()[:LONGEST_NAME], None, layout,
-                                   self._fill(widgets if isinstance(widgets, list) else [], layout))
+                    and isinstance(name, str) and name.strip():
+                name, blocks = name.strip()[:LONGEST_NAME], entry.get('blocks')
+                if isinstance(blocks, list):
+                    shown = tuple(b['widget'] for b in blocks if isinstance(b, dict) and isinstance(b.get('widget'), str) and b['widget'] in WIDGETS)
+                    found[page] = Page(page, name, None, "", shown, json.dumps(blocks, ensure_ascii=False))
+                elif isinstance(layout, str) and layout in LAYOUTS:
+                    found[page] = Page(page, name, None, layout, self._fill(widgets if isinstance(widgets, list) else [], layout))
         return list(found.values())[:MOST_OWN]
 
     @staticmethod
@@ -352,7 +358,8 @@ class PageBook:
 
     # -- pages people make -------------------------------------------------------------
     def _keep_own(self, pages: list[Page]):
-        self._set('own', [{'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in pages])
+        self._set('own', [{'id': p.id, 'name': p.name, 'blocks': json.loads(p.blocks)} if p.blocks else
+                          {'id': p.id, 'name': p.name, 'layout': p.layout, 'widgets': list(p.widgets)} for p in pages])
 
     def ask_own(self, text) -> Page:
         """Like ask(), but Refused for a page that came with the dashboard."""

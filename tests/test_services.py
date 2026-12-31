@@ -163,6 +163,23 @@ class TestWorker:
         worker._threads['slow'].join(5)
         assert started == [1, 1]
 
+    def test_readings_for_the_views_that_show(self, worker):
+        def view(page, kind, read):
+            return {'id': page, 'name': page, 'blocks': [{'type': kind, 'read': read, 'at': [1, 1, 3, 2]}]}
+        worker.config.set_nested('ui', 'own', value=[view('nas', 'chart', "ping"), view('box', 'chart', "cpu"), view('off', 'text', "service ssh"),
+                                                     {'id': 'bad', 'name': "Bad", 'blocks': [7, {'type': "x", 'at': [1, 1, 1, 1]}]}])
+        worker.config.set_nested('ui', 'hidden', value=['off'])
+        worker.probes = MagicMock(there={}, **{'snapshot.return_value': {}})
+        worker._latest.update(cpu=5.0, ping=True, ping_latency=12.5)
+        for worker._cycle in range(31):
+            found = worker._snapshot()
+            worker._follow_readings(found)
+        assert [c.args[0] for c in worker.db.save_readings.call_args_list] == [{'ping': 12.5}] * 2       # Once a minute, and never the processor
+        assert found['reading_history'] == {'ping': [12.5] * 31}
+        assert worker._readings() == set()
+        worker.open_page = 'off'                     # A hidden page that someone opens is alive too
+        assert worker._readings() == {"service ssh"}
+
     def test_it_stops_when_asked(self, worker, qtbot):
         worker._start_side_threads = worker.check_updates = lambda: None
         with qtbot.waitSignal(worker.data_ready, timeout=5000):

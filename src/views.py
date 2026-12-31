@@ -9,6 +9,7 @@ import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 import readings
 from pagebook import WIDGETS, Refused
@@ -236,6 +237,7 @@ def kept(text: str, data: dict, button: Button) -> list[dict]:
     return [{**entry, 'at': list(block.at)} for entry, block in zip(_load(text)['blocks'], check(text, data, button).blocks, strict=True)]
 
 
+@lru_cache(maxsize=32)
 def read(text: str) -> tuple[Block, ...]:
     """The blocks that the config kept. One that makes no sense any more says so in its place."""
     entries = _load(text)
