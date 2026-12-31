@@ -24,9 +24,15 @@ Pull down the shade, tap **Arrange**, and add a page. Choose a layout, then a wi
 
 **Arrange** also has the order of all pages, how long each one stays, and which one is the main page. The dashboard starts with that page and comes back to it. A page with the time "only when opened" doesn't turn up by itself; hidden pages leave the bar as well.
 
-System, Controls, Containers, Network, Logs and AI share one name in the bar: **Server**. Tap it for their own names, and the arrow for the others. The word turns amber or red when something on one of those pages needs attention. To put a page there or take it out, tap it in **Arrange**. A swipe comes past all pages, one after the other.
+## Groups in the bar
+
+System, Controls, Containers, Network, Logs and AI share one name in the bar: **Server**. Tap it for their own names, and the arrow for the others. The word turns amber or red when something on one of those pages needs attention. A swipe comes past all pages, one after the other.
 
 ![Containers: the bar shows an arrow back and the names of the pages under Server](../images/containers.webp)
+
+You can have four groups. In **Arrange**, open **Groups** to add one, give it another name or delete it. To put a page in a group or take it out, tap that page. The pages of a deleted group go back in the bar.
+
+Server is a group like the others: rename it, or delete it when you want all names in the bar. A group with one page shows the name of that page.
 
 Holding the bar with the names of the pages opens **Arrange** as well. Carry a page there to another place.
 
@@ -34,8 +40,11 @@ Holding the bar with the names of the pages opens **Arrange** as well. Carry a p
 
 ```bash
 scripts/nucdash widgets
-scripts/nucdash page group ai off      # AI in the bar itself
-scripts/nucdash page move server 2     # All pages under Server
+scripts/nucdash group add Reading news calendar
+scripts/nucdash group list
+scripts/nucdash page group markets reading
+scripts/nucdash page group ai none     # AI in the bar itself
+scripts/nucdash page move reading 2    # All pages of the group
 scripts/nucdash page add Kitchen quarters clock weather note sites
 scripts/nucdash page time news 5m
 scripts/nucdash page main calendar

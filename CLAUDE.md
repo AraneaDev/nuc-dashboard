@@ -236,9 +236,10 @@ long press. On News only the words open a story, so the photo is free to swipe o
 
 The phone turns through them in the same order (`shown` in its state).
 
-The pages in `PageBook.group` share one name in the bar, Server (`ui.server` in the config; System, Controls, Containers, Network, Logs and AI unless someone chose others).
-On one of them `NavRail.items` is an arrow back and their names; elsewhere it has `GROUP` in their place. `PageBook.order` keeps them together, so a swipe comes past them
-in one go, and trouble on one of them colours the name. The phone turns through the same order without groups.
+Pages can stand in groups (`PageBook.groups`, at most four), which share one name in the bar. Server is the first, with System, Controls, Containers, Network, Logs
+and AI; it is read from the older `ui.server` until someone changes a group, and then everything goes into `ui.groups`. A page is in one group at most, Home in none, and no page and group share a name.
+On a page of a group `NavRail.items` is an arrow back and the names of that group; elsewhere group number k stands there as `GROUP - k`. `PageBook.order` keeps each group together, so a swipe comes past it
+in one go, and trouble on one of its pages colours the name. The phone turns through the same order without groups. On screen they are arranged in `dialogs/arrange.py` and `dialogs/groups.py`.
 
 Pages go by id (`news`) in the config, the phone API and the commands; `PageBook` in `pagebook.py` is the only place
 that reads or changes their order, time and main page. A page's number is its place in `PageBook.ids` and only counts
@@ -438,7 +439,7 @@ DashboardApp.update_ui
 - `alerts`: CPU/RAM/disk/temp thresholds
 - `throttle`: Per-source intervals
 - `display`: Seconds per page (`rotation_interval`), `story_seconds`, `hold_minutes`, `paused`
-- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `server` (the pages under Server), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
+- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `groups` (id, name and pages of each; `server` held the pages under Server when that was the only one), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
 - `night`: Night mode on/off, start and end hour, idle minutes
 - `assistant`: `remarks`, `briefing` and `ai` (let the agent help), each on or off
 - `reminders`: `before`, minutes an appointment shows ahead (0 = not)
