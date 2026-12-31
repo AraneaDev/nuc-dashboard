@@ -65,6 +65,7 @@ from ui.board import (
     Backdrop,
     CalendarPage,
     ContainersPage,
+    ControlsPage,
     HomePage,
     LogsPage,
     MarketsPage,
@@ -361,12 +362,14 @@ class DashboardApp(QMainWindow):
 
         self.logs_page = LogsPage()
         self.logs_page.entry_requested.connect(lambda title, text: LogDialog(title, text, self).exec())
-        self.logs_page.restart_docker_requested.connect(self.restart_docker)
-        self.logs_page.update_requested.connect(self.start_system_update)
-        self.logs_page.settings_requested.connect(self.show_settings)
-        self.logs_page.restart_app_requested.connect(self.restart_app)
-        self.logs_page.reboot_requested.connect(lambda: self.pin_given() and self.reboot())
-        self.logs_page.shutdown_requested.connect(lambda: self.pin_given() and self.shut_down())
+
+        self.controls_page = ControlsPage()
+        self.controls_page.restart_docker_requested.connect(self.restart_docker)
+        self.controls_page.update_requested.connect(self.start_system_update)
+        self.controls_page.settings_requested.connect(self.show_settings)
+        self.controls_page.restart_app_requested.connect(self.restart_app)
+        self.controls_page.reboot_requested.connect(lambda: self.pin_given() and self.reboot())
+        self.controls_page.shutdown_requested.connect(lambda: self.pin_given() and self.shut_down())
 
         self.ai_page = OwnPage(self.book.pages['ai'], self.thresholds, fixed=True)
         self.ai_page.wanted.connect(self._open_from_widget)
@@ -379,6 +382,7 @@ class DashboardApp(QMainWindow):
         self.pages = [
             self.home_page, self.remote_page, self.system_page, self.containers_page, self.network_page,
             self.markets_page, self.news_page, self.logs_page, self.ai_page, self.calendar_page,
+            self.controls_page,
         ]
         for page in self.pages:
             self.stack.addWidget(page)

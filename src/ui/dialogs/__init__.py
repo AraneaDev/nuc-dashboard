@@ -9,7 +9,6 @@ from .away import AwayCodeDialog, AwayDialog
 from .calendar import CalendarDialog, CalendarsDialog, DayDialog
 from .confirm import ConfirmDialog
 from .container import ContainerDialog, LogDialog
-from .controls import ControlsDialog
 from .crypto import CryptoDetailDialog
 from .desk import NoteDialog, SitesDialog, TimerDialog
 from .find import PlaceDialog, StationDialog
@@ -39,7 +38,6 @@ __all__ = [
     'CalendarsDialog',
     'ConfirmDialog',
     'ContainerDialog',
-    'ControlsDialog',
     'CryptoDetailDialog',
     'DayDialog',
     'FolderDialog',

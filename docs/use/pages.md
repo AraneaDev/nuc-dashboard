@@ -16,6 +16,12 @@ The sentence at the bottom left tells whether anything needs you. A tap on it, o
 
 The chart goes back 10 minutes, 24 hours or 7 days. Tap a figure for the details, or the bottom line for every busy program.
 
+## Controls
+
+![Controls: how many updates wait, and six tiles for updates, restarts, settings and power](../images/controls.webp)
+
+Install updates, restart Docker, the dashboard or the whole machine, or shut it down. Each asks first, and rebooting and shutting down also ask for your PIN if you set one.
+
 ## Containers
 
 ![Containers: twelve names in two columns, the stopped one first](../images/containers.webp)
@@ -44,7 +50,7 @@ One story at a time from 17 feeds about the world, technology and AI. Tap the he
 
 ![Logs: lines of the system journal, with a bar beside warnings and errors](../images/logs.webp)
 
-The journal of the system. Lines that say the same stand together as one row. **Controls** has the updates and the restarts.
+The journal of the system. Lines that say the same stand together as one row.
 
 ## Calendar
 

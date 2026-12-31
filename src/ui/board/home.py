@@ -30,7 +30,7 @@ from .kit import (
     weather_text,
     wind_text,
 )
-from .status import CONTAINERS, LOGS, NETWORK, SYSTEM, assess, verdict
+from .status import CONTAINERS, CONTROLS, NETWORK, SYSTEM, assess, verdict
 
 # The figures you can have along the bottom, and the page each one opens
 Choice = namedtuple('Choice', "name page")
@@ -38,7 +38,7 @@ FIGURES = {
     'cpu': Choice("Processor", SYSTEM), 'ram': Choice("Memory", SYSTEM), 'disk': Choice("Disk", SYSTEM),
     'containers': Choice("Containers", CONTAINERS), 'heat': Choice("Temperature", SYSTEM),
     'down': Choice("Download", NETWORK), 'up': Choice("Upload", NETWORK),
-    'connections': Choice("Connections", NETWORK), 'updates': Choice("Updates", LOGS),
+    'connections': Choice("Connections", NETWORK), 'updates': Choice("Updates", CONTROLS),
 }
 USUAL_FIGURES = ['cpu', 'ram', 'disk', 'containers']
 SHOWN_FIGURES = len(USUAL_FIGURES)

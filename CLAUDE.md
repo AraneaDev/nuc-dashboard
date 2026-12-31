@@ -115,7 +115,7 @@ src/
     ├── pointer.py       # The pointer of a phone used as trackpad
     ├── boot.py          # Start screen
     ├── alerts.py        # AlertOverlay (toasts, in turn) and Notices (past ones)
-    ├── board/           # The ten pages and their parts (see below)
+    ├── board/           # The eleven pages and their parts (see below)
     ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
     └── templates/       # Phone app: mobile.html, sw.js, manifest.json
 install.sh               # Installs, updates and removes the service; piped from the internet it fetches the program first
@@ -129,7 +129,7 @@ scripts/
 └── make-certs.sh        # Local CA and certificate for the phone app
 ```
 
-### UI Carousel (10 pages, big and calm)
+### UI Carousel (11 pages, big and calm)
 The owner asked for one large main item per page, big type, few or no boxes and details on tap. Type sits
 straight on the "Black Signal" wallpaper of their desktop theme
 ([AraneaDev/aranea-desktop](https://github.com/AraneaDev/aranea-desktop)), whose colours are in `theme.py`:
@@ -149,9 +149,10 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 4 Network | `network.py` | Down and up figures, traffic chart (same ranges), addresses, speed test |
 | 5 Markets | `markets.py` | One large quote with its chart, the quotes to choose from (up to three coins and the euro), a crypto headline |
 | 6 News | `news.py` | One story at a time over its full-screen photo, 30 s each, with the next three to tap |
-| 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`), pending updates, `ControlsDialog`. Only when opened |
+| 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`). Only when opened |
 | 8 AI | `own.py` | What is left of the AI agents' limits, the server and a clock: a page of widgets that can't be changed |
 | 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
+| 10 Controls | `machine.py` | Whether updates wait, and six tiles: updates, restarts, Settings, power. All but Settings ask first. Only when opened |
 
 People can add up to four pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
 widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
@@ -230,7 +231,7 @@ long press. On News only the words open a story, so the photo is free to swipe o
 
 The phone turns through them in the same order (`shown` in its state).
 
-The pages in `PageBook.group` share one name in the bar, Server (`ui.server` in the config; System, Containers, Network, Logs and AI unless someone chose others).
+The pages in `PageBook.group` share one name in the bar, Server (`ui.server` in the config; System, Controls, Containers, Network, Logs and AI unless someone chose others).
 On one of them `NavRail.items` is an arrow back and their names; elsewhere it has `GROUP` in their place. `PageBook.order` keeps them together, so a swipe comes past them
 in one go, and trouble on one of them colours the name. The phone turns through the same order without groups.
 
@@ -285,8 +286,8 @@ The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. R
 through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
 
 ### Page turning
-Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media and Logs
-only show when opened unless someone gives them one. The dashboard starts with the main page and returns to it when a
+Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media, Logs and
+Controls only show when opened unless someone gives them one. The dashboard starts with the main page and returns to it when a
 hold ends, and with `between` on also between all other pages. Any touch, or a page chosen
 on the phone, holds the page for `hold_minutes`; a story someone taps is held as long. The shade can pause it for good. The kiosk never opens
 other programs: there is no way back from them.

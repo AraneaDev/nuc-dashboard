@@ -9,7 +9,7 @@ from pagebook import PageBook, Refused
 SECTIONS = {
     'home': ('system', 'weather'), 'remote': ('remote',), 'system': ('system',), 'containers': ('containers',),
     'network': ('network',), 'markets': ('markets', 'crypto_news'), 'news': ('news',), 'logs': ('logs',),
-    'ai': ('usage', 'system'), 'calendar': ('calendar',),
+    'ai': ('usage', 'system'), 'calendar': ('calendar',), 'controls': ('system',),
 }
 WIDGET_SECTIONS = {
     'usage': ('usage',), 'status': ('system',), 'weather': ('weather',), 'containers': ('containers',), 'news': ('news',),
