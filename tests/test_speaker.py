@@ -1,4 +1,6 @@
 """The machine's own speaker: radio that starts, drops and comes back, and its place among the cast devices. Nothing sounds."""
+import importlib
+import inspect
 import json
 
 import pytest
@@ -8,6 +10,7 @@ from cast import CastHub
 from speaker import HERE, PAUSES, STALL_S, START_S, STEADY_S, Speaker
 from tests.app import SPEAKER, make_app
 
+REAL_PLAYER = speaker.Player       # Before conftest.py puts it away
 URL = "https://x/groove.mp3"
 
 
@@ -62,6 +65,14 @@ def here(qapp, tmp_path, monkeypatch):
     hub.wait, hub.player, hub.speaker = wait, s._player, s
     hub.now = lambda: next((d for d in hub.devices() if d.id == HERE), None)
     return hub
+
+
+@pytest.mark.parametrize("stand_in", ["test_speaker", "test_voice"])
+def test_the_stand_ins_are_like_the_real_player(stand_in):
+    """One that took other things hid a crash of the voice."""
+    there = importlib.import_module(f"tests.{stand_in}").Player
+    for name, method in inspect.getmembers(there, inspect.isfunction):
+        assert list(inspect.signature(method).parameters) == list(inspect.signature(getattr(REAL_PLAYER, name)).parameters), name
 
 
 class TestPlaying:

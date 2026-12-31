@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -40,6 +41,16 @@ def nobody(tmp_path):
     """A config of someone who chose nothing yet."""
     ConfigManager.reset_instance()
     return ConfigManager(str(tmp_path / "new" / "config.json"))
+
+
+def test_a_mistake_behind_a_button_does_not_end_the_program(tmp_path):
+    """In a program of its own, as pytest catches such things itself."""
+    script = ("import sys; sys.path.insert(0, 'src'); import main; from PyQt6.QtCore import QCoreApplication, QTimer; "
+              "sys.excepthook = main.stay_up; app = QCoreApplication([]); QTimer.singleShot(0, lambda: 1 / 0); "
+              "QTimer.singleShot(50, lambda: (print('still here'), app.quit())); app.exec()")
+    ran = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, timeout=60,
+                         env={**os.environ, 'NUCDASH_HOME': str(tmp_path), 'QT_QPA_PLATFORM': 'offscreen'})
+    assert ran.returncode == 0 and "still here" in ran.stdout and "ZeroDivisionError" in ran.stderr
 
 
 class TestSettingsFile:

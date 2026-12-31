@@ -299,7 +299,7 @@ class Voice(QObject):
     def _play(self, path: str, kind: str):
         if not self._player:
             try:
-                self._player = speaker.Player(self._ended, lambda: None)
+                self._player = speaker.Player(self._ended, self._ended, lambda: None)
             except ImportError as e:
                 logger.warning(f"No sound on this machine: {e}")
                 self._waiting.clear()
