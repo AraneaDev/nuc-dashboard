@@ -9,6 +9,7 @@ import argparse
 import contextlib
 import logging
 import os
+import signal
 import sys
 import time
 from datetime import UTC, datetime
@@ -135,7 +136,7 @@ HOME_SCRIM = 0.0           # Wallpaper at full strength on Home
 PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
-HELLO_AFTER_MS, HELLO_AGAIN_S, JUST_STARTED_S = 2500, 600, 900      # When the voice says that it is there again
+HELLO_AGAIN_S, JUST_STARTED_S = 600, 900      # When the voice says that it is there again
 A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
 LAST_WORDS = {"Rebooting…": lines.REBOOTING, "Shutting down…": lines.SHUTTING_DOWN}      # Said before it happens
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
@@ -840,7 +841,7 @@ class DashboardApp(QMainWindow):
         """The power sheet."""
         dialog = SystemControlDialog(self.sys_control, self)
         dialog.restart_app.connect(self.restart_app)
-        dialog.quit_app.connect(self.close)
+        dialog.quit_app.connect(self.leave)
         dialog.exec()
 
     def show_news_detail(self, article_data):
@@ -939,7 +940,7 @@ class DashboardApp(QMainWindow):
                 sorted(sheets, key=lambda s: s.layer)[-1].dismiss()
             return
         if event.key() == Qt.Key.Key_Q:
-            self.close()
+            self.leave()
         elif event.key() == Qt.Key.Key_S:
             self.show_system_menu()
         elif event.key() == Qt.Key.Key_P:
@@ -986,7 +987,15 @@ class DashboardApp(QMainWindow):
         """Leave with the exit code that makes run.sh start again."""
         logger.info("Restarting the dashboard")
         self.exit_code = RESTART
-        self.voice.last_words(lines.RESTARTING, self.close)
+        self._close_after(lines.RESTARTING, "Restarting the dashboard…")
+
+    def leave(self):
+        """Stop the dashboard, after a goodbye."""
+        self._close_after(lines.GOODBYE, "Closing the dashboard…")
+
+    def _close_after(self, line: tuple, message: str):
+        self.alert_overlay.busy(message, message)
+        self.voice.last_words(line, self.close)
 
     def on_settings_saved(self):
         """Someone pressed Save on the Settings sheet."""
@@ -1047,6 +1056,7 @@ class DashboardApp(QMainWindow):
         """Lay the pages out one by one while nobody waits, so the first swipe to each is as quick as the next."""
         if not self._cold:
             self.warm_timer.stop()
+            self._say_hello()       # Only now is it done starting
             return
         self.warm_timer.start(150)
         index = self._cold.pop(0)
@@ -1091,7 +1101,6 @@ class DashboardApp(QMainWindow):
         if first:
             self.boot.finish()
             QTimer.singleShot(600, self._welcome)
-            QTimer.singleShot(HELLO_AFTER_MS, self._say_hello)
             self._cold = list(self.stack.order)
             self.warm_timer.start(1500)
 
@@ -1289,6 +1298,7 @@ def main():
     app.setFont(tabular(QFont(FONT, 13)))
     window = DashboardApp(chosen.window)
     window.show()
+    signal.signal(signal.SIGTERM, lambda *_: window.leave())       # systemd stops the dashboard, or the machine goes down
     code = app.exec() or window.exit_code
     logging.shutdown()
     os._exit(code)  # Leaves without waiting for the web server or a download in progress

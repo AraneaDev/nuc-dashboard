@@ -340,6 +340,9 @@ class TestLines:
         assert gone == [1] and v._playing == 'last'
         v._player.end()
         qtbot.waitUntil(lambda: gone == [1, 2])
+        v.last_words("Bye.", lambda: gone.append(3))
+        assert gone == [1, 2, 3]            # The reboot stops the dashboard too: one goodbye
+        v._left -= 60
         v.night = True
         v.last_words("Bye.", lambda: gone.append(4))
         assert gone[-1] == 4
@@ -480,6 +483,25 @@ class TestWindow:
         app._execute_async_action(lambda: False, "Working…")
         qtbot.waitUntil(lambda: app.voice._playing == 'result')
 
+    def test_hello_comes_when_the_pages_are_ready(self, app, monkeypatch):
+        said = []
+        monkeypatch.setattr(app, '_say_hello', lambda: said.append(len(app._cold)))
+        app._cold = [0, 1]
+        for _ in range(2):
+            app._warm_up()
+            assert said == []
+        app._warm_up()
+        assert said == [0] and not app.warm_timer.isActive()
+
+    def test_quitting_waits_for_the_goodbye(self, app, qtbot, monkeypatch):
+        closed = []
+        monkeypatch.setattr(app, 'close', lambda: closed.append(1))
+        app.voice.refresh()
+        app.leave()
+        assert app.voice._playing == 'last' and not closed
+        app.voice._player.end()
+        qtbot.waitUntil(lambda: closed == [1])
+
     def test_good_night(self, app, monkeypatch):
         app.assistant._look_at_clock()
         monkeypatch.setattr(app, '_check_night', lambda: None)
@@ -497,6 +519,7 @@ class TestWindow:
         assert app.voice._playing == 'last' and not closed
         app.voice._player.end()
         qtbot.waitUntil(lambda: closed == [1])
+        app.voice._left -= 60
         app.sys_control.reboot.reset_mock()
         app.reboot()
         QTest.qWait(100)

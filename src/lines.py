@@ -15,6 +15,7 @@ BACK = ("The dashboard is back.", "I'm back.", "{name} here. The dashboard is re
 RESTARTING = ("The dashboard restarts. One moment.", "One moment, I'll be right back.")
 REBOOTING = ("The server restarts now. It will be back in a few minutes.", "Restarting the server. See you in a few minutes.")
 SHUTTING_DOWN = ("The server shuts down now. Goodbye.", "Shutting down. Until next time.")
+GOODBYE = ("Goodbye.", "Until next time.")
 UPDATED = ("The updates are installed.", "All updates are in.")
 NOT_UPDATED = ("The updates didn't install. The screen says more.",)
 TIMER_OVER = ("Your timer is done.", "Time's up. Your timer is done.", "That was your timer.")
@@ -31,7 +32,7 @@ WELCOME = ("Welcome. Your phone is connected.", "Welcome. I'm {name}, and your p
 DONE = ("That's done.", "All done.", "Finished.")
 FAILED = ("That didn't work. The screen says why.", "I'm afraid that didn't work. The screen says why.")
 GOOD_NIGHT = ("Good night.", "Good night. Sleep well.", "Sleep well.")
-FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN,
+FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN, GOODBYE,
          UPDATED, NOT_UPDATED, NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT)
 MOST_CONTAINERS = 40
 
