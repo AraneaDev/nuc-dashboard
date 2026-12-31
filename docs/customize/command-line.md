@@ -40,6 +40,8 @@ scripts/nucdash page open news
 scripts/nucdash timer 10m
 scripts/nucdash note "Milk and bread"
 scripts/nucdash remote Kitchen volume 30
+scripts/nucdash music play moby
+scripts/nucdash music shuffle
 scripts/nucdash container restart grafana
 scripts/nucdash dark
 ```

@@ -33,6 +33,7 @@ class PhoneLink(QObject):
         bridge.thresholds = app.thresholds
         bridge.container_logs = lambda container: app.docker_mgr.get_container_logs(container, tail=200)
         bridge.devices = app.cast.devices
+        bridge.library = app.library
         bridge.stations = lambda: stations(app.config.get_nested('radio', 'stations'))
 
         bridge.sig_turn.connect(self.screen.turn)
@@ -43,6 +44,7 @@ class PhoneLink(QObject):
         bridge.sig_system_action.connect(self._system)
         bridge.sig_speedtest.connect(app.run_speedtest)
         bridge.sig_remote.connect(self.control_device)
+        bridge.sig_music.connect(lambda place, song, shuffle: app.play_music(place, song, shuffle))
         bridge.sig_chat.connect(self.chat)
         bridge.sig_desk.connect(self.desk)
         bridge.sig_reminder.connect(self.reminder)

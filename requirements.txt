@@ -14,3 +14,4 @@ icalendar>=6,<8
 recurring-ical-events>=3.3,<4
 cryptography>=42
 segno>=1.6,<2
+tinytag>=2.1,<3

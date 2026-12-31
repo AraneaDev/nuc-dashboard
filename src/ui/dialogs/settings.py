@@ -41,6 +41,7 @@ class SettingsDialog(TouchDialog):
     memory_wanted = pyqtSignal()        # What the assistant remembers
     agents_wanted = pyqtSignal()        # Which agents this machine has
     voice_wanted = pyqtSignal()         # What it says aloud, and how
+    music_wanted = pyqtSignal()         # People's own music and its folders
     away_wanted = pyqtSignal()          # Phones away from home
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
 
@@ -59,7 +60,7 @@ class SettingsDialog(TouchDialog):
         self.tabs.addTab(self._assistant_tab(), "Assistant")
         self.tabs.addTab(self._refresh_tab(), "Refresh")
         self.tabs.addTab(self._data_tab(), "Data")
-        self.tabs.addTab(self._radio_tab(), "Radio")
+        self.tabs.addTab(self._music_tab(), "Music")
         phones = PhonesPanel(self.pairing)
         phones.away_wanted.connect(self.away_wanted.emit)
         self.tabs.addTab(phones, "Phones", scroll=True)
@@ -346,7 +347,7 @@ class SettingsDialog(TouchDialog):
         self._where = place
         self.place_button.setText((place['name'] or f"{place['latitude']}, {place['longitude']}") if place else "Choose a place")
 
-    def _radio_tab(self):
+    def _music_tab(self):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
@@ -367,6 +368,9 @@ class SettingsDialog(TouchDialog):
         self.station_reset.clicked.connect(lambda: self._show_stations(list(STATIONS)))
         row.addWidget(self.station_add, 1)
         row.addWidget(self.station_reset, 1)
+        self.own_music = button("Your own music")
+        self.own_music.clicked.connect(self.music_wanted.emit)
+        row.addWidget(self.own_music, 1)
         v.addLayout(row)
         return page
 
@@ -385,7 +389,7 @@ class SettingsDialog(TouchDialog):
             self._station_grid.addWidget(row, i // 3, i % 3)
         self.station_add.setEnabled(len(found) < MOST)
         self.station_reset.setEnabled(found != STATIONS)
-        self.stations_state.setText(f"{len(found)} of at most {MOST}. Hold a station on the Remote page to put it elsewhere." if found else
+        self.stations_state.setText(f"{len(found)} of at most {MOST} radio stations. Hold a station on the Remote page to put it elsewhere." if found else
                                     "None left. Saved like this, the standard list comes back.")
         self._look()
 

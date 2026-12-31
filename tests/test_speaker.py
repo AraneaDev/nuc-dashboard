@@ -14,8 +14,8 @@ URL = "https://x/groove.mp3"
 class Player:
     """A stand-in for Qt's player that goes on as far as a test says."""
 
-    def __init__(self, on_broken, on_outputs):
-        self.on_broken, self.on_outputs = on_broken, on_outputs
+    def __init__(self, on_broken, on_ended, on_outputs):
+        self.on_broken, self.on_ended, self.on_outputs, self.held = on_broken, on_ended, on_outputs, False
         self.opened, self.at, self.level, self.outputs = [], 0, None, True
 
     def has_output(self):
@@ -23,7 +23,13 @@ class Player:
 
     def open(self, url):
         self.opened.append(url)
-        self.at = 0
+        self.at, self.held = 0, False
+
+    def pause(self):
+        self.held = True
+
+    def go_on(self):
+        self.held = False
 
     def close(self):
         self.at = 0

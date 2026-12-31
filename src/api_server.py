@@ -61,6 +61,7 @@ DESK_ACTIONS = {'timer': int, 'add': int, 'pause': None, 'resume': None, 'stop':
 LIVE_S, STILL_THERE_S = 0.1, 10      # How often a phone's live connection looks for news, and says that it still is there
 # What asks for the PIN when a phone is away: everything that interrupts the server, or leaves nobody to come home to
 PIN_CONTAINER, PIN_CONTROL, PIN_SCREEN = {'stop', 'restart'}, {'quit', 'restart'}, {'tap'}     # A tap can press any button
+MUSIC_ROWS = 200             # At a time to a phone
 LONGEST_MESSAGE = 4000       # To the assistant
 
 
@@ -76,6 +77,7 @@ class RemoteBridge(QObject):
     sig_container_action = pyqtSignal(str, str)     # One of CONTAINER_ACTIONS, container id
     sig_speedtest = pyqtSignal()
     sig_remote = pyqtSignal(str, str, str)  # Device id, one of REMOTE_ACTIONS, value
+    sig_music = pyqtSignal(tuple, int, bool)    # A place in the library, a song in it or 0, and whether to shuffle
     sig_chat = pyqtSignal(str, dict)        # One of CHAT_ACTIONS and its body
     sig_desk = pyqtSignal(str, object)      # One of DESK_ACTIONS and what goes with it
     sig_reminder = pyqtSignal(str, dict)    # One of REMINDER_ACTIONS and its body
@@ -95,6 +97,7 @@ class RemoteBridge(QObject):
         self.thresholds = dict
         self.container_logs = None
         self.devices = list   # TVs and speakers that are on
+        self.library = None   # People's own music, set by the app
         self.stations = list  # Radio: names and addresses
         self.kiosk_page = 0
         self.screen = {}            # ScreenRemote.state()
@@ -147,6 +150,7 @@ class ApiServerThread(QThread):
         self._dashboard_routes()
         self._assistant_and_desk_routes()
         self._photo_routes()
+        self._music_routes()
         self._away_routes()
 
     @staticmethod
@@ -459,6 +463,46 @@ class ApiServerThread(QThread):
             except Refused as e:
                 raise HTTPException(422, str(e)) from None
             return {"status": "ok"}
+
+    def _music_routes(self):
+        def library():
+            if not self.bridge.library or not self.bridge.library.enabled:
+                raise HTTPException(404, "Your own music is off")
+            return self.bridge.library
+
+        def place_of(value) -> tuple:
+            if not isinstance(value, list) or len(value) > 3 or not all(isinstance(v, str) and len(v) <= 300 for v in value):
+                raise HTTPException(422, "That place is not right")
+            return tuple(value)
+
+        @self.app.get("/api/music")
+        def browse_music(place: str, start: int = 0):
+            try:
+                where = place_of(json.loads(place))
+            except ValueError:
+                raise HTTPException(422, "That place is not right") from None
+            found = library().browse(where)
+            start = max(0, start)
+            return {'name': found.name, 'about': found.about, 'total': len(found.rows), 'rows': [
+                {'name': r.name, 'note': r.note, 'go': list(r.go), 'song': r.song} for r in found.rows[start:start + MUSIC_ROWS]]}
+
+        @self.app.post("/api/music/play")
+        async def play_music(request: Request):
+            body = await self._body_of(request)
+            place, song = place_of(body.get('place')), body.get('song', 0)
+            library()
+            if type(song) is not int or not 0 <= song < 2 ** 31:
+                raise HTTPException(422, "That song is not right")
+            self.bridge.sig_music.emit(place, song, body.get('shuffle') is True)
+            return {"status": "ok"}
+
+        @self.app.get("/api/music/cover/{song}")
+        def music_cover(song: int):
+            path = library().cover(song) if 0 < song < 2 ** 31 else None
+            if not path:
+                raise HTTPException(404, "There is no cover")
+            with open(path, "rb") as f:
+                return Response(f.read(), media_type="image/jpeg", headers={'Cache-Control': "private, max-age=86400"})
 
     def _photo_routes(self):
         @self.app.get("/api/photos")

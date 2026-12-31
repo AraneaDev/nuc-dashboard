@@ -74,7 +74,8 @@ src/
 ├── memory.py            # What people asked the assistant to remember
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
 ├── device.py            # Device: what the Remote page knows of a TV or speaker
-├── speaker.py           # Speaker: radio on this machine's own output, in CastHub's list as `here`
+├── speaker.py           # Speaker: radio and people's own music on this machine's own output, in CastHub's list as `here`
+├── music.py             # Library: people's own music, its index and what stands where in it
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
 ├── voices.py            # The voices to choose from, and downloading one
 ├── tvremote.py          # TvRemote: Android TV remote control and its pairing
@@ -86,6 +87,7 @@ src/
 │   ├── usage.py         # What is left of the AI agents' limits (UsageMonitor)
 │   ├── sites.py         # Are people's websites up? (SiteMonitor)
 │   ├── coins.py         # The coins people follow: names, tickers, quotes
+│   ├── shelves.py       # A folder with music, as a line in the settings
 │   ├── radio.py         # Radio stations: the standard ones and finding others
 │   ├── news.py          # News feeds, choosing stories, article text
 │   └── external.py      # InfoManager (weather, crypto, FX; news through news.py)
@@ -295,9 +297,17 @@ Google's TV remote protocol; the TV shows a six-character code once, and the cer
 `~/.nuc-dashboard/tv-*.pem`. Radio starts on its own
 thread (`_start_station`): an idle TV refuses the first request to open its player, so it is asked again after a
 pause; `Device.starting` shows meanwhile and `failed` puts a message on screen. The page's painted controls are in
-`board/controls.py`, the TV remote in `board/tvpanel.py`, station logos in `logic/radio.py`. Stations are chosen on Settings' Radio tab: `StationDialog` searches radio-browser.info
+`board/controls.py`, the TV remote in `board/tvpanel.py`, station logos in `logic/radio.py`. Stations are chosen on Settings' Music tab: `StationDialog` searches radio-browser.info
 and keeps only what every cast device plays. An untouched list is saved as empty, so it improves with the dashboard. The phone has the same
 page through `/api/remote/{device}/{action}`. Tests never touch real devices; don't start or change anything on them without asking.
+
+### People's own music
+`Library` (`music.py`) keeps an index of the folders in `music.folders` in `~/.nuc-dashboard/music.db`; off by default. File names come first, so there is something to
+choose within a minute; what the files say follows one by one on its own thread. New songs are looked for at night, or with `look()`. A folder that is gone or suddenly empty
+is a drive that is off: the index stays. Nothing ever writes in those folders. The screen, the phone (`/api/music`) and the commands walk through the same places,
+tuples such as `('album', band, album)`: `browse(place)` gives the lines, `queue(place, song, shuffle)` what plays. A folder with a folder per song is one flat list.
+`Shelves` (`board/shelves.py`) paints its lines, as there can be thousands. Never open one of these files on the screen's thread: a drive that is off holds it up for a minute, so
+`Speaker._reach` tries each file on a side thread before Qt gets it. Phones get names, notes and covers, never a path. FFmpeg's chatter about each file is silenced (`speaker.hush`).
 
 ### Night mode
 Between `night.start` and `night.end` the screen goes dark after `night.idle_minutes` without a touch
@@ -415,6 +425,7 @@ DashboardApp.update_ui
 - `reminders`: `before`, minutes an appointment shows ahead (0 = not)
 - `sites`: `list`, lines with a name and an address (at most 10)
 - `photos`: `seconds` each photo stays
+- `music`: `enabled`, `folders` (lines with a name and a path, at most six), `skip` (names of folders to leave out)
 - `radio`: `stations`, lines with a name and an address (empty = standard list)
 - `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `server`, `volume`, `appointments`
 - `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
@@ -457,6 +468,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_reminders.py`: Times in words, repeating, being due, appointments
 - `test_assistant.py`: Remarks and their rules, the briefing, the dark screen, memory, looking into problems
 - `test_phone_screen.py`: The phone as a remote control, typing, trackpad, sharing, `/api/live`, and that the page knows the same words
+- `test_music.py`: The index with files made on the spot, walking and searching, the queue, a drive that is off, the phone
 - `test_speaker.py`: Radio on this machine itself, with a stand-in player
 - `test_voice.py`: What is said and when, making it ahead, downloading a voice, speech servers
 - `test_remote.py`: Remote page, cast devices, TV pairing (with stand-ins)

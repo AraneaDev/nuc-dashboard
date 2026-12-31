@@ -43,6 +43,7 @@ from logic.network import NetworkMonitor, run_speedtest
 from logic.radio import find_stations, station_line, stations
 from logic.system import SystemControl, SystemMonitor
 from memory import Memory
+from music import Library
 from night import NightWatch
 from options import value_of
 from pagebook import PageBook, Refused
@@ -88,7 +89,9 @@ from ui.dialogs import (
     CalendarsDialog,
     CryptoDetailDialog,
     DayDialog,
+    FolderDialog,
     LogDialog,
+    MusicDialog,
     NetworkInfoDetailDialog,
     NewsDetailDialog,
     NoteDialog,
@@ -314,15 +317,19 @@ class DashboardApp(QMainWindow):
         self.home_page.place_wanted.connect(self.choose_place)
 
         self.cast = CastHub(self)
+        self.library = Library(self.config, parent=self)
+        self.cast.play_from(self.library)
         self.tv = TvRemote(self)
-        self.remote_page = RemotePage(self.cast, self.tv, lambda: stations(self.config.get_nested('radio', 'stations')))
+        self.remote_page = RemotePage(self.cast, self.tv, lambda: stations(self.config.get_nested('radio', 'stations')), self.library)
+        self.remote_page.music_wanted.connect(self.play_music)
         self.remote_page.photo_changed.connect(self.backdrop.set_photo)
         self.remote_page.stations_moved.connect(self._keep_stations)
-        self.remote_page.stations_wanted.connect(lambda: self.show_settings("Radio"))
+        self.remote_page.stations_wanted.connect(lambda: self.show_settings("Music"))
         self.cast.changed.connect(self._show_playing)
         self.cast.failed.connect(self._remote_failed)
         self.tv.failed.connect(lambda _host, reason: self._remote_failed(reason))
         self.cast.start()
+        self.library.refresh()
 
         self.system_page = SystemPage(thresholds_provider=self.thresholds)
         self.system_page.system_detail_requested.connect(self.show_system_detail)
@@ -560,6 +567,27 @@ class DashboardApp(QMainWindow):
         """The sheet of the voice."""
         VoiceDialog(self.voice, self.config, self.keep_voice, self).exec()
 
+    # ---------------------------------------------------------------- people's own music
+    def play_music(self, place: tuple, song: int = 0, shuffle: bool = False) -> int:
+        """What stands at a place in the library, from this song on. Gives how many songs that is."""
+        songs, at = self.library.queue(place, song, shuffle) if self.library.enabled else ([], 0)
+        if songs:
+            self.cast.play_songs(songs, at)
+        return len(songs)
+
+    def _keep_music(self, key: str, value):
+        self.config.set_nested('music', key, value=value)
+        self.config.save()
+        self.library.refresh()
+
+    def _choose_folder(self) -> str:
+        dialog = FolderDialog(self._load, self)
+        return dialog.path if dialog.exec() else ""
+
+    def show_music(self):
+        """The sheet with the folders."""
+        MusicDialog(self.library, self.config, self._keep_music, self._choose_folder, self).exec()
+
     def choose_widget(self, page: str, place: int):
         """Ask what goes in a place of a page someone made."""
         dialog = WidgetDialog(self.book.pages[page].widgets[place - 1], self._last_data or {}, self,
@@ -597,6 +625,7 @@ class DashboardApp(QMainWindow):
         self.markets_page.set_order(self.config.get_nested('ui', 'quotes'))
         self.remote_page.show_stations()
         self.voice.refresh()
+        self.library.refresh()
         self.rotation.paused = bool(value_of(self.config, 'display.paused'))
         self.rotation.restart()
 
@@ -914,6 +943,7 @@ class DashboardApp(QMainWindow):
         dialog.agents_wanted.connect(self.show_agents)
         dialog.memory_wanted.connect(self.assistant.open_memory)
         dialog.voice_wanted.connect(self.show_voice)
+        dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
         dialog.settings_saved.connect(self.on_settings_saved)
         dialog.exec()
@@ -1140,6 +1170,7 @@ class DashboardApp(QMainWindow):
         logger.info("Dashboard application shutting down")
 
         self.voice.close()
+        self.library.close()
         self.cast.close()
         self.chat.stop()
         self.assistant.close()

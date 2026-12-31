@@ -1,4 +1,5 @@
 """The Remote page, the TV remote and the code that talks to devices. No real device is touched."""
+import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -6,7 +7,9 @@ import pytest
 from PyQt6.QtWidgets import QPushButton
 
 from cast import CastHub, Device, _Listener
+from config import ConfigManager
 from logic import radio
+from music import Library
 from tvremote import APPS, TvRemote
 from ui.board import RemotePage
 
@@ -32,7 +35,7 @@ def hub(qapp):
 
 @pytest.fixture
 def page(hub, tv):
-    page = RemotePage(hub, tv, lambda: radio.stations())
+    page = RemotePage(hub, tv, lambda: radio.stations(), Library(ConfigManager()))
     page._logos.get = page._covers.get = lambda url: None  # Nothing goes online
     page.resize(1280, 656)
     page.show()
@@ -206,8 +209,11 @@ class TestStartingRadio:
 
     def test_asks_again_when_the_player_does_not_open(self, hub, qtbot):
         cast, tries = self.device(hub, opens_at=3)
+        looked, launch = threading.Event(), cast.socket_client.receiver_controller.launch_app
+        cast.socket_client.receiver_controller.launch_app = lambda *a, **k: looked.wait(5) and launch(*a, **k)
         hub.play_station('tv', *radio.STATIONS[0])
         assert hub.devices()[0].starting == "Radio Paradise"
+        looked.set()
         qtbot.waitUntil(lambda: not hub.devices()[0].starting)
         assert len(tries) == 3
         args, kwargs = cast.media_controller.play_media.call_args

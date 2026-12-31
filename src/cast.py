@@ -192,7 +192,9 @@ class CastHub(QObject):
         device = self._devices.get(key)
         if device and device.playing:
             # A live stream can't always pause; stopping it is what was meant
-            if device.can_pause:
+            if key == HERE and device.can_pause:
+                self._speaker.pause()
+            elif device.can_pause:
                 self._do(key, lambda c: c.media_controller.pause(), "pause")
             else:
                 self.stop(key)
@@ -205,10 +207,16 @@ class CastHub(QObject):
 
     def next(self, key: str):
         """The next song, where the app allows that."""
+        if key == HERE:
+            self._speaker.next()
+            return
         self._do(key, lambda c: c.media_controller.queue_next(), "skip")
 
     def previous(self, key: str):
         """The song before, where the app allows that."""
+        if key == HERE:
+            self._speaker.previous()
+            return
         self._do(key, lambda c: c.media_controller.queue_prev(), "go back")
 
     def stop(self, key: str):
@@ -241,6 +249,15 @@ class CastHub(QObject):
             if newest is not None:
                 cast.set_volume(newest / 100)
         self._do(key, send, "change the volume")
+
+    # -- people's own music, on this machine only --------------------------------
+    def play_from(self, library):
+        """Where the songs are."""
+        self._speaker.library = library
+
+    def play_songs(self, songs: list[int], at: int = 0):
+        """One after the other, on this machine's own speaker."""
+        self._speaker.play_songs(songs, at)
 
     # -- radio ---------------------------------------------------------------
     def _is_starting(self, key: str) -> bool:

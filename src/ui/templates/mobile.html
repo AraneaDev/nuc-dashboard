@@ -194,6 +194,9 @@ body.keys .dock, body.keys .bar, body.keys .strip { display: none; }
 #vol::-moz-range-thumb { width: 26px; height: 36px; border: 0; border-radius: 0; background: var(--text); clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
 #vol:disabled { opacity: 0.35; }
 .stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 16px 14px; }
+.shelf-head { display: flex; align-items: center; gap: 10px; } .shelf-head:empty { display: none; }
+.song { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; text-align: left; color: var(--text); border-bottom: 1px solid rgb(255 255 255 / .08); }
+.song .meta { flex: 0 1 auto; max-width: 42%; } .song:active { color: var(--mint); } .song[aria-pressed="true"] { color: var(--mint); font-weight: 600; }
 .station { min-width: 0; font-size: 15px; color: var(--light); text-align: center; }
 .station .art { font-size: 23px; margin-bottom: 6px; } .station .art.long { font-size: 17px; }
 .station:active .art { filter: brightness(0.7); } .station[aria-pressed="true"] { color: var(--mint); font-weight: 600; }
@@ -350,8 +353,15 @@ main, .foot { transition: opacity 0.3s; } body.offline :is(main, .foot) { opacit
       <div class="now"><div class="art" id="m-cover"></div><div class="grow"><p class="headline two-lines" id="m-title"></p><p class="meta two-lines" id="m-artist" style="margin-top:4px"></p></div></div>
       <div class="media-keys" id="m-keys"><button class="btn cut" data-rm="previous" aria-label="Previous"></button><button class="btn cut signal" data-rm="play-pause" id="m-main"></button><button class="btn cut" data-rm="next" aria-label="Next"></button><button class="btn cut" data-rm="stop" aria-label="Stop"></button></div>
       <div class="volume"><button class="btn cut square" data-step="-4" aria-label="Quieter"></button><input type="range" id="vol" min="0" max="100" aria-label="Volume"><button class="btn cut square" data-step="4" aria-label="Louder"></button><span class="num" id="vol-text"></span></div>
-      <p class="mono" style="margin-top:6px">Radio</p>
+      <div class="seg" id="m-sources" hidden><button class="btn cut" data-own="0">Radio</button><button class="btn cut" data-own="1">Music</button></div>
+      <p class="mono" id="m-radio" style="margin-top:6px">Radio</p>
       <div class="stations" id="m-stations"></div>
+      <div class="part" id="m-shelves" style="gap:12px" hidden>
+        <div class="scroller" id="m-places"></div>
+        <label class="cut box"><input id="m-words" type="search" maxlength="80" placeholder="Artist, album or song" aria-label="Search your music" enterkeyhint="search"></label>
+        <div class="shelf-head" id="m-where"></div>
+        <div id="m-rows"></div>
+      </div>
     </div>
     <div id="m-tv" class="part" style="gap:16px">
       <div class="row-of"><button class="btn cut fault" data-key="POWER" aria-label="On or off"></button><button class="btn cut" data-key="VOLUME_MUTE" aria-label="Mute"></button><button class="btn cut" data-key="VOLUME_DOWN" aria-label="Quieter"></button><button class="btn cut" data-key="VOLUME_UP" aria-label="Louder"></button></div>
@@ -963,12 +973,12 @@ $("#pad-done").onclick = () => { pad.hidden = true; };
 // ------------------------------------------------------------------- media
 const devices = () => state?.remote?.devices || [];
 const playing = () => devices().find(d => d.state === "PLAYING") || devices().find(d => d.busy || d.starting);
-const stationOf = d => state.remote.stations.find(x => x.name === (d.starting || d.title));
+const stationOf = d => d.song ? undefined : state.remote.stations.find(x => x.name === (d.starting || d.title));
 const logoOf = st => esc(st.letters) + (safeUrl(st.logo) ? `<img src="${esc(st.logo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"${st.name === "Sky Radio" ? ' class="sky"' : ""}>` : "");
 function drawArt(el, d) {
   const st = stationOf(d);
   el.style.cssText = st ? `--paper:${st.paper};--ink2:${st.ink}` : "";
-  put(el, st ? logoOf(st) : sign(d.kind === "speaker" ? "speaker" : "tv") + (safeUrl(d.image) ? `<img src="${esc(d.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""));
+  put(el, st ? logoOf(st) : sign(d.kind === "speaker" ? "speaker" : "tv") + ((safeUrl(d.image) || /^\/api\/music\/cover\/\d+$/.test(d.image || "")) ? `<img src="${esc(d.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""));
 }
 const actOf = d => d.state === "PLAYING" || d.starting ? (d.can_pause && !stationOf(d) ? "pause" : "stop") : "play";
 let chosen = null, picked = false, tvMode = false, volumeUntil = 0;
@@ -988,7 +998,7 @@ function renderMedia() {
   const st = stationOf(d), act = actOf(d), on = d.state === "PLAYING";
   drawArt($("#m-cover"), d);
   $("#m-title").textContent = d.starting || d.title || (d.busy ? d.app : "Nothing is playing");
-  $("#m-artist").textContent = d.starting ? `Starting on ${d.name}…` : !d.busy ? `${d.name}. Tap a station to start.` : [(on && !st && d.artist) || { PAUSED: "Paused", BUFFERING: "Loading" }[d.state] || (st ? "Radio" : d.app), d.name].filter(Boolean).join(", ");
+  $("#m-artist").textContent = d.starting ? `Starting on ${d.name}…` : !d.busy ? `${d.name}. ${ownShown(d) ? "Choose something to play" : "Tap a station to start"}.` : [(on && !st && d.artist) || { PAUSED: "Paused", BUFFERING: "Loading" }[d.state] || (st ? "Radio" : d.app), d.name].filter(Boolean).join(", ");
   const [previous, main, next, stop] = $("#m-keys").children;
   put(main, sign(act)); main.dataset.rm = act === "stop" ? "stop" : "play-pause"; main.setAttribute("aria-label", act === "stop" ? "Stop" : "Play or pause");
   main.hidden = !(d.state || d.starting); previous.hidden = next.hidden = !d.can_skip || !!d.starting; stop.hidden = !d.busy || !!d.starting || act === "stop";
@@ -996,8 +1006,67 @@ function renderMedia() {
   $("#vol").disabled = d.fixed_volume; $$("[data-step]").forEach(b => { b.disabled = d.fixed_volume; });
   if (Date.now() > volumeUntil) showVolume(d.volume);
   put($("#m-stations"), stations.map(x => `<button class="station" data-station="${esc(x.name)}" aria-label="${esc(x.name)}"><div class="art${x.letters.length > 3 ? " long" : ""}" style="--paper:${esc(x.paper)};--ink2:${esc(x.ink)}">${logoOf(x)}</div><div class="ellipsis">${esc(x.short)}</div></button>`).join(""));
+  renderShelves(d);
   $$(".station").forEach(b => b.setAttribute("aria-pressed", b.dataset.station === st?.name));
 }
+// Your own music: the page walks through what the NUC has, a list at a time
+let ownMode = kept("own") === "1", shelf = null, shelfPast = [], shelfAsked = 0, lastSong = 0;
+const ownShown = d => d.id === "here" && ownMode && !!state.remote.music?.length;
+function renderShelves(d) {
+  const places = d.id === "here" && state.remote.music || [];
+  if (d.song && !lastSong) ownMode = true;
+  lastSong = d.song || 0;
+  const own = ownShown(d);
+  $("#m-sources").hidden = !places.length; $("#m-shelves").hidden = !own; $("#m-stations").hidden = own; $("#m-radio").hidden = own || places.length > 0;
+  $$("#m-sources button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.own === "1") === own));
+  if (!own) return;
+  put($("#m-places"), places.map((p, i) => `<button class="btn cut" data-place="${i}" aria-pressed="${JSON.stringify(shelf?.place) === JSON.stringify(p.place)}">${esc(p.name)}</button>`).join(""));
+  if (!shelf) { shelf = { place: places[0].place, rows: [] }; openShelf(places[0].place); }
+  $$("#m-rows .song").forEach(b => b.setAttribute("aria-pressed", d.song > 0 && +b.dataset.song === d.song));
+}
+async function openShelf(place, more = false) {
+  const asked = ++shelfAsked, start = more ? shelf.rows.length : 0;
+  try {
+    const res = await fetch(`/api/music?place=${encodeURIComponent(JSON.stringify(place))}&start=${start}`);
+    if (!res.ok) throw 0;
+    const got = await res.json();
+    if (asked !== shelfAsked) return;
+    shelf = { ...got, place, rows: more ? shelf.rows.concat(got.rows) : got.rows };
+  } catch (e) { if (asked === shelfAsked) showToast(AWAY, "failed"); return; }
+  const top = state.remote.music.some(p => JSON.stringify(p.place) === JSON.stringify(place)), searching = place[0] === "search";
+  put($("#m-where"), (shelfPast.length ? `<button class="btn cut square" data-back aria-label="Back">${sign("back")}</button>` : "")
+    + `<div class="grow"><p class="ellipsis"><b>${esc(shelf.name)}</b></p><p class="meta ellipsis">${esc(shelf.about)}</p></div>`
+    + (searching || !shelf.total ? "" : (top ? "" : `<button class="btn cut square" data-all aria-label="Play all of it">${sign("play")}</button>`) + `<button class="btn cut" data-shuffle>Shuffle</button>`));
+  put($("#m-rows"), shelf.rows.map((r, i) => `<button class="song" data-row="${i}" data-song="${+r.song}"><span class="ellipsis grow">${esc(r.name)}</span><span class="meta ellipsis">${esc(r.note)}</span></button>`).join("")
+    + (shelf.total > shelf.rows.length ? `<button class="btn cut" data-more style="width:100%;margin-top:12px">Show more</button>` : shelf.total ? "" : `<p class="meta">Nothing found.</p>`));
+  render();
+}
+const playShelf = (song, shuffle) => { buzz(12); tell("/api/music/play", { place: shelf.place, song, shuffle }); };
+$("#m-shelves").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.place) { shelfPast = []; $("#m-words").value = ""; openShelf(state.remote.music[+b.dataset.place].place); }
+  else if ("back" in b.dataset) { const place = shelfPast.pop(); if (place[0] !== "search") $("#m-words").value = ""; openShelf(place); }
+  else if ("more" in b.dataset) openShelf(shelf.place, true);
+  else if ("all" in b.dataset) playShelf(0, false);
+  else if ("shuffle" in b.dataset) playShelf(0, true);
+  else if (b.dataset.row) {
+    const row = shelf.rows[+b.dataset.row];
+    if (row.song) playShelf(row.song, false);
+    else { shelfPast.push(shelf.place); openShelf(row.go); }
+  }
+});
+let wordsTimer = null;
+$("#m-words").addEventListener("input", e => {
+  clearTimeout(wordsTimer);
+  const words = e.target.value.trim();
+  wordsTimer = setTimeout(() => {
+    if (!words) { if (shelf?.place[0] === "search") openShelf(shelfPast.pop() || state.remote.music[0].place); return; }
+    if (shelf && shelf.place[0] !== "search") shelfPast.push(shelf.place);
+    openShelf(["search", words]);
+  }, 350);
+});
+$("#m-words").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 function showVolume(v) { const bar = $("#vol"); bar.value = v; bar.style.setProperty("--v", v + "%"); $("#vol-text").textContent = v; }
 const toDevice = (id, action, value = "") => id && tell(`/api/remote/${encodeURIComponent(id)}/${action}?value=${encodeURIComponent(value)}`);
 let volumeTimer = null;
@@ -1017,7 +1086,8 @@ function playPause(d) {
 $("#media").addEventListener("click", e => {
   const b = e.target.closest("button"), d = device();
   if (!b || b.dataset.key || b.dataset.step) return;
-  const { device: id, mode, rm, station, app } = b.dataset;
+  const { device: id, mode, rm, station, app, own } = b.dataset;
+  if (own) { ownMode = own === "1"; keep("own", ownMode ? "1" : undefined); buzz(5); renderMedia(); return; }
   if (id) { chosen = id; picked = true; volumeUntil = 0; buzz(5); renderMedia(); }
   else if (mode) { tvMode = mode === "1"; picked = true; keep("tv", tvMode ? "1" : undefined); buzz(5); renderMedia(); $("#media").scrollTo({ top: 0 }); }
   else if (b.id === "m-main") playPause(d);

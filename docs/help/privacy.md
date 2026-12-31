@@ -19,6 +19,8 @@ There is no account and no tracking, and nothing is sent to the maker of this da
 
 Everything is in `~/.nuc-dashboard`: settings, history, reminders, photos and keys. Calendar links, the PIN, keys and paired phones are in files that only your user can read. The PIN is kept as a hash.
 
+[Your own music](../use/media.md#play-your-own-music) stays where it is. The dashboard keeps a list of the songs and small copies of covers. A paired phone can look through that list, and the assistant can search it.
+
 A private calendar link opens the whole calendar. That is why it never goes to a phone, an agent or the log.
 
 ## Who can reach it
