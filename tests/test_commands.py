@@ -164,6 +164,84 @@ class TestOptions:
         assert option('crypto.coins').read(["bitcoin,solana", "bitcoin"]) == ['bitcoin', 'solana']
 
 
+class TestGroups:
+    def test_server_is_the_only_one_until_someone_changes_that(self, book):
+        assert [(g.id, g.name, g.pages) for g in book.groups] == [
+            ('server', "Server", ('system', 'controls', 'containers', 'network', 'logs', 'ai'))]
+        book._config.set_nested('ui', 'server', value=['logs', 'news'])       # A choice from before
+        assert set(book.groups[0].pages) == {'logs', 'news'}
+        assert book._config.get_nested('ui', 'groups') is None                # Looking changes nothing
+        media = book.add_group("Media room", ['remote'])
+        assert media == 'media-room' and [g.id for g in book.groups] == ['server', 'media-room']
+        assert set(book.groups[0].pages) == {'logs', 'news'}
+
+    def test_a_page_is_in_one_group_and_groups_stand_together(self, book):
+        home = book.add_group("Home lab", ['news', 'containers', 'calendar'])
+        assert book.group_of('containers').id == home and 'containers' not in book.find_group("server").pages
+        for page in ('markets', 'remote'):
+            for place in range(2, 12):
+                book.move(page, place)
+                for group in book.groups:
+                    at = [book.order.index(p) for p in group.pages]
+                    assert max(at) - min(at) == len(at) - 1, (page, place, group.id)
+                assert book.order[0] == 'home' and sorted(book.order) == sorted(book.ids)
+
+    def test_moving_a_group(self, book):
+        book.add_group("Reading", ['news', 'calendar'])
+        book.move("Reading", 2)
+        assert book.order[1:3] == ['news', 'calendar']
+        book.move('server', 2)
+        assert book.order[1] == 'system' and book.order[7:9] == ['news', 'calendar']
+
+    def test_names(self, book):
+        reading = book.add_group("Reading")
+        for wrong in ("", "News", "reading", "Server", "x" * 15, "on", "off", "none"):
+            with pytest.raises(Refused):
+                book.add_group(wrong)
+        with pytest.raises(Refused):
+            book.add("Reading", 'one')                  # Nor a page with the name of a group
+        book.rename_group(reading, "Papers")
+        assert book.find_group("papers").id == reading
+        book.rename_group('server', "Machine")
+        assert book.find_group('server').name == "Machine"
+        for name in ("A", "B"):
+            book.add_group(name)
+        with pytest.raises(Refused):
+            book.add_group("Fifth")
+        with pytest.raises(Refused):
+            book.set_group('home', reading)
+
+    def test_removing_one_puts_its_pages_in_the_bar(self, book):
+        before = book.order
+        book.remove_group("Server")
+        assert book.groups == [] and book.order == before
+        assert book.add_group("Server", ['logs']) == 'server'
+
+    def test_nonsense_in_the_config(self, book):
+        for value in ("x", {}, 3):
+            book._config.set_nested('ui', 'groups', value=value)
+            assert [g.id for g in book.groups] == ['server']
+        book._config.set_nested('ui', 'groups', value=[
+            3, {'id': 'news', 'name': "Page", 'pages': ['logs']}, {'id': 'a', 'name': "A", 'pages': ['home', 'logs', 'what', 4]},
+            {'id': 'a', 'name': "Again", 'pages': ['ai']}, {'id': 'b', 'name': "B", 'pages': ['logs', 'ai']},
+            {'id': 'c', 'name': " ", 'pages': []}, {'id': 'd', 'name': "D", 'pages': None},
+            {'id': 'e', 'name': "E", 'pages': []}, {'id': 'f', 'name': "F", 'pages': ['network']}])
+        assert [(g.id, g.pages) for g in book.groups] == [('a', ('logs',)), ('b', ('ai',)), ('d', ()), ('e', ())]
+        assert sorted(book.order) == sorted(book.ids)
+
+    def test_someones_own_page_called_server_comes_first(self, book):
+        book._config.set_nested('ui', 'own', value=[{'id': 'server', 'name': "Mine", 'layout': 'one', 'widgets': ['clock']}])
+        assert book.find('server') == 'server' and sorted(book.order) == sorted(book.ids)
+        book.move('server', 2)
+        assert book.order[1] == 'server'
+
+    def test_a_removed_page_leaves_its_group(self, book):
+        page = book.add("Desk", 'one', ['clock'])
+        group = book.add_group("Mine", [page])
+        book.remove(page)
+        assert book.find_group(group).pages == ()
+
+
 @pytest.fixture
 def app(qapp, tmp_path):
     window = make_app(tmp_path)

@@ -2,6 +2,7 @@
 Which pages there are, in what order, how long each stays and which one is the main page.
 
 Next to the built-in pages there are the ones people make: a layout with a widget in each place.
+Pages can stand in groups, each with one name in the bar. Server is the one the dashboard starts with.
 
 Pages go by their id here and in the config. The number a page has in the pager only counts while the
 dashboard runs. Setters check first and raise Refused in plain words; saving is up to the caller.
@@ -34,6 +35,15 @@ class Layout:
     places: tuple                  # Column, row, columns and rows of each, on a grid of 6 by 2
 
 
+@dataclass(frozen=True)
+class Group:
+    """Pages that share one name in the bar."""
+
+    id: str
+    name: str
+    pages: tuple = ()
+
+
 BUILT_IN = (Page('home', "Home"), Page('remote', "Media", 0), Page('system', "System"), Page('containers', "Containers"),
             Page('network', "Network"), Page('markets', "Markets"), Page('news', "News"), Page('logs', "Logs", 0),
             Page('ai', "AI", None, 'large-two', ('usage', 'status', 'clock')),
@@ -51,6 +61,9 @@ WIDGETS = {
 }
 MOST_OWN, LONGEST_NAME = 4, 14     # As many as fit the bar at the top
 GROUP, GROUP_NAME = 'server', "Server"      # The pages that share one name in the bar
+SERVER = 'server'                  # The group there is until someone changes that; also the setting from when there was only one
+MOST_GROUPS = 4
+NO_GROUP_NAMES = ('on', 'off', 'none')      # These mean something else in the commands
 USUAL_GROUP = ('system', 'controls', 'containers', 'network', 'logs', 'ai')
 AFTER = {'controls': 'system'}      # Where a page goes until someone moves it; others join at the end
 HOME = 'home'                      # Always there, and always first
@@ -152,36 +165,132 @@ class PageBook:
     # -- order ---------------------------------------------------------------------
     @property
     def order(self) -> list[str]:
-        """All pages. Home comes first; ones the config doesn't know yet join at the end, or stand where AFTER says. Those under Server stand together."""
+        """All pages. Home comes first; ones the config doesn't know yet join at the end, or stand where AFTER says. Those in a group stand together."""
         listed = self._listed('pages')
         order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed and p not in AFTER] if p != HOME]
         for page, before in AFTER.items():
             if page not in listed:
                 order.insert(order.index(before) + 1, page)
-        group = [p for p in order if p in self.group]
-        if not group:
-            return order
-        last = order.index(group[-1])       # They stand where the last of them does
-        return [p for p in order[:last] if p not in group] + group + order[last + 1:]
+        unit = {p: g.id for g in self._kept_groups() for p in g.pages}
+        last = {(p in unit, unit.get(p, p)): i for i, p in enumerate(order)}       # Each group stands where the last of its pages does
+        return sorted(order, key=lambda p: last[p in unit, unit.get(p, p)])
+
+    # -- groups --------------------------------------------------------------------
+    def _kept_groups(self) -> list[Group]:
+        """As the config has them. What makes no sense there is passed over."""
+        kept = self._config.get_nested('ui', 'groups')
+        if not isinstance(kept, list):
+            pages = self._listed(SERVER) if isinstance(self._config.get_nested('ui', SERVER), list) else USUAL_GROUP
+            return [Group(SERVER, "Server", tuple(p for p in pages if p != HOME))]
+        found, taken = {}, {HOME}
+        for entry in kept:
+            entry = entry if isinstance(entry, dict) else {}
+            group, name, pages = (entry.get(k) for k in ('id', 'name', 'pages'))
+            if not (isinstance(group, str) and re.fullmatch(r"[a-z][a-z0-9-]*", group) and group not in self.pages and group not in found
+                    and isinstance(name, str) and name.strip()) or len(found) == MOST_GROUPS:
+                continue
+            pages = dict.fromkeys(self.find(p) for p in pages) if isinstance(pages, list) else ()
+            found[group] = Group(group, name.strip()[:LONGEST_NAME], tuple(p for p in pages if p and p not in taken))
+            taken.update(found[group].pages)
+        return list(found.values())
+
+    def _keep_groups(self, groups: list[Group]):
+        # A page made long ago may have the id that Server has
+        groups = [replace(g, id=self._new_id(g.name)) if g.id in self.pages else g for g in groups]
+        self._set('groups', [{'id': g.id, 'name': g.name, 'pages': list(g.pages)} for g in groups])
 
     @property
-    def group(self) -> list[str]:
-        """The pages under Server in the bar, as people chose them."""
-        kept = self._listed(GROUP) if isinstance(self._config.get_nested('ui', GROUP), list) else list(USUAL_GROUP)
-        return [p for p in kept if p != HOME]
+    def groups(self) -> list[Group]:
+        """All of them, each with its pages in their order. One without pages counts as well."""
+        order = self.order
+        return [replace(g, pages=tuple(p for p in order if p in g.pages)) for g in self._kept_groups()]
 
-    def set_grouped(self, page: str, on: bool):
-        """Put a page under Server, as the last one there, or back in the bar right after it."""
-        page, group = self.ask(page), self.group
+    def group_of(self, page: str) -> Group | None:
+        """The group this page is in."""
+        return next((g for g in self.groups if page in g.pages), None)
+
+    def find_group(self, text) -> Group | None:
+        """By id or by name."""
+        text = str(text).strip().lower()
+        return next((g for g in self.groups if text in (g.id, g.name.lower())), None)
+
+    def ask_group(self, text) -> Group:
+        """Like find_group(), but Refused when there is no such group."""
+        group = self.find_group(text)
+        if group is None:
+            there = ", ".join(g.id for g in self.groups)
+            raise Refused(f"There is no group “{text}”. " + (f"The groups are {there}." if there else "There are none yet."))
+        return group
+
+    def set_group(self, page: str, group: str | None):
+        """Put a page in a group, as the last one there; None: back in the bar, right after the group it was in."""
+        page = self.ask(page)
         if page == HOME:
             raise Refused("Home is always in the bar itself.")
-        if on == (page in group):
+        old, new = self.group_of(page), self.ask_group(group) if group is not None else None
+        if old == new:
             return
         order = [p for p in self.order if p != page]
-        others = [p for p in order if p in group]
-        place = order.index(others[-1]) + 1 if others else self.order.index(page)
+        others = [p for g in (new, old) if g for p in reversed(g.pages) if p != page]      # Behind the first of these
+        place = order.index(others[0]) + 1 if others else self.order.index(page)
+        groups = self._without([page])
         self._set('pages', [*order[:place], page, *order[place:]])
-        self._set(GROUP, [p for p in group if p != page] + [page] * on)
+        self._keep_groups([replace(g, pages=(*g.pages, page)) if new and g.id == new.id else g for g in groups])
+
+    def _without(self, pages) -> list[Group]:
+        """The groups, after these pages left them."""
+        return [replace(g, pages=tuple(p for p in g.pages if p not in pages)) for g in self.groups]
+
+    def add_group(self, name: str, pages=()) -> str:
+        """Make a group with these pages, in this order, and return its id."""
+        if len(self.groups) >= MOST_GROUPS:
+            raise Refused(f"There are {MOST_GROUPS} groups already. Remove one first.")
+        name = self._good_name(name, group=True)
+        pages = list(dict.fromkeys(self.ask(p) for p in pages))
+        if HOME in pages:
+            raise Refused("Home is always in the bar itself.")
+        order, groups, group = self.order, self._without(pages), self._new_id(name)
+        if pages:        # They stand where the last of them did
+            end = max(order.index(p) for p in pages) + 1
+            order = [p for p in order[:end] if p not in pages] + pages + order[end:]
+            self._set('pages', self._unbroken(order, pages, groups))
+        self._keep_groups([*groups, Group(group, name, tuple(pages))])
+        return group
+
+    def rename_group(self, group: str, name: str):
+        """Its id stays."""
+        group = self.ask_group(group)
+        name = self._good_name(name, group.id, group=True)
+        self._keep_groups([replace(g, name=name) if g.id == group.id else g for g in self.groups])
+
+    def remove_group(self, group: str):
+        """Its pages stay, in the bar where the group stood."""
+        group, order = self.ask_group(group), self.order
+        self._set('pages', order)
+        self._keep_groups([g for g in self.groups if g.id != group.id])
+
+    @staticmethod
+    def _unbroken(order: list[str], moved, groups: list[Group]) -> list[str]:
+        """No group with something else in the middle: what landed there goes behind it."""
+        for group in groups:
+            block = [p for p in order if p in group.pages]
+            if block and not set(moved) & set(block) and order.index(block[-1]) - order.index(block[0]) >= len(block):
+                order = [p for p in order if p not in block]
+                at = min(order.index(p) for p in moved)
+                order[at:at] = block
+        return order
+
+    # -- the one group from before -----------------------------------------------------
+    @property
+    def group(self) -> list[str]:
+        """The pages under Server."""
+        server = self.find_group(SERVER)
+        return list(server.pages) if server else []
+
+    def set_grouped(self, page: str, on: bool):
+        """Put a page under Server, or back in the bar."""
+        if on != (self.ask(page) in self.group):
+            self.set_group(page, SERVER if on else None)
 
     @property
     def hidden(self) -> list[str]:
@@ -200,13 +309,14 @@ class PageBook:
         self._set('pages', [HOME] + [p for p in pages + [p for p in self.order if p not in pages] if p != HOME])
 
     def moved(self, page: str, place: int) -> list[str]:
-        """The order with a page, or the whole of Server, at this place, counted from 1. A page under Server stays under it."""
-        order, group = self.order, self.group
-        if page == GROUP and page not in self.pages:
+        """The order with a page, or a whole group, at this place, counted from 1. A page in a group stays in it."""
+        order, groups = self.order, self.groups
+        group = None if self.find(page) else self.find_group(page)
+        if group:
             if not 2 <= place <= len(order):
                 raise Refused(f"Choose a place from 2 to {len(order)}. Home always comes first.")
-            rest = [p for p in order if p not in group]
-            return rest[:place - 1] + [p for p in order if p in group] + rest[place - 1:]
+            rest = [p for p in order if p not in group.pages]
+            return self._unbroken([*rest[:place - 1], *group.pages, *rest[place - 1:]], group.pages, groups) if group.pages else order
         page = self.ask(page)
         if page == HOME:
             raise Refused("Home always comes first.")
@@ -214,14 +324,11 @@ class PageBook:
             raise Refused(f"Choose a place from 2 to {len(self.ids)}. Home always comes first.")
         new = [p for p in order if p != page]
         new.insert(place - 1, page)
-        if page in group:
-            inside = iter([p for p in new if p in group])
-            return [next(inside) if p in group else p for p in order]
-        block = [p for p in new if p in group]      # Another page can't stand between them
-        if block and new.index(block[0]) < place - 1 < new.index(block[-1]):
-            new = [p for p in new if p not in group]
-            new[new.index(page):new.index(page)] = block
-        return new
+        own = self.group_of(page)
+        if own:
+            inside = iter([p for p in new if p in own.pages])
+            return [next(inside) if p in own.pages else p for p in order]
+        return self._unbroken(new, [page], groups)
 
     def move(self, page: str, place: int):
         """See moved()."""
@@ -247,17 +354,28 @@ class PageBook:
             raise Refused(f"{self.name(page)} came with the dashboard. Only pages you made can change like that.")
         return self.pages[page]
 
-    def _good_name(self, name: str, page: str = "") -> str:
+    def _good_name(self, name: str, own: str = "", group: bool = False) -> str:
+        """For a page or a group. own: its id, when it is there already."""
         name = " ".join(str(name).split())
         if not name:
-            raise Refused("Give the page a name.")
+            raise Refused(f"Give the {'group' if group else 'page'} a name.")
         if len(name) > LONGEST_NAME:
             raise Refused(f"A name can have {LONGEST_NAME} characters, to fit the bar at the top.")
-        if name.lower() == GROUP and page != GROUP:
-            raise Refused(f"{GROUP_NAME} is already in the bar, with pages under it.")
-        if self.find(name) not in (None, page):
+        if group and name.lower() in NO_GROUP_NAMES:
+            raise Refused(f"A group can't be called “{name}”. Choose another name.")
+        there = self.find_group(name)
+        if there and (there.id != own or not group):
+            raise Refused(f"There already is a group “{there.name}”.")
+        if self.find(name) not in (None, None if group else own):
             raise Refused(f"There already is a page “{name}”.")
         return name
+
+    def _new_id(self, name: str) -> str:
+        """An id that looks like the name and that nothing else has."""
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        base = base if base[:1].isalpha() else f"page-{base}".rstrip("-")
+        taken = {*self.pages, *(g.id for g in self._kept_groups())}
+        return next(i for i in (base, *(f"{base}-{n}" for n in range(2, 40))) if i not in taken)
 
     @staticmethod
     def _good_layout(layout: str) -> str:
@@ -284,9 +402,7 @@ class PageBook:
     def add(self, name: str, layout: str = 'large-two', widgets=()) -> str:
         """Make a page and return its id."""
         name = self.check_new(name, layout, widgets)
-        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-        base = base if base[:1].isalpha() else f"page-{base}".rstrip("-")
-        page = next(p for p in (base, *(f"{base}-{n}" for n in range(2, 20))) if p not in self.pages)
+        page = self._new_id(name)
         self._keep_own([*self.own, Page(page, name, None, layout, self._fill(list(widgets), layout))])
         return page
 
@@ -319,7 +435,9 @@ class PageBook:
         if page == self.main:
             self._set('main', HOME)
         self._set('times', {k: v for k, v in self._times().items() if k != page})
-        for key in ('pages', 'hidden', GROUP):
+        if self.group_of(page):
+            self._keep_groups(self._without([page]))
+        for key in ('pages', 'hidden'):
             if isinstance(self._config.get_nested('ui', key), list):
                 self._set(key, [p for p in self._listed(key) if p != page])
         self._keep_own([p for p in self.own if p.id != page])
