@@ -1243,10 +1243,19 @@ def options(words=None) -> argparse.Namespace:
     return parser.parse_args(words)
 
 
+def stay_up(kind, error, trace):
+    """A mistake behind one button goes to the log. Without this, Qt ends the whole program for it."""
+    if issubclass(kind, KeyboardInterrupt):
+        sys.__excepthook__(kind, error, trace)
+        return
+    logger.critical("Something went wrong; the dashboard goes on", exc_info=(kind, error, trace))
+
+
 def main():
     """Run the dashboard until someone closes it."""
     chosen = options()
     start_logging()
+    sys.excepthook = stay_up
     bring_along()
     app = QApplication(sys.argv[:1])
     if not chosen.window:

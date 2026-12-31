@@ -34,7 +34,7 @@ def wav(seconds=0.1) -> bytes:
 class Player:
     """A stand-in for Qt's player; a test says when a sound ends."""
 
-    def __init__(self, on_broken, on_outputs):
+    def __init__(self, on_broken, on_ended, on_outputs):
         self.end, self.opened, self.level = on_broken, [], None
 
     def has_output(self):
