@@ -37,6 +37,7 @@ class Message:
     words: list = field(default_factory=list)
     change: int = 0       # Of a change: its number, to take it back
     about: str = ""       # Of what you said: the page it was about
+    spoken: bool = False  # Said to a phone, so the words may be a little off
 
 
 @dataclass
@@ -102,7 +103,7 @@ class Chat(QObject):
         return {
             'agents': [{'id': a.id, 'name': a.name} for a in self.agents.values()],
             'agent': self.agent, 'busy': self.busy, 'doing': self.doing,
-            'messages': [{'id': m.id, 'role': m.role, 'text': m.text, 'state': m.state, 'command': " ".join(m.words), 'about': m.about,
+            'messages': [{'id': m.id, 'role': m.role, 'text': m.text, 'state': m.state, 'command': " ".join(m.words), 'about': m.about, 'spoken': m.spoken,
                           'undo': bool(m.change) and m.change == self._commands.last_change} for m in self.talk.messages],
         }
 
@@ -148,13 +149,13 @@ class Chat(QObject):
             self._talks[self.agent] = Talk()
         self._tell()
 
-    def send(self, text: str, about: tuple[str, str] | None = None) -> bool:
-        """about: the name of what the person is looking at and what it shows, when that goes along."""
+    def send(self, text: str, about: tuple[str, str] | None = None, spoken: bool = False) -> bool:
+        """about: the name of what the person is looking at and what it shows, when that goes along. spoken: a model wrote it down."""
         text = text.strip()[:LONGEST]
         if not text or self.busy or not self.agent:
             return False
         talk = self.talk
-        self._add('you', text, about=about[0] if about else "")
+        self._add('you', text, about=about[0] if about else "", spoken=spoken)
         parts = [*talk.news, text]
         if about:
             seen = prompt_about(*about)

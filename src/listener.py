@@ -71,6 +71,6 @@ class Listener:
         chat = self._app.chat
         if not chat.agent:
             return {'kind': 'failed', 'text': NEEDS_AGENT}
-        if not chat.send(text, self._app.looking_at(None) if about else None):
+        if not chat.send(text, self._app.looking_at(None) if about else None, spoken=True):
             return {'kind': 'failed', 'text': "The assistant is still busy with the last question."}
         return {'kind': 'chat', 'text': ""}

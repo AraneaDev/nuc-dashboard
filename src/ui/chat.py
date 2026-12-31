@@ -54,7 +54,10 @@ class _Entry(QWidget):
             self.label = _words(message['text'])
             if message['about']:
                 inside.addWidget(lbl(f"About {message['about']}", "meta", elided=True))
-            inside.addWidget(self.label)
+            if message['spoken']:
+                self._behind_a_sign(inside)
+            else:
+                inside.addWidget(self.label)
             row.addSpacing(70)
             row.addWidget(bubble, 1)
         elif role == 'did':
@@ -83,6 +86,17 @@ class _Entry(QWidget):
         else:
             self.label = _words(message['text'], "body" if role == 'agent' else "meta", role == 'agent')
             row.addWidget(self.label, 1)
+
+    def _behind_a_sign(self, inside: QVBoxLayout):
+        """What a phone heard can be a little off, while the answer is right. A tap shows it."""
+        line = QHBoxLayout()
+        line.addWidget(lbl("Spoken message"), 1)
+        self.heard = SignButton('mic', "Show what was heard", TOUCH)
+        self.heard.clicked.connect(lambda: self.label.setVisible(self.label.isHidden()))
+        line.addWidget(self.heard)
+        inside.addLayout(line)
+        inside.addWidget(self.label)
+        self.label.hide()
 
     @staticmethod
     def look_of(message: dict) -> tuple:
