@@ -20,6 +20,7 @@ reads `GET /api/state` for the rest now and then; `GET /api/stats` gives the raw
 | `GET /api/chat`, `POST /api/chat/{send, answer, undo, agent, stop, new}` | The conversation with the assistant |
 | `POST /api/desk/{timer, add, pause, resume, stop, note}` | The timer (in seconds) and the note |
 | `POST /api/calendar/{add, remove, paint, agent}` | Adds, removes and colours calendars, and says which agent may read them |
+| `POST /api/hear/ready`, `POST /api/hear` | Loads the model for speech; then takes at most 30 seconds of sound, 16,000 samples of 16 bits a second, and says what it heard and did |
 | `GET` and `POST /api/photos`, `GET /api/photos/{id}`, `POST /api/photos/{id}/remove` | Lists, adds, shows and removes photos |
 
 A request from a phone that isn't paired gets status 401. Coming in [from outside](../use/away.md), a request that interrupts the server also needs the PIN.

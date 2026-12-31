@@ -13,6 +13,7 @@ There is no account and no tracking, and nothing is sent to the maker of this da
 | Whether the internet answers | A ping to 8.8.8.8 |
 | Radio | The stations themselves, and radio-browser.info when you search |
 | A [voice](../use/voice.md) you download | github.com, huggingface.co and pypi.org, once. It speaks without the internet |
+| [Talking to it](../use/phone.md#talk-to-it) | huggingface.co and pypi.org, once, for the model. What you say stays on this machine, and no sound is kept. Only what goes on to the assistant reaches its AI agent, as text |
 | Calendars, websites to watch, the speed test and the assistant | Only once you set them up or start them |
 
 ## Where your data is

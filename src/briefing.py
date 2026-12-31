@@ -59,6 +59,12 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
     }
 
 
+def weather_now(data: dict, here: datetime | None = None) -> str:
+    """The weather in a sentence or two, "" without a forecast. data: the worker's snapshot."""
+    now = _weather(data.get('weather') or {}, here or datetime.now())
+    return ". ".join(p for p in (f"{now['temp']}, {now['text'].lower()}", now['rain'], f"Today {now['range']}" if now['range'] else "") if p) if now else ""
+
+
 def _weather(weather: dict, here: datetime) -> dict | None:
     now, hourly, daily = weather.get('current_weather'), weather.get('hourly') or {}, weather.get('daily') or {}
     if not now:

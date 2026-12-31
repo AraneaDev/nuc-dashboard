@@ -19,9 +19,11 @@ from .parts import field
 
 
 class VoiceDialog(TouchDialog):
-    """Everything counts at once, so you hear what you choose. voice: the Voice; keep(key, value) puts a setting in place."""
+    """Everything counts at once, so you hear what you choose. voice: the Voice; keep(key, value) puts a setting in place.
+    hearing: the Hearing, for phones that talk back."""
 
-    def __init__(self, voice, config, keep: Callable[[str, object], None], parent=None):
+    def __init__(self, voice, config, keep: Callable[[str, object], None], parent=None, hearing=None,
+                 keep_hearing: Callable[[bool], None] = lambda _on: None):
         super().__init__(parent, 980, title="Voice", area="Assistant")
         self._voice, self._config, self._keep = voice, config, keep
         self.hear = self.add_header_button("Hear it", self._hear)
@@ -31,7 +33,14 @@ class VoiceDialog(TouchDialog):
         self.enabled = self._switch(col, 'enabled', "Speak aloud",
                                     "Reminders, the briefing, a finished timer, urgent alerts and short answers to your phone. "
                                     "Silent at night, except for reminders")
-        self.appointments = self._switch(col, 'appointments', "Say appointments too", "Anyone in the room hears them")
+        pair = QHBoxLayout()
+        pair.setSpacing(40)
+        col.addLayout(pair)
+        self.appointments = self._switch(pair, 'appointments', "Say appointments too", "Anyone in the room hears them")
+        self._hearing, self.heard = hearing, None
+        if hearing:
+            self.heard = self._row(pair, "Talk from a phone", "", hearing.enabled, keep_hearing)
+            hearing.changed.connect(self.show_hearing)
         col.addWidget(Rule())
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -63,8 +72,13 @@ class VoiceDialog(TouchDialog):
         col.addStretch()
         voice.changed.connect(self.show_state)
         self.show_state()
+        if hearing:
+            self.show_hearing()
 
     def _switch(self, col, key: str, name: str, about: str) -> Switch:
+        return self._row(col, name, about, bool(value_of(self._config, f"voice.{key}")), lambda on: self._keep(key, on))
+
+    def _row(self, col, name: str, about: str, on: bool, keep: Callable[[bool], None]) -> Switch:
         row = QHBoxLayout()
         words = QVBoxLayout()
         words.setSpacing(2)
@@ -74,10 +88,11 @@ class VoiceDialog(TouchDialog):
         words.addWidget(note)
         row.addLayout(words, 1)
         switch = Switch(name)
-        switch.setChecked(bool(value_of(self._config, f"voice.{key}")))
-        switch.toggled.connect(lambda on: self._keep(key, on))
+        switch.about = note
+        switch.setChecked(on)
+        switch.toggled.connect(keep)
         row.addWidget(switch)
-        col.addLayout(row)
+        col.addLayout(row, 1)
         return switch
 
     def _picker(self) -> QWidget:
@@ -160,9 +175,18 @@ class VoiceDialog(TouchDialog):
         self.hear.setVisible(voice.ready)
         self.refit()
 
+    def show_hearing(self):
+        """How listening to phones stands."""
+        hearing = self._hearing
+        self.heard.about.setText(hearing.busy or hearing.problem or
+                                 ("Hold the microphone in the app" if hearing.ready else "Takes a download of 670 MB"))
+        self.refit()
+
     def done(self, code: int):
         """Closing it ends the sample too."""
         if self.is_open:
             self._voice.stop('sample')
             self._voice.changed.disconnect(self.show_state)
+            if self._hearing:
+                self._hearing.changed.disconnect(self.show_hearing)
         super().done(code)

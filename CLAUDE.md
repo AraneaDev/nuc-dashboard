@@ -79,6 +79,9 @@ src/
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
 ├── lines.py             # What the voice says in the same words each time
 ├── voices.py            # The voices to choose from, and downloading one
+├── hearing.py           # Hearing: what someone says to a phone as text, by a model on this machine
+├── spoken.py            # From a spoken sentence to a command, in English and Dutch, without Qt
+├── listener.py          # Listener: carries that out, or hands the sentence to the agent in the chat
 ├── tvremote.py          # TvRemote: Android TV remote control and its pairing
 ├── lock.py              # PinStore: the PIN, kept as a hash
 ├── logic/               # Core business logic
@@ -124,6 +127,7 @@ scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
 ├── nucdash-mcp          # The one tool an AI agent gets: it passes commands on
 ├── speak.py             # Text to sound, in a process with Python packages of its own (voice.py starts it)
+├── listen.py            # Sound to text, in a process of its own (hearing.py starts it)
 ├── screenshots.py       # The pictures in docs/images/, of the screen and the phone, with made-up data
 ├── check-doc-kit.mjs    # From the doc-kit: is the README whole, and do the texts follow its rules
 ├── compact-db.py        # Back up and thin out the database (dashboard stopped)
@@ -284,6 +288,13 @@ packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by d
 `voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
 `commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
 
+### Talking to it
+`Hearing` turns what a phone sends to `/api/hear` into text with Parakeet, in `scripts/listen.py`, a process with a venv of its own under `~/.nuc-dashboard/hearing`;
+files are pinned by sum. Off by default. Sound only goes through memory: never write it to a file or the log. `spoken.understand` only answers when it understood the whole
+sentence (`fullmatch`, or nothing left over); everything else goes to the agent as a message, with its usual limits. So nothing with level `act` belongs in `spoken.py`, and
+`Listener._do` asks `needs_yes` once more. A new sentence goes in both languages, with a line in `test_hearing.py`. The phone sends plain samples, so nothing here decodes files.
+A microphone on the machine itself can use the same three parts later.
+
 ### Lock
 The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. Reboot and shutdown on the screen go
 through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
@@ -435,6 +446,7 @@ DashboardApp.update_ui
 - `photos`: `seconds` each photo stays
 - `music`: `enabled`, `folders` (lines with a name and a path, at most six), `skip` (names of folders to leave out)
 - `radio`: `stations`, lines with a name and an address (empty = standard list)
+- `hearing`: `enabled`, whether phones can talk to the dashboard
 - `voice`: `enabled`, `muted`, `engine` (`kokoro`, `piper`, `server`), `voice`, `name`, `server`, `volume`, `appointments`
 - `crypto`: `coins`, at most three CoinGecko ids. Prices are always in euros
 - `services`: `check_list`, the systemd services that give an alert when they stop (of the usual ones only those installed)
@@ -479,6 +491,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_music.py`: The index with files made on the spot, walking and searching, the queue, a drive that is off, the phone
 - `test_speaker.py`: Radio on this machine itself, with a stand-in player
 - `test_voice.py`: What is said and when, making it ahead, downloading a voice, speech servers
+- `test_hearing.py`: Sentences and what they mean, who carries them out, the model with a stand-in, the phone
 - `test_remote.py`: Media page, cast devices, TV pairing (with stand-ins)
 - `test_news.py`: Reading feeds, choosing stories, article text
 - `test_api.py`, `test_pairing.py`: Phone API and pairing

@@ -15,7 +15,7 @@ Each page answers one question. The [project README](../README.md) is the short 
 - [The assistant](use/assistant.md): which AI agents work, what they may do, and what they get to see
 - [Reminders, briefing and night](use/reminders.md): what the dashboard says by itself, and when it keeps quiet
 - [The voice](use/voice.md): have reminders, the briefing and alerts read aloud, and choose who speaks
-- [The phone app](use/phone.md): pair a phone or tablet and use it as a remote control
+- [The phone app](use/phone.md): pair a phone or tablet, use it as a remote control, and talk to the dashboard with it
 - [Away from home](use/away.md): reach the phone app from anywhere through WireGuard
 
 ## Make it yours

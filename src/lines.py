@@ -28,12 +28,16 @@ NOTED = ("Noted.", "I've written it down.", "It's on the board.")
 SHOWN = ("It's on the screen.", "There you go.", "Here it is, on the screen.")
 MEASURING = ("Let me measure that.", "I'm measuring the connection. Half a minute.")
 WELCOME = ("Welcome. Your phone is connected.", "Welcome. I'm {name}, and your phone is connected.")
+THANKED = ("You're welcome.", "My pleasure.", "At your service.")
+ALL_WELL = ("All is well.", "Everything is running normally.", "All is well with the server.")
+TROUBLE = ("Something needs your attention. It's on your phone.",)
 # How something ended that took a while
 DONE = ("That's done.", "All done.", "Finished.")
 FAILED = ("That didn't work. The screen says why.", "I'm afraid that didn't work. The screen says why.")
 GOOD_NIGHT = ("Good night.", "Good night. Sleep well.", "Sleep well.")
 FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN, GOODBYE,
-         UPDATED, NOT_UPDATED, NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT)
+         UPDATED, NOT_UPDATED, NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT,
+         THANKED, ALL_WELL, TROUBLE)
 MOST_CONTAINERS = 40
 
 

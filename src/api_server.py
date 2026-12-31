@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import Future
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
@@ -25,6 +26,7 @@ from away import Away
 from calendars import CalendarBook
 from desk import LONGEST, LONGEST_NOTE, left_of
 from files import kept
+from hearing import LONGEST as LONGEST_SPEECH
 from pagebook import BUILT_IN, Refused
 from pairing import PairingError, PairingManager
 from phone_state import build_live, build_phone
@@ -62,6 +64,7 @@ LIVE_S, STILL_THERE_S = 0.1, 10      # How often a phone's live connection looks
 # What asks for the PIN when a phone is away: everything that interrupts the server, or leaves nobody to come home to
 PIN_CONTAINER, PIN_CONTROL, PIN_SCREEN = {'stop', 'restart'}, {'quit', 'restart'}, {'tap'}     # A tap can press any button
 MUSIC_ROWS = 200             # At a time to a phone
+HEARD_WAIT_S = 10            # How long the screen may take to act on what someone said
 LONGEST_MESSAGE = 4000       # To the assistant
 
 
@@ -79,6 +82,7 @@ class RemoteBridge(QObject):
     sig_remote = pyqtSignal(str, str, str)  # Device id, one of REMOTE_ACTIONS, value
     sig_music = pyqtSignal(tuple, int, bool)    # A place in the library, a song in it or 0, and whether to shuffle
     sig_chat = pyqtSignal(str, dict)        # One of CHAT_ACTIONS and its body
+    sig_heard = pyqtSignal(str, bool, object)   # What someone said, whether the screen goes along, and a Future for the answer
     sig_desk = pyqtSignal(str, object)      # One of DESK_ACTIONS and what goes with it
     sig_reminder = pyqtSignal(str, dict)    # One of REMINDER_ACTIONS and its body
     sig_share = pyqtSignal(dict)            # Something to show: title, text, link and photo
@@ -98,6 +102,7 @@ class RemoteBridge(QObject):
         self.container_logs = None
         self.devices = list   # TVs and speakers that are on
         self.library = None   # People's own music, set by the app
+        self.hearing = None   # Hearing, for phones that talk
         self.stations = list  # Radio: names and addresses
         self.kiosk_page = 0
         self.screen = {}            # ScreenRemote.state()
@@ -149,6 +154,7 @@ class ApiServerThread(QThread):
         self._file_routes()
         self._dashboard_routes()
         self._assistant_and_desk_routes()
+        self._hearing_routes()
         self._photo_routes()
         self._music_routes()
         self._away_routes()
@@ -503,6 +509,38 @@ class ApiServerThread(QThread):
                 raise HTTPException(404, "There is no cover")
             with open(path, "rb") as f:
                 return Response(f.read(), media_type="image/jpeg", headers={'Cache-Control': "private, max-age=86400"})
+
+    def _hearing_routes(self):
+        @self.app.post("/api/hear/ready")
+        async def about_to_talk():
+            """A finger is on the button."""
+            if self.bridge.hearing:
+                self.bridge.hearing.wake()
+            return {"status": "ok"}
+
+        @self.app.post("/api/hear")
+        async def hear(request: Request, about: bool = False):
+            """Speech, as 16,000 samples of 16 bits a second. It stays in memory and is gone after this."""
+            if not self.bridge.hearing:
+                raise HTTPException(404, "The dashboard can't listen")
+            sound = bytearray()
+            async for piece in request.stream():
+                sound += piece
+                if len(sound) > LONGEST_SPEECH:
+                    raise HTTPException(413, "That was too long. Half a minute is the most.")
+            try:
+                text = await run_in_threadpool(self.bridge.hearing.write_down, bytes(sound))
+            except Refused as e:
+                raise HTTPException(422, str(e)) from None
+            if not any(c.isalnum() for c in text):
+                return {'heard': "", 'kind': 'nothing', 'text': "I heard nothing. Hold the button while you talk."}
+            answer = Future()
+            self.bridge.sig_heard.emit(text, about, answer)
+            try:
+                return {'heard': text, **await run_in_threadpool(answer.result, HEARD_WAIT_S)}
+            except TimeoutError:
+                answer.cancel()     # Then it isn't done later either
+                return {'heard': text, 'kind': 'failed', 'text': "The dashboard didn't answer in time."}
 
     def _photo_routes(self):
         @self.app.get("/api/photos")

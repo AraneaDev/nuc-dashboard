@@ -211,7 +211,8 @@ class TestPin:
 
 def call(app, host, method, path, body=None, cookie=None):
     """One request that comes from host."""
-    waiting, out = [{'type': 'http.request', 'body': json.dumps(body).encode() if body is not None else b"", 'more_body': False}], []
+    sent = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else b""
+    waiting, out = [{'type': 'http.request', 'body': sent, 'more_body': False}], []
 
     async def receive():
         return waiting.pop() if waiting else {'type': 'http.disconnect'}

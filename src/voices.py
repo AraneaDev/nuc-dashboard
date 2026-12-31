@@ -140,6 +140,16 @@ def fetch(path: str, url: str, told: str, get=requests.get):
             os.remove(part)
 
 
+def add_packages(folder: str, package: str, marker: str, run=subprocess.run):
+    """A Python environment in this folder, with this in it. The marker says that it worked."""
+    quiet = {'check': True, 'capture_output': True, 'timeout': PIP_WAIT_S}
+    if not os.path.exists(python_of(folder)):
+        run([sys.executable, '-m', 'venv', os.path.join(folder, 'env')], **quiet)
+    run([python_of(folder), '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', *package.split()], **quiet)
+    with open(marker, 'w'):
+        pass
+
+
 def install(one: Chosen, folder: str, say: Callable[[str], None] = lambda _: None, run=subprocess.run, get=requests.get):
     """Fetch what this voice still misses. Takes minutes the first time; raises when it can't."""
     if one.engine == 'server':
@@ -147,12 +157,7 @@ def install(one: Chosen, folder: str, say: Callable[[str], None] = lambda _: Non
     os.makedirs(folder, mode=0o700, exist_ok=True)
     if not os.path.exists(_marker(one.engine, folder)):
         say("Installing the packages…")
-        quiet = {'check': True, 'capture_output': True, 'timeout': PIP_WAIT_S}
-        if not os.path.exists(python_of(folder)):
-            run([sys.executable, '-m', 'venv', os.path.join(folder, 'env')], **quiet)
-        run([python_of(folder), '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', PACKAGES[one.engine]], **quiet)
-        with open(_marker(one.engine, folder), 'w'):
-            pass
+        add_packages(folder, PACKAGES[one.engine], _marker(one.engine, folder), run)
     for path, url, told in _files(one, folder):
         if url and not os.path.exists(path):
             say("Downloading the voice…")

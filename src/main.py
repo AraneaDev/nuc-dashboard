@@ -37,6 +37,7 @@ from control import ControlServer, agent_socket_path
 from database import DatabaseManager
 from desk import Desk
 from files import FOLDER, kept
+from hearing import Hearing
 from lock import PinStore
 from logic.coins import coins
 from logic.docker import DockerManager
@@ -212,6 +213,7 @@ class DashboardApp(QMainWindow):
         self.setup_layers()
         self.voice = Voice(self.config, self.cast, lambda: self.is_dark or self.night.nobody_up(), self._load, self)
         self.voice.changed.connect(self._show_voice)
+        self.hearing = Hearing(self.config, self._load, self)
         self.assistant = Assistant(self)
         self.boot.step(0.8, "Reading the server")
 
@@ -579,9 +581,17 @@ class DashboardApp(QMainWindow):
         self.voice.problem = ""
         self.voice.refresh()
 
+    def keep_hearing(self, on: bool):
+        """Whether phones can talk to the dashboard. The first time that takes a download."""
+        self.config.set_nested('hearing', 'enabled', value=on)
+        self.config.save()
+        if on and not self.hearing.ready:
+            self.hearing.install()
+        self.hearing.refresh()
+
     def show_voice(self):
         """The sheet of the voice."""
-        VoiceDialog(self.voice, self.config, self.keep_voice, self).exec()
+        VoiceDialog(self.voice, self.config, self.keep_voice, self, self.hearing, self.keep_hearing).exec()
 
     # ---------------------------------------------------------------- people's own music
     def play_music(self, place: tuple, song: int = 0, shuffle: bool = False) -> int:
@@ -641,6 +651,7 @@ class DashboardApp(QMainWindow):
         self.markets_page.set_order(self.config.get_nested('ui', 'quotes'))
         self.remote_page.show_stations()
         self.voice.refresh()
+        self.hearing.refresh()
         self.library.refresh()
         self.rotation.paused = bool(value_of(self.config, 'display.paused'))
         self.rotation.restart()
@@ -669,6 +680,11 @@ class DashboardApp(QMainWindow):
     def remote_state(self) -> dict:
         """What a phone would get now."""
         return build_state(self.bridge.get_data(), self.bridge)
+
+    @property
+    def last_data(self) -> dict | None:
+        """The newest snapshot; None until the first one."""
+        return self._last_data
 
     def findings(self) -> list[str]:
         """What needs attention, as Home says it."""
@@ -1207,6 +1223,7 @@ class DashboardApp(QMainWindow):
         logger.info("Dashboard application shutting down")
 
         self.voice.close()
+        self.hearing.close()
         self.library.close()
         self.cast.close()
         self.chat.stop()
