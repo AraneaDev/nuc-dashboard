@@ -31,7 +31,7 @@ scripts/nucdash set voice.enabled on
 | A finished timer | When it ends |
 | An urgent alert | When a service or container stops, the disk is nearly full or the processor runs hot. The same one at most once an hour |
 | Updates | When they are installed, or didn't install |
-| Coming and going | Before a restart or shutdown that someone asked for on the dashboard, and when the dashboard is there again. Not at night, and at most once in ten minutes |
+| Coming and going | Before the dashboard or the machine stops or restarts, which waits until it has finished, and once the dashboard is done starting. Not at night, and at most once in ten minutes |
 | A short answer | When you ask for something on your phone: a restart, a timer, a reminder, a note, a speed test, or something to show. Not for the volume or turning pages, and at most one in 20 seconds |
 | How it ended | When something you asked for took longer than 20 seconds, or didn't work |
 | Good night | When you tap **Dark now** in the evening |

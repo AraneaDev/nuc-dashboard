@@ -40,7 +40,7 @@ class PhoneLink(QObject):
         bridge.sig_turn.connect(self.screen.turn)
         bridge.sig_show_page.connect(self.screen.show_page)
         bridge.sig_screen.connect(self.steer)
-        bridge.sig_quit_app.connect(app.close)
+        bridge.sig_quit_app.connect(app.leave)
         bridge.sig_container_action.connect(self._container)
         bridge.sig_system_action.connect(self._system)
         bridge.sig_speedtest.connect(self._speedtest)

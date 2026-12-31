@@ -39,6 +39,8 @@ IDLE_MS = 120_000       # Then the process ends, and its memory is free again
 STALE_S = 180           # News that waited longer isn't said any more
 KEPT_S, LINES_KEPT_S = 24 * 3600, 30 * 24 * 3600      # The second since a line was last expected
 LONGEST_PLAY_S = 150
+TAIL_MS = 400           # After the end: the loudspeaker is a little behind, and stopping cuts off what it still has
+LEAVING_S = 60          # A reboot also stops the dashboard: one goodbye is enough
 ANSWER_AGAIN_S = 20     # Someone who does five things in a row needn't hear five answers
 
 
@@ -124,6 +126,7 @@ class Voice(QObject):
         self._answered = -ANSWER_AGAIN_S            # When
         self._to_make: deque[str] = deque()         # Those that aren't there yet
         self._go_on = None          # What waits for the last words
+        self._left = -LEAVING_S     # When it said them
         self._engine = Engine(self.folder)
         self._jobs = ThreadPoolExecutor(1, thread_name_prefix="voice")
         self._making: set[str] = set()
@@ -262,11 +265,11 @@ class Voice(QObject):
         if self._go_on:
             return      # Already leaving
         text = self._way(line)
-        if not self.on or self._quiet() or not os.path.exists(self._file(text)):
+        if not self.on or self._quiet() or time.monotonic() - self._left < LEAVING_S or not os.path.exists(self._file(text)):
             go_on()
             return
         self.stop()
-        self._go_on = go_on
+        self._go_on, self._left = go_on, time.monotonic()
         self._line_up(text, 'last')
         if self._playing != 'last':     # No loudspeaker
             self._leave()
@@ -412,7 +415,7 @@ class Voice(QObject):
 
     def _ended(self):
         if self._playing:
-            self._over.start(0)     # Not from inside the player's own signal
+            self._over.start(TAIL_MS)
 
     def _played(self):
         self._over.stop()
