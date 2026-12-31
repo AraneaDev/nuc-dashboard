@@ -53,6 +53,8 @@ src/
 ├── checkup.py           # What this machine offers, for the welcome sheet and `nucdash checkup`
 ├── files.py             # ~/.nuc-dashboard: kept() and write_private() (0600, swapped in whole)
 ├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
+├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
+├── views.py             # Views: checking a page described in JSON, giving its blocks a place
 ├── options.py           # Every setting with its limits, for the command line
 ├── commands.py          # Commands: what the dashboard can be told in words, with undo
 ├── control.py           # The sockets: one for the command line, one for AI agents
@@ -88,6 +90,7 @@ src/
 │   ├── system.py        # SystemMonitor, SystemControl (CPU, RAM, disk, processes, pending updates)
 │   ├── docker.py        # DockerManager (containers, stats, logs)
 │   ├── network.py       # NetworkMonitor (connections, interfaces, ping, services), run_speedtest()
+│   ├── probes.py        # Services, sensors, drives and logins, from this machine's programs
 │   ├── usage.py         # What is left of the AI agents' limits (UsageMonitor)
 │   ├── sites.py         # Are people's websites up? (SiteMonitor)
 │   ├── coins.py         # The coins people follow: names, tickers, quotes
@@ -159,7 +162,7 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
 | 10 Controls | `machine.py` | Whether updates wait, and six tiles: updates, restarts, Settings, power. All but Settings ask first. Only when opened |
 
-People can add up to four pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
+People can add up to eight pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
 widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
 change. `DashboardApp._place_own_pages` rebuilds them when the page book says something else. A new widget is a `Part` that
 fits every place of every layout (`test_every_widget_in_every_place`); a tap opens what is behind it, holding it swaps it.
@@ -236,7 +239,7 @@ long press. On News only the words open a story, so the photo is free to swipe o
 
 The phone turns through them in the same order (`shown` in its state).
 
-Pages can stand in groups (`PageBook.groups`, at most four), which share one name in the bar. Server is the first, with System, Controls, Containers, Network, Logs
+Pages can stand in groups (`PageBook.groups`, at most four, with `MOST_IN_GROUP` pages each; the bar holds `MOST_IN_BAR` names), which share one name in the bar. Server is the first, with System, Controls, Containers, Network, Logs
 and AI; it is read from the older `ui.server` until someone changes a group, and then everything goes into `ui.groups`. A page is in one group at most, Home in none, and no page and group share a name.
 On a page of a group `NavRail.items` is an arrow back and the names of that group; elsewhere group number k stands there as `GROUP - k`. `PageBook.order` keeps each group together, so a swipe comes past it
 in one go, and trouble on one of its pages colours the name. The phone turns through the same order without groups. On screen they are arranged in `dialogs/arrange.py` and `dialogs/groups.py`.
@@ -244,6 +247,18 @@ in one go, and trouble on one of its pages colours the name. The phone turns thr
 Pages go by id (`news`) in the config, the phone API and the commands; `PageBook` in `pagebook.py` is the only place
 that reads or changes their order, time and main page. A page's number is its place in `PageBook.ids` and only counts
 inside the running window. Home is always first and always there. Hidden pages can still be opened by a phone or a command.
+
+### Views and readings
+A view is an own page with `blocks` in place of a layout. An agent or a person describes it in JSON; `views.check` refuses with every problem at once, `views.kept` writes
+down the place each block got, and `board/view.py` (`ViewPage`) draws it. The grid is 6 by 4. The description never says anything about colours, sizes or markup, and
+its text is painted, not put in a label that reads markup. What the config holds may make no sense any more: `views.read` then gives a block with `wrong`, never an exception.
+
+A reading is a kind with maybe a name. A new one is a `Kind` in `readings.KINDS`; when it needs a program it also goes in `ASK` and `LOOK`, with its command in `logic/probes.py`:
+fixed arguments, no shell, and only names that `look()` found on this machine. `DataWorker` asks only for views that turn by and the one that is open. What stands on a chart and
+isn't in `HISTORIES` is kept once a minute in the table `readings`. `views.values` is what an agent hears: no events, and logins only with `assistant.logins`.
+
+A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
+the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
 
 ### Command line
 `scripts/nucdash` sends words to the running dashboard over `~/.nuc-dashboard/control.sock`, which only this user can
@@ -367,7 +382,7 @@ dashboard running.
 
 ### Threading Model
 - **DataWorker (QThread):** Main loop every 2 seconds, emits `data_ready` with a snapshot that nobody changes afterwards
-- **Side threads in DataWorker (`_aside`):** downloads, the apt check, the agents' usage, websites, calendars and photos, so a slow
+- **Side threads in DataWorker (`_aside`):** downloads, the apt check, the agents' usage, websites, calendars, photos and the readings that need a program, so a slow
   answer never holds up the live figures; the loop reads what they found
 - **AsyncActionWorker (QThread):** Does something to the server (reboot, restart a container) and says how it went; start it through
   `DashboardApp._execute_async_action`
@@ -439,9 +454,9 @@ DashboardApp.update_ui
 - `alerts`: CPU/RAM/disk/temp thresholds
 - `throttle`: Per-source intervals
 - `display`: Seconds per page (`rotation_interval`), `story_seconds`, `hold_minutes`, `paused`
-- `ui`: What people arranged on screen: `own` (pages people made), `pages`, `hidden`, `main`, `groups` (id, name and pages of each; `server` held the pages under Server when that was the only one), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
+- `ui`: What people arranged on screen: `own` (pages people made, with `layout` and `widgets` or with `blocks`), `pages`, `hidden`, `main`, `groups` (id, name and pages of each; `server` held the pages under Server when that was the only one), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
 - `night`: Night mode on/off, start and end hour, idle minutes
-- `assistant`: `remarks`, `briefing` and `ai` (let the agent help), each on or off
+- `assistant`: `remarks`, `briefing`, `ai` (let the agent help) and `logins` (off; the agent may read who logged in), each on or off
 - `reminders`: `before`, minutes an appointment shows ahead (0 = not)
 - `sites`: `list`, lines with a name and an address (at most 10)
 - `photos`: `seconds` each photo stays
@@ -484,6 +499,8 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_two_fingers.py`: Touches made through Qt itself, and what the assistant hears about a page
 - `test_desk.py`: The timer, the note and the websites, everywhere they show
 - `test_calendar_photo.py`: Calendars and photos, and that links and events stay private
+- `test_readings.py`: Every reading, and the programs behind some of them, with a stand-in
+- `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
 - `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API
 - `test_reminders.py`: Times in words, repeating, being due, appointments

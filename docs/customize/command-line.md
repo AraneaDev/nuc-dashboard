@@ -33,6 +33,17 @@ scripts/nucdash reset display.hold_minutes
 
 `services.check_list` has the systemd services that give an alert when they stop. Without a list of your own it watches Docker and SSH, when they are installed.
 
+## Make a page
+
+`view` makes a page from a description with figures, charts and buttons. A `-` at the end reads the description from a file:
+
+```bash
+scripts/nucdash view blocks
+scripts/nucdash view make - < page.json
+```
+
+[Pages the assistant designs](views.md) explains the description.
+
 ## Do something
 
 ```bash

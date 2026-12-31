@@ -2,6 +2,7 @@
 
 import json
 import time
+from pathlib import Path
 
 import pytest
 from PyQt6.QtTest import QTest
@@ -77,6 +78,11 @@ def test_the_rules_are_an_example_that_works():
     said = rules(snapshot())
     example = said[said.index("{"):said.rindex("}") + 1]
     assert check(example, snapshot(), lambda words: None).blocks and "disk" in said and "bitcoin" in said
+
+
+def test_the_example_in_the_docs():
+    page = (Path(__file__).parent.parent / 'docs' / 'customize' / 'views.md').read_text()
+    assert look(json.loads(page.split("```json")[1].split("```")[0])).blocks
 
 
 def test_the_sketch():

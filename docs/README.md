@@ -22,6 +22,7 @@ Each page answers one question. The [project README](../README.md) is the short 
 
 - [Settings](customize/settings.md): what is on each tab of the Settings sheet
 - [Your own pages](customize/own-pages.md): widgets, layouts, the order of the pages and how long each one stays
+- [Pages the assistant designs](customize/views.md): describe a page with figures, charts and buttons, and have it made
 - [Command line](customize/command-line.md): change everything from a terminal or a script, and take it back
 
 ## Help

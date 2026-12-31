@@ -5,6 +5,7 @@ Make the pictures in docs/images/ again, from made-up figures: venv/bin/python s
 It draws off-screen on settings of its own, so nothing of this machine is in them. The phone app is photographed in Chrome while this
 script serves it, which needs `pip install playwright`; without it only the pictures of the screen are made.
 """
+import json
 import math
 import os
 import random
@@ -250,6 +251,8 @@ class Studio:
         self.page('own-page', window.book.ids[-1])
         window.commands.run(['page', 'remove', "Kitchen"])
 
+        self.view()
+
         def settings(tab):
             sheet = SettingsDialog(self.config, window, pairing=window.bridge.pairing)
             sheet.tabs.setCurrentIndex(next(i for i in range(sheet.tabs.count()) if sheet.tabs.tabText(i) == tab))
@@ -288,6 +291,22 @@ class Studio:
             self._snap('night')
             window.light()
             QTest.qWait(500)
+
+    def view(self):
+        """A page from a description."""
+        if not self._wants('view'):
+            return
+        window = self.window
+        window.db.get_metrics_buckets.return_value = {
+            'download': walk(2.4e6, 3e5, 240, seed=9), 'upload': walk(7e5, 8e4, 240, seed=10)}
+        view = {'name': "My server", 'blocks': [
+            {'type': 'figure', 'title': "Disk", 'read': "disk /", 'warn': 60}, {'type': 'chart', 'title': "Network", 'read': ["down", "up"], 'range': "24h"},
+            {'type': 'list', 'title': "Containers", 'read': ["container redis", "container paperless", "container-memory grafana"]},
+            {'type': 'figure', 'title': "Bitcoin", 'read': "price bitcoin"}, {'type': 'button', 'title': "Restart redis", 'do': ["container", "restart", "redis"]}]}
+        window.commands.run(['view', 'make', json.dumps(view)])
+        QTest.qWait(500)
+        self.page('view', window.book.ids[-1])
+        window.commands.run(['page', 'remove', "My server"])
 
     def phone(self):
         """The phone app, served by this script and opened in Chrome."""
