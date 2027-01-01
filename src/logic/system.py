@@ -2,6 +2,7 @@
 This machine: its figures, programs, journal and waiting updates (SystemMonitor), and what can be done to it (SystemControl).
 """
 
+import glob
 import json
 import logging
 import os
@@ -24,15 +25,36 @@ LONGEST_SOURCE, LONGEST_MESSAGE = 30, 500
 SKIP_MOUNTS = ('/snap', '/docker')
 SKIP_FILESYSTEMS = ('tmpfs', 'overlay', 'shm', 'squashfs', 'devtmpfs')
 SMALLEST_DISK = 100 * 1024 * 1024
+PROC, HWMON = '/proc', '/sys/class/hwmon'
+TICKS, PAGE = os.sysconf('SC_CLK_TCK'), os.sysconf('SC_PAGE_SIZE')
+# What is asked about the busiest programs
+FIELDS = ['pid', 'name', 'username', 'status', 'memory_info', 'num_threads', 'cpu_times', 'create_time', 'cmdline']
+
+
+def _first_line(file: str) -> str:
+    """Empty when it can't be read."""
+    try:
+        with open(file) as f:
+            return f.readline().strip()
+    except OSError:
+        return ""
 
 
 class SystemMonitor:
     """Reads. What can't be read gives a zero or an empty list, never an exception."""
 
+    def __init__(self):
+        self._cores: list[str] | None = None        # The files with the temperature of each core, once found
+        self._used: dict[tuple[int, bytes], int] = {}       # What each program had used of the processor at the last look
+        self._looked = 0.0
+
     def get_cpu_temp(self) -> list[float]:
         """Degrees of each core; of the whole processor when it doesn't say."""
         try:
-            temps = psutil.sensors_temperatures()
+            cores = self._core_temps()
+            if cores:
+                return cores
+            temps = psutil.sensors_temperatures()       # Every sensor there is, and some take long to answer
             known = [entry for name in SENSORS for entry in temps.get(name, [])]
             cores = [entry.current for entry in known if entry.label.startswith('Core')]
             whole = [entry.current for entry in known if entry.label.startswith(('Package', 'Tdie'))]
@@ -40,6 +62,17 @@ class SystemMonitor:
             return cores or whole[:1] or anything[:1] or [0.0]
         except Exception:      # Sensors differ per machine, and so does what goes wrong
             return [0.0]
+
+    def _core_temps(self) -> list[float]:
+        """The sensors of the cores, straight from the kernel. Empty when this processor doesn't have them."""
+        if self._cores is None:
+            self._cores = [label.replace('_label', '_input') for label in sorted(glob.glob(f'{HWMON}/hwmon*/temp*_label'))
+                           if _first_line(os.path.join(os.path.dirname(label), 'name')) in SENSORS and _first_line(label).startswith('Core')]
+        try:
+            return [int(_first_line(file)) / 1000 for file in self._cores]
+        except ValueError:          # They went away, as after a sleep
+            self._cores = None
+            return []
 
     def get_cpu_usage(self) -> float:
         """Percent since the last time this was asked."""
@@ -102,14 +135,42 @@ class SystemMonitor:
 
         The percentage is since the last time this was asked, so only one part of the dashboard should ask.
         """
-        fields = ['pid', 'name', 'username', 'status', 'cpu_percent', 'memory_percent', 'memory_info', 'num_threads',
-                  'cpu_times', 'create_time', 'cmdline']
         try:
-            found = [self._process(p.info) for p in psutil.process_iter(fields)]
-        except (psutil.Error, OSError) as e:
+            shares = self._shares()
+        except OSError as e:
             logger.error(f"Error getting processes: {e}")
             return []
-        return sorted(found, key=lambda p: p['cpu_percent'] + p['memory_percent'], reverse=True)[:count]
+        found = []
+        # Everything about every program would cost ten times as much as all other figures together
+        for pid, (cpu, memory) in sorted(shares.items(), key=lambda s: sum(s[1]), reverse=True):
+            if len(found) == count:
+                break
+            try:
+                found.append(self._process({**psutil.Process(pid).as_dict(FIELDS), 'cpu_percent': cpu, 'memory_percent': memory}))
+            except psutil.Error:        # It ended meanwhile
+                continue
+        return found
+
+    def _shares(self) -> dict[int, tuple[float, float]]:
+        """Percent of a core and of the memory, by program."""
+        now, total = time.monotonic(), psutil.virtual_memory().total
+        passed, used, shares = now - self._looked, {}, {}
+        for name in os.listdir(PROC):
+            if not name.isdigit():
+                continue
+            try:
+                with open(f'{PROC}/{name}/stat', 'rb') as f:
+                    facts = f.read()
+                facts = facts[facts.rindex(b')') + 2:].split()         # Only the name can hold spaces
+                ticks, started, pages = int(facts[11]) + int(facts[12]), facts[19], int(facts[21])
+            except (OSError, ValueError, IndexError):
+                continue
+            used[int(name), started] = ticks
+            before = self._used.get((int(name), started))
+            cpu = (ticks - before) / TICKS / passed * 100 if before is not None and passed > 0 else 0.0
+            shares[int(name)] = round(cpu, 1), pages * PAGE / total * 100
+        self._used, self._looked = used, now
+        return shares
 
     @staticmethod
     def _process(info: dict[str, Any]) -> dict[str, Any]:

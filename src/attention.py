@@ -16,7 +16,6 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from itertools import pairwise
 
-from cryptography import x509
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from files import kept, write_private
@@ -200,6 +199,7 @@ def certificate_end(path: str) -> float:
     """When a certificate ends; 0 when there is none."""
     try:
         with open(path, 'rb') as f:
+            from cryptography import x509  # Only for this, once in a while
             return x509.load_pem_x509_certificate(f.read()).not_valid_after_utc.timestamp()
     except (OSError, ValueError):
         return 0

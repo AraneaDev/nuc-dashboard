@@ -106,7 +106,7 @@ class TestRule:
 
     def test_in_words(self):
         assert words(cpu()[0]) == "Processor: over 80% for 5 min"
-        assert words(made(read="disk-free /mnt/nas", when="under 500 GB", **{'for': "1h"})) == "Free on /mnt/nas: under 500.0 GB for 1 h"
+        assert words(made(read="disk-free /mnt/nas", when="under 500 GB", **{'for': "1h"})) == "Free on /mnt/nas: under 500 GB for 1 h"
         assert words(made(read="container jellyfin", when="is not running", loud=True)) == "jellyfin: not “running” for 5 min, aloud"
         assert words(counting()[0]) == "A command: under 1, every 1 h"
         assert words(made(read="failed-services", when="is not empty", **{'for': "0"})) == "Failed services: not empty"

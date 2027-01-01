@@ -4,17 +4,20 @@ Logs: the system journal with a severity filter.
 
 from datetime import datetime
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QRectF, pyqtSignal
+from PyQt6.QtGui import QFont, QPainter
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget
 
-from theme import px
+from theme import MUTED, TEXT, TOUCH, px
 
-from .kit import SIDE, BoardRow, EmptyState, TouchScroll, chip, lbl
+from .draw import alpha, draw_text, text_font
+from .kit import SIDE, BoardRow, EmptyState, TouchScroll, chip
 from .wording import group_logs, plain_log
 
 ERROR_LEVELS = {'ERROR', 'CRIT', 'ALERT', 'EMERG'}
 WARN_LEVELS = {'WARN', 'WARNING'} | ERROR_LEVELS
 MAX_ROWS = 60
+GAP = 20                 # Between the columns
 
 
 class _LogRow(BoardRow):
@@ -23,27 +26,45 @@ class _LogRow(BoardRow):
     def __init__(self, entries: list[dict]):
         """entries: lines that say the same, newest first."""
         super().__init__()
-        self.entries, self.entry = entries, entries[0]
-        entry = self.entry
-        self.setFixedHeight(66)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(18, 0, 0, 0)
-        h.setSpacing(20)
-        ts = entry.get('timestamp')
-        when = lbl(ts.strftime("%H:%M") if isinstance(ts, datetime) else "", "note")
-        when.setFixedWidth(px(64))
-        source = lbl(entry.get('source') or "", "note", elided=True)
-        source.setFixedWidth(170)
-        message = lbl(plain_log(entry.get('message')), "body", elided=True)
-        h.addWidget(when)
-        h.addWidget(source)
-        h.addWidget(message, 1)
-        if len(entries) > 1:
-            first = entries[-1].get('timestamp')
-            since = f" since {first:%H:%M}" if isinstance(first, datetime) and f"{first:%H:%M}" != when.text() else ""
-            h.addWidget(lbl(f"{len(entries)} times{since}", "note", "mist"))
-        level = (entry.get('level') or 'INFO').upper()
+        self.entries: list[dict] = []
+        self._texts = ("", "", "", "")
+        self.show_entries(entries)
+
+    @property
+    def entry(self) -> dict:
+        """The newest."""
+        return self.entries[0]
+
+    def show_entries(self, entries: list[dict]):
+        """Other lines in the same row: making sixty new ones takes long enough to notice."""
+        self.entries = entries
+        ts, first = self.entry.get('timestamp'), entries[-1].get('timestamp')
+        when = ts.strftime("%H:%M") if isinstance(ts, datetime) else ""
+        since = f" since {first:%H:%M}" if isinstance(first, datetime) and f"{first:%H:%M}" != when else ""
+        texts = (when, self.entry.get('source') or "", plain_log(self.entry.get('message')), f"{len(entries)} times{since}" if len(entries) > 1 else "")
+        if texts != self._texts:
+            self._texts = texts
+            self.update()
+        level = (self.entry.get('level') or 'INFO').upper()
         self.set_flag('fault' if level in ERROR_LEVELS else 'warn' if level in WARN_LEVELS else None)
+
+    def columns(self, often: float) -> list[QRectF]:
+        """Where the time, the source, the message and how often it was said stand. often: how wide that last one is."""
+        h, source = self.height(), 18 + px(64) + GAP
+        message, end = source + 170 + GAP, self.width() - often
+        return [QRectF(18, 0, px(64), h), QRectF(source, 0, 170, h), QRectF(message, 0, end - message - (GAP if often else 0), h), QRectF(end, 0, often, h)]
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        small, when, source, message, often = text_font(px(20)), *self._texts
+        p.setFont(small)
+        places = self.columns(p.fontMetrics().horizontalAdvance(often) + 2 if often else 0)
+        for area, text, ink in ((places[0], when, alpha(TEXT, 0.78)), (places[1], source, alpha(TEXT, 0.78)), (places[3], often, MUTED)):
+            if text:
+                draw_text(p, area, text, ink)
+        p.setFont(text_font(px(22), QFont.Weight.Normal))
+        draw_text(p, places[2], message, TEXT)
 
 
 class LogsPage(QWidget):
@@ -55,6 +76,8 @@ class LogsPage(QWidget):
         super().__init__(parent)
         self._entries = []
         self._signature = None
+        self._rows: list[_LogRow] = []
+        self._high = TOUCH
 
         root = QVBoxLayout(self)
         root.setContentsMargins(SIDE, 14, SIDE - 12, 12)
@@ -83,6 +106,15 @@ class LogsPage(QWidget):
         self.empty = EmptyState("Reading the journal")
         root.addWidget(self.empty, 1)
         self.scroll.hide()
+
+    def resizeEvent(self, event):
+        """Rows as high as makes a whole number of them fit, so none is cut off at the foot."""
+        super().resizeEvent(event)
+        self.layout().activate()
+        room = self.scroll.viewport().height() if self.scroll.isVisibleTo(self) else self.empty.height()
+        self._high = max(TOUCH, room // max(1, room // TOUCH))
+        for row in self._rows:
+            row.setFixedHeight(self._high)
 
     @property
     def filter(self) -> int:
@@ -121,14 +153,20 @@ class LogsPage(QWidget):
             return
         self._signature = signature
 
-        while self.list.count() > 1:
-            item = self.list.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        for i, same in enumerate(group_logs(entries)[:MAX_ROWS]):
+        groups = group_logs(entries)[:MAX_ROWS]
+        for row in self._rows[len(groups):]:
+            self.list.removeWidget(row)
+            row.hide()
+            row.deleteLater()
+        del self._rows[len(groups):]
+        for row, same in zip(self._rows, groups, strict=False):
+            row.show_entries(same)
+        for same in groups[len(self._rows):]:
             row = _LogRow(same)
-            row.clicked.connect(lambda e=same: self._open(e))
-            self.list.insertWidget(i, row)
+            row.setFixedHeight(self._high)
+            row.clicked.connect(lambda r=row: self._open(r.entries))
+            self.list.insertWidget(len(self._rows), row)
+            self._rows.append(row)
         self.empty.set_text(["The journal is empty", "No recent warnings", "No recent errors"][mode],
                             "" if mode == 0 else f"Checked the last {len(self._entries)} entries.")
         self.empty.setVisible(not entries)

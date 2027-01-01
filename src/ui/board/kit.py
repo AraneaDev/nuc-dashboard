@@ -69,8 +69,9 @@ class Words(QLabel):
 
     def setText(self, text: str):
         """Any text; hyphens in names get their own width."""
-        self._text = text
-        super().setText(typeset(text))
+        if text != self._text:
+            self._text = text
+            super().setText(typeset(text))
 
 
 class ElidedLabel(Words):

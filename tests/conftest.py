@@ -60,6 +60,7 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(approved, 'FILE', str(tmp_path / 'approved.json'))
     import orders  # Nor what they went off for
     monkeypatch.setattr(orders, 'FILE', str(tmp_path / 'orders.json'))
+    monkeypatch.setattr('logic.system.HWMON', '/nowhere')     # Tests bring sensors of their own
     monkeypatch.setattr('attention.SETTLE_S', 0)        # A container that stops counts at once
     import folders  # Nor walk through its disks
     monkeypatch.setattr(folders, 'run', lambda command: (_ for _ in ()).throw(FileNotFoundError(command[0])))

@@ -16,6 +16,8 @@ The phone app is never open to the internet. A phone comes in through [WireGuard
 4. In the WireGuard app, tap **+** and **Scan from QR code**. Name it NUC and turn it on.
 5. Turn off Wi-Fi on the phone and open the app.
 
+![Away from home: the switch, the address and the port on the left, and three phones with a button for their code](../images/away.webp)
+
 Pairing a new phone only works at home, with WireGuard off.
 
 ## What asks for the PIN

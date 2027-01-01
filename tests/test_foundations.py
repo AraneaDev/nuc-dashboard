@@ -1,5 +1,6 @@
 """Regression tests for the data loop, stored history and background loading."""
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -67,3 +68,19 @@ def test_compaction_keeps_every_change(tmp_path):
     assert [i for i, in kept] == [1, 2, 4, 5, 7]
     backup, = (tmp_path / "backups").glob("*.db")
     assert sqlite3.connect(backup).execute("SELECT COUNT(*) FROM crypto_prices").fetchone() == (7,)
+
+
+def test_what_takes_long_to_load_waits_until_it_is_needed():
+    """These packages together take longer than all the rest of starting up."""
+    heavy = ('fastapi', 'uvicorn', 'feedparser', 'speedtest', 'cryptography', 'icalendar')
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
+    code = f"import sys; sys.path.insert(0, {src!r}); import main; print([m for m in {heavy!r} if m in sys.modules])"
+    said = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=60)
+    assert said.stdout.strip() == '[]', said.stderr
+
+
+def test_a_phone_app_that_does_not_load_leaves_the_dashboard_alone(monkeypatch, caplog):
+    from bridge import ApiServerThread
+    monkeypatch.setitem(sys.modules, 'api_server', None)
+    ApiServerThread(None).run()
+    assert "No phone app" in caplog.text

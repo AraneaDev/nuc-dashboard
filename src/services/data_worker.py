@@ -217,10 +217,10 @@ class DataWorker(QThread):
         if self._now(EVERY_10_S):
             latest['detailed_processes'] = self.sys_mon.get_detailed_processes(PROCESSES)
             latest.update(
-                listening_ports=network.get_listening_ports(), interfaces=network.get_interface_stats(), gateway=network.get_gateway(),
-                dns_servers=network.get_dns_servers(), ping_latency=network.get_ping_latency(),
-                connection_stats=network.get_connection_stats(), local_ip=network.get_ip_address())
+                interfaces=network.get_interface_stats(), gateway=network.get_gateway(), dns_servers=network.get_dns_servers(),
+                ping_latency=network.get_ping_latency(), local_ip=network.get_ip_address())
         if self._now(EVERY_30_S):
+            latest['listening_ports'], latest['connection_stats'] = network.get_connections()
             latest['disk_detailed'] = self.sys_mon.get_detailed_disk_usage()
             latest['extended_system_info'] = self.sys_mon.get_extended_system_info()
             latest['system_logs'] = self.sys_mon.get_recent_logs(LOG_LINES)

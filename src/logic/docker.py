@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import docker
+import requests
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,8 @@ class DockerManager:
     def __init__(self):
         self._told = False      # In the log, once
         self._stats: dict[str, tuple[float, float, int]] = {}      # By container, of the last time they were asked for
+        self._seen: list | None = None      # Which containers there were at the last full look, and their state
+        self._known: list[dict[str, Any]] = []
         self.client = None
         self._tried = 0.0
         self._connect()
@@ -61,22 +64,29 @@ class DockerManager:
         if not self.client:
             return []
         try:
+            # One question for all of them. Only when something changed, or with their figures, each is asked for the rest
+            seen = [(c['Id'], c.get('State'), c.get('Names'), c.get('Image')) for c in self.client.api.containers(all=True)]
+            if seen == self._seen and not include_stats:
+                return self._known
             containers = self.client.containers.list(all=True)
             running = [c for c in containers if c.status == "running"]
             if include_stats:
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     self._stats = dict(zip([c.id for c in running], pool.map(self._calculate_stats, running), strict=True))
-            return [self._describe(c) for c in containers]
-        except docker.errors.DockerException as e:
+            images = {c[0]: c[3] for c in seen}
+            self._known, self._seen = [self._describe(c, images.get(c.id) or "") for c in containers], seen
+            return self._known
+        except (docker.errors.DockerException, requests.RequestException) as e:
             logger.error(f"Error listing containers: {e}")
+            self._seen = None
             return []
 
-    def _describe(self, container) -> dict[str, Any]:
+    def _describe(self, container, image: str) -> dict[str, Any]:
         cpu, memory, used = self._stats.get(container.id, NO_STATS) if container.status == "running" else NO_STATS
         state = container.attrs.get('State') or {}
         return {'restarts': container.attrs.get('RestartCount') or 0, 'exit_code': state.get('ExitCode') or 0,
                 'name': container.name, 'status': container.status, 'id': container.short_id,
-                'image': container.image.tags[0] if container.image.tags else 'unknown',
+                'image': 'unknown' if not image or image.startswith('sha256:') else image,        # Without a name it gives a number
                 'cpu_perc': cpu, 'mem_perc': memory, 'mem_usage': used}
 
     def _do(self, what: str, container_id: str, action: Callable) -> bool:

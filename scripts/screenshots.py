@@ -26,7 +26,7 @@ FOLDER = Path(tempfile.mkdtemp(prefix="nucdash-"))
 os.environ['NUCDASH_HOME'], os.environ['NUCDASH_SOCKET'] = str(FOLDER), str(FOLDER / 'control.sock')
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT)]
 
-from PyQt6.QtCore import QPointF, Qt  # noqa: E402
+from PyQt6.QtCore import QObject, QPointF, Qt, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
@@ -57,7 +57,7 @@ def appointments(calendar: str) -> list[dict]:
             for day, hour, hours, title, place, whole in (
                 (0, 9, 1, "Team meeting", "", False), (0, 15, 1, "Dentist", "Main Street 5", False),
                 (0, 19.5, 2.5, "Dinner with the neighbours", "", False), (1, 10, 1, "Quarterly review", "Room 4", False),
-                (3, 0, 48, "Weekend away", "", True), (6, 20, 3, "Concert", "City Hall", False), (12, 9, 8, "Conference", "", False))]
+                (3, 0, 48, "Trip to the coast", "", True), (6, 20, 3, "Concert", "City Hall", False), (12, 9, 8, "Conference", "", False))]
 
 
 def usage(now: float) -> list[dict]:
@@ -96,6 +96,17 @@ OTHERS = (
 BANDS = {"The Example Band": ("Slow Rivers", "Paper Boats")} | dict.fromkeys(OTHERS, ("First Light",))
 SONGS = ("Morning Ferry", "The Long Way Home", "Lanterns", "Undertow", "Half Past Blue", "Letters", "Driftwood", "Last Bus")
 STAGE = 2       # Seconds the slowest thing needs to come to rest
+
+STORY = ("It is the size of a paperback and hangs next to the coats. From there it turns on the heating before anyone wakes up, keeps the photos of "
+         "four people, and tells the youngest when it is time for school. It cost less than a phone. When the internet went down for two days last "
+         "winter, nobody in the house noticed.")
+PROGRAMS = [{'pid': 1200 + 37 * i, 'name': name, 'cpu_percent': cpu, 'memory_percent': mb / 343.6, 'rss': mb * 1e6, 'status': "sleeping",
+             'create_time': time.time() - 3 * DAY,
+             'username': "you", 'num_threads': 12 + i, 'cpu_time': 5400 - 600 * i, 'cmdline_str': command}
+            for i, (name, cpu, mb, command) in enumerate((
+                ("postgres", 9.1, 412, "postgres -D /var/lib/postgresql/data"), ("jellyfin", 6.4, 688, "/usr/bin/jellyfin --service"),
+                ("dockerd", 3.2, 96, "/usr/bin/dockerd"), ("python3", 2.8, 241, "python3 src/main.py"), ("redis-server", 1.1, 18, "redis-server *:6379"),
+                ("grafana", 0.9, 164, "grafana server"), ("nginx", 0.4, 22, "nginx: worker process"), ("sshd", 0.1, 9, "sshd: /usr/sbin/sshd -D")))]
 
 
 class Studio:
@@ -183,6 +194,12 @@ class Studio:
                    for name, ms in (("Blog", 84), ("Shop", 132), ("Photos", 41))])
         data['system_logs'] = [{'timestamp': datetime.now() - timedelta(minutes=7 * i), 'level': level, 'source': source, 'message': message}
                                for i, (level, source, message) in enumerate(JOURNAL)]
+        chance = random.Random(4)
+        for c in data['containers']:
+            running = c['status'] == 'running'
+            c.update(image=f"example/{c['name']}:latest", cpu_perc=round(chance.choice((0.1, 0.3, 0.8, 1.4, 2.6)) * running, 1),
+                     mem_usage=chance.randrange(18, 720) * 1e6 * running)
+        data['detailed_processes'] = PROGRAMS
         data['weather']['hourly']['temperature_2m'] = [6 - 4 * math.cos((i % 24 - 3) / 24 * 2 * math.pi) for i in range(80)]
         data['weather']['daily']['time'] = [(date.today() + timedelta(days=i)).isoformat() for i in range(5)]
         data['weather']['hourly']['precipitation_probability'] = [10] * 80
@@ -211,6 +228,7 @@ class Studio:
     def page(self, name: str, page: str = ""):
         """A picture of a page."""
         if self._wants(name):
+            self.window.rotation.held = True        # As if someone opened it: the bar shows the pages of its group
             self.window.stack.setCurrentIndex(self.window.book.number(page or name))
             self.window.update_ui(dict(self.data))
             self._snap(name)
@@ -218,6 +236,7 @@ class Studio:
     def sheet(self, name: str, make, page: str = 'home', ready=lambda _sheet: None):
         """A picture of something that lies over a page. make: gives it; ready: does the rest once it is there."""
         if self._wants(name):
+            self.window.rotation.held = True
             self.window.stack.setCurrentIndex(self.window.book.number(page))
             sheet = make()
             sheet.open()
@@ -239,6 +258,8 @@ class Studio:
             BriefingDialog,
             CommandDialog,
             ContainerDialog,
+            NewsDetailDialog,
+            ProcessDetailDialog,
             RemindersDialog,
             SettingsDialog,
             StationDialog,
@@ -256,10 +277,16 @@ class Studio:
         self.view()
         self.orders()
         self.cause()
+        self.month()
+        self.arranging()
+        self.voice()
+        self.phones()
 
         def settings(tab):
+            self.config.set_nested('reminders', 'before', value=30)
             sheet = SettingsDialog(self.config, window, pairing=window.bridge.pairing)
             sheet.tabs.setCurrentIndex(next(i for i in range(sheet.tabs.count()) if sheet.tabs.tabText(i) == tab))
+            self.config.set_nested('reminders', 'before', value=0)
             return sheet
 
         def search(sheet):
@@ -268,13 +295,16 @@ class Studio:
         found = [{'name': name, 'where': where, 'url': "https://example.org"} for name, where in (
             ("Example Jazz", "France, 192 kbps"), ("Late Night Jazz", "Canada, 128 kbps"), ("Jazz by the Sea", "Portugal, 128 kbps"),
             ("Swing Street", "United States, 192 kbps"), ("Piano Bar", "Italy, 128 kbps"), ("Blue Hour", "Germany, 256 kbps"))]
-        brief = window.assistant._brief()
+        brief, story = window.assistant._brief(), self.data['news'][0]
         for name, make, *more in (
                 ('welcome', lambda: WelcomeDialog(checkup(True, True, ["Claude"], exists=lambda _: True), window)),
                 ('briefing', lambda: BriefingDialog(brief, "A quiet day. Dinner is the only thing left tonight, and it stays dry.", window)),
                 ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
                 ('weather', lambda: WeatherDetailDialog(self.data['weather'], window)),
                 ('reminders', lambda: RemindersDialog(window.reminders, window)),
+                ('story', lambda: NewsDetailDialog({**story, 'link': "", 'summary': STORY}, window, window.news_page.photo_of(story)), 'news'),
+                ('processes', lambda: ProcessDetailDialog(PROGRAMS, window), 'system'),
+                ('settings-alerts', lambda: settings("Alerts")), ('settings-assistant', lambda: settings("Assistant")),
                 ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Music")),
                 ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
                 ('command', lambda: CommandDialog(Ask("ls /mnt/nas/Backups | wc -l", ("/mnt/nas/Backups",), 3600), window.approvals, "", window)),
@@ -352,6 +382,52 @@ class Studio:
         self.sheet('cause', lambda: RemarkDialog(problem, True, window, finder))
         del finder._found[key], finder.can
 
+    def month(self):
+        """The calendar with a whole month."""
+        if self._wants('calendar-month'):
+            self.page('calendar-month', 'calendar')
+            page = self.window.stack.currentWidget()
+            page.show_whole(True)
+            self._snap('calendar-month')
+            page.show_whole(False)
+
+    def arranging(self):
+        """Arrange, and a group of pages in it."""
+        from ui.dialogs import ArrangeDialog
+        window = self.window
+        window.commands.run(['group', 'add', "Reading", 'news', 'calendar'])
+        self.sheet('arrange', lambda: ArrangeDialog(window.book, [], window))
+        self.sheet('groups', lambda: ArrangeDialog(window.book, [], window), ready=lambda sheet: sheet.tabs.setCurrentIndex(1))
+        window.commands.run(['undo'])
+
+    def voice(self):
+        """The sheet of the voice, as if one is there."""
+        from ui.dialogs import VoiceDialog
+
+        class Ready(QObject):
+            changed = pyqtSignal()
+            chosen = SimpleNamespace(engine='kokoro', name="George, British")
+            state, ready, busy, problem, enabled = "Ready", True, "", "", True
+            install = stop = step = lambda self, *_: None
+        for key, value in (('enabled', True), ('name', "Ada")):
+            self.config.set_nested('voice', key, value=value)
+        self.sheet('voice', lambda: VoiceDialog(Ready(self.window), self.config, lambda *_: None, self.window, Ready(self.window)))
+        for key, value in (('enabled', False), ('name', "")):
+            self.config.set_nested('voice', key, value=value)
+
+    def phones(self):
+        """The code for a new phone, and phones away from home. Nothing of this machine's own network is in them."""
+        import ui.dialogs.away as sheets
+        from ui.dialogs import PairingDialog
+        sheets.home_address = lambda: "192.168.1.10"
+        now = time.time()
+        seen = {'a': now - 240, 'b': 0}
+        away = SimpleNamespace(on=True, address="home.example.com", port=51820, has=lambda device: device in seen, seen=lambda device: seen.get(device, 0),
+                               outdated=lambda _ip: [], handshakes=lambda: seen)
+        paired = [{'id': 'a', 'name': "Phone"}, {'id': 'b', 'name': "Tablet"}, {'id': 'c', 'name': "Kitchen tablet"}]
+        self.sheet('pairing', lambda: PairingDialog("Phone", "481920", self.window))
+        self.sheet('away', lambda: sheets.AwayDialog(away, lambda: paired, lambda: "203.0.113.7", self.window._load, self.window))
+
     def phone(self):
         """The phone app, served by this script and opened in Chrome."""
         try:
@@ -361,7 +437,7 @@ class Studio:
             return
         import uvicorn
 
-        from api_server import ApiServerThread
+        from api_server import PhoneApp
         window = self.window
         window.stack.setCurrentIndex(0)
         window.bridge.pairing = PairingManager(str(FOLDER / 'devices.json'))
@@ -369,7 +445,7 @@ class Studio:
         with socket.socket() as free:
             free.bind(('127.0.0.1', 0))
             self.port = free.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(ApiServerThread(window.bridge).app, host="127.0.0.1", port=self.port, log_level="error"))
+        server = uvicorn.Server(uvicorn.Config(PhoneApp(window.bridge).app, host="127.0.0.1", port=self.port, log_level="error"))
         Thread(target=server.run, daemon=True).start()
         self.shots, self.trouble = {}, None
         visit = Thread(target=self._visit, daemon=True)

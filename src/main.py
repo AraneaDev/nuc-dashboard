@@ -22,11 +22,11 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 import agents
 import lines
 from agents import installed as installed_agents
-from api_server import ApiServerThread, RemoteBridge
 from approved import Approvals, Ask
 from assistant import Assistant
 from attention import Attention
 from away import Away
+from bridge import ApiServerThread, RemoteBridge
 from calendars import CalendarBook
 from cast import CastHub
 from chat import NO_CALENDAR, Chat
@@ -123,7 +123,7 @@ from ui.dialogs import (
     WidgetDialog,
 )
 from ui.dialogs.confirm import ask
-from ui.gestures import TouchRouter
+from ui.gestures import INPUT, TouchRouter
 from ui.keyboard import Keyboard
 from ui.layers import NIGHT, TOAST, open_slabs, restack
 from ui.lock import LockScreen, ask_pin
@@ -143,6 +143,7 @@ FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "f
 SCREEN = (1280, 720)
 SAID_BACK = ('timer', 'music', 'speedtest', 'remote')      # Buttons on a view that give a message
 HISTORY_REFRESH_S = 60     # How often a day or week chart is read again
+PHONES_MS = 2500           # The phone app loads once the first figures are there
 HOME_SCRIM = 0.0           # Wallpaper at full strength on Home
 PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
@@ -271,7 +272,7 @@ class DashboardApp(QMainWindow):
         # Phones
         self.phone = PhoneLink(self, self.bridge)
         self.api_thread = ApiServerThread(self.bridge)
-        self.api_thread.start()
+        QTimer.singleShot(PHONES_MS, self.api_thread.start)
 
         self.desk.over.connect(self._timer_over)
         self.desk.changed.connect(self._show_desk)
@@ -1034,7 +1035,7 @@ class DashboardApp(QMainWindow):
     def show_settings(self, tab: str = ""):
         """The Settings sheet. tab: the name of the one to open."""
         dialog = SettingsDialog(self.config, self, pairing=self.bridge.pairing, pin=self.pin, find_place=self.find_place,
-                                find_station=self.find_station)
+                                find_station=self.find_station, later=not tab)
         for i in range(dialog.tabs.count()):
             if dialog.tabs.tabText(i) == tab:
                 dialog.tabs.setCurrentIndex(i)
@@ -1085,9 +1086,12 @@ class DashboardApp(QMainWindow):
     # ------------------------------------------------------------------ gestures
     def eventFilter(self, obj, event):
         """Every mouse event goes past the touch router first."""
-        if event.type() == QEvent.Type.KeyPress:
+        kind = event.type()
+        if kind not in INPUT:           # Everything the program does comes past here
+            return False
+        if kind == QEvent.Type.KeyPress:
             self._touched()
-        return self.touch.handle(obj, event) or super().eventFilter(obj, event)
+        return self.touch.handle(obj, event)
 
     def _touched(self):
         self.night.touch()

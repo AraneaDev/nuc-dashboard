@@ -15,6 +15,18 @@ Pull down the shade and tap **Settings**. Nothing changes until you tap **Save c
 | **Phones** | Paired phones, and use [away from home](../use/away.md) |
 | **Lock** | The PIN |
 
+## When you get an alert
+
+![Settings, Alerts: four sliders, how soon an alert may repeat, and the room other disks need](../images/settings-alerts.webp)
+
+The sliders are for this machine and its system disk. Other disks go by the [room they have left](../use/reminders.md#what-it-points-out).
+
+## What it does by itself
+
+![Settings, Assistant: switches for remarks, the briefing and help from the agent, and buttons for the voice, the agents and what it remembers](../images/settings-assistant.webp)
+
+**What it remembers** also has the [orders](orders.md) you gave it.
+
 ## News feeds
 
 Each line is a topic, a name and an address. The topics are `world`, `tech` and `ai`:

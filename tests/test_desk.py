@@ -10,7 +10,7 @@ import requests
 import uvicorn
 from PyQt6.QtTest import QTest
 
-from api_server import ApiServerThread, RemoteBridge
+from api_server import PhoneApp, RemoteBridge
 from desk import LONGEST_NOTE, Desk
 from logic.sites import Site, SiteMonitor, is_near, look, parse_site, read_sites
 from options import option
@@ -296,7 +296,7 @@ def test_the_phone_api_checks_what_it_gets(qapp):
     bridge, got = RemoteBridge(), []
     bridge.sig_desk.connect(lambda action, value: got.append((action, value)))
     door = socket.create_server(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(ApiServerThread(bridge).app, log_level="error"))
+    server = uvicorn.Server(uvicorn.Config(PhoneApp(bridge).app, log_level="error"))
     threading.Thread(target=lambda: server.run(sockets=[door]), daemon=True).start()
 
     def code(action, value=None):

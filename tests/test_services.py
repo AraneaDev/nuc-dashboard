@@ -95,7 +95,7 @@ class TestWorker:
         system.get_memory_usage.return_value = {'total': 100, 'available': 50, 'percent': 50.0}
         system.get_disk_usage.return_value = {'total': 100, 'used': 50, 'percent': 50.0}
         network.get_network_io.return_value = MagicMock(bytes_sent=0, bytes_recv=0)
-        network.get_connection_stats.return_value = {'ESTABLISHED': 3, 'total': 9}
+        network.get_connections.return_value = [], {'ESTABLISHED': 3, 'total': 9}
         db.get_recent_metrics.return_value = db.get_crypto_history.return_value = db.get_fx_history.return_value = []
         return DataWorker(docker, system, network, info, db_manager=db)
 

@@ -1,8 +1,7 @@
 """
 The phone app's server: the page itself, and everything it asks and tells under /api/.
 
-It runs on a thread of its own. RemoteBridge stands between that and the window: the window puts there what phones may
-see, and what a phone wants comes out as a signal.
+Only bridge.ApiServerThread imports this, once the dashboard shows: what it is made of takes longer to load than all the rest.
 """
 
 import asyncio
@@ -10,7 +9,6 @@ import json
 import logging
 import os
 import re
-import threading
 import time
 from concurrent.futures import Future
 
@@ -20,18 +18,16 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from away import Away
-from calendars import CalendarBook
+from bridge import RemoteBridge
 from desk import LONGEST, LONGEST_NOTE, left_of
 from files import kept
 from hearing import LONGEST as LONGEST_SPEECH
-from pagebook import BUILT_IN, Refused
-from pairing import PairingError, PairingManager
+from pagebook import Refused
+from pairing import PairingError
 from phone_state import build_live, build_phone
 from photos import LARGEST as LARGEST_PHOTO
-from photos import Photos
 from reminders import LONGEST_TEXT
 from screen_remote import SCREEN_ACTIONS, fits
 from ui.board.photo import photo_for_phone
@@ -68,83 +64,10 @@ HEARD_WAIT_S = 10            # How long the screen may take to act on what someo
 LONGEST_MESSAGE = 4000       # To the assistant
 
 
-class RemoteBridge(QObject):
-    """What phones may see and ask. PhoneLink connects the signals; the attributes are replaced as a whole, never changed,
-    because the server reads them from its own threads."""
-
-    sig_turn = pyqtSignal(int)              # 1 for the next page, -1 for the one before
-    sig_show_page = pyqtSignal(int)         # A page's number
-    sig_screen = pyqtSignal(str, object)    # One of SCREEN_ACTIONS and what goes with it
-    sig_quit_app = pyqtSignal()
-    sig_system_action = pyqtSignal(str)     # One of SYSTEM_ACTIONS
-    sig_container_action = pyqtSignal(str, str)     # One of CONTAINER_ACTIONS, container id
-    sig_speedtest = pyqtSignal()
-    sig_remote = pyqtSignal(str, str, str)  # Device id, one of REMOTE_ACTIONS, value
-    sig_music = pyqtSignal(tuple, int, bool)    # A place in the library, a song in it or 0, and whether to shuffle
-    sig_chat = pyqtSignal(str, dict)        # One of CHAT_ACTIONS and its body
-    sig_heard = pyqtSignal(str, bool, object)   # What someone said, whether the screen goes along, and a Future for the answer
-    sig_desk = pyqtSignal(str, object)      # One of DESK_ACTIONS and what goes with it
-    sig_reminder = pyqtSignal(str, dict)    # One of REMINDER_ACTIONS and its body
-    sig_share = pyqtSignal(dict)            # Something to show: title, text, link and photo
-    sig_pair_code = pyqtSignal(str, str)    # Phone name, code to show on the dashboard
-    sig_pair_done = pyqtSignal(bool)        # True when paired, False when given up
-    sig_away = pyqtSignal(str)              # Name of a phone that comes in from outside
-
-    def __init__(self, pairing=None):
-        super().__init__()
-        self.pairing = pairing or PairingManager()
-        self.away = None            # Away and the PinStore, set by the app
-        self.pin = None
-        self.latest_data = {}
-        self._lock = threading.Lock()
-        # Set by the app: alert thresholds and a blocking container log reader
-        self.thresholds = dict
-        self.container_logs = None
-        self.devices = list   # TVs and speakers that are on
-        self.library = None   # People's own music, set by the app
-        self.hearing = None   # Hearing, for phones that talk
-        self.stations = list  # Radio: names and addresses
-        self.kiosk_page = 0
-        self.screen = {}            # ScreenRemote.state()
-        self.desk = {'note': "", 'timer': {'state': 'idle', 'length': 0, 'ends': 0, 'left': 0}}    # Desk.snapshot()
-        self.own = []               # Pages people made: id, layout and widgets
-        self.calendars = CalendarBook("")      # The app puts its own ones here
-        self.photos = Photos("")
-        self.chat = {}              # Chat.snapshot(), replaced as a whole
-        self.pages = [(p.id, p.name) for p in BUILT_IN]
-        self.order = [p.id for p in BUILT_IN]       # As in the bar on the screen, hidden ones last
-        self.hidden = []
-        self.reminders = {'due': [], 'all': []}     # Reminders.due() and .all()
-        self.speedtest = {'running': False}
-        self.action = {'id': 0}
-
-    def update_data(self, data: dict):
-        """The newest snapshot of the worker."""
-        with self._lock:
-            self.latest_data = data
-
-    def get_data(self):
-        """None until the worker's first round is over."""
-        with self._lock:
-            return self.latest_data
-
-    def set_speedtest(self, **fields):
-        """running, failed, down, up, ping, when and history; ones that aren't given stay as they are."""
-        with self._lock:
-            self.speedtest = {**self.speedtest, **fields}
-
-    def set_action(self, message: str, state: str):
-        """state: 'busy', 'done' or 'failed'. Each call gets a new id so remotes notice it."""
-        with self._lock:
-            self.action = {'id': self.action['id'] + 1, 'message': message, 'state': state,
-                           'at': time.time()}
-
-
-class ApiServerThread(QThread):
-    """Serves until the dashboard ends."""
+class PhoneApp:
+    """The pages and everything under /api/. run() serves until the dashboard ends."""
 
     def __init__(self, bridge: RemoteBridge):
-        super().__init__()
         self.bridge = bridge
         self.app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         self.templates = Jinja2Templates(directory=TEMPLATE_DIR)
@@ -588,5 +511,5 @@ class ApiServerThread(QThread):
         try:
             uvicorn.run(self.app, host="0.0.0.0", port=PORT, log_level="error", ssl_keyfile=key, ssl_certfile=certificate,
                         proxy_headers=False)        # Where someone comes from is never up to what they say
-        except (Exception, SystemExit) as e:       # An exception that leaves a QThread ends the whole program
+        except (Exception, SystemExit) as e:       # One that leaves a QThread ends the whole program
             logger.error(f"The phone app stopped: {type(e).__name__}: {e}")

@@ -10,7 +10,7 @@ from PyQt6.QtCore import QPoint, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QLineEdit, QPushButton
 
-from api_server import REMINDER_ACTIONS, ApiServerThread
+from api_server import REMINDER_ACTIONS, PhoneApp
 from pagebook import Refused
 from pairing import PairingManager
 from phone_state import build_live, build_phone
@@ -293,7 +293,7 @@ class TestRoutes:
         bridge = app.bridge
         bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
         cookie = bridge.pairing.confirm(*bridge.pairing.start('Phone'))
-        server = ApiServerThread(bridge)
+        server = PhoneApp(bridge)
 
         def ask(path, body=None, paired=True):
             status, _, out = call(server.app, "GET" if body is None else "POST", path, body, cookie=cookie if paired else None)

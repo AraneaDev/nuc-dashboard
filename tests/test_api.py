@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from api_server import ApiServerThread, RemoteBridge
+from api_server import PhoneApp, RemoteBridge
 from phone_state import build_state
 
 
@@ -117,7 +117,7 @@ class TestBuildState:
 
 class TestRoutes:
     def test_remote_routes_exist(self, bridge):
-        app = ApiServerThread(bridge).app
+        app = PhoneApp(bridge).app
         routes = {(m, r.path) for r in app.routes for m in getattr(r, 'methods', None) or ()}
         for expected in [
             ('GET', '/api/state'), ('GET', '/api/stats'),
@@ -129,7 +129,7 @@ class TestRoutes:
         assert any(r.path == '/assets' for r in app.routes)
 
     def test_install_routes_exist(self, bridge):
-        app = ApiServerThread(bridge).app
+        app = PhoneApp(bridge).app
         paths = {r.path for r in app.routes}
         assert {'/ca.crt', '/{name}.png', '/manifest.json', '/sw.js'} <= paths
 
@@ -139,7 +139,7 @@ class TestRemoteDevices:
     def api(self, bridge, tmp_path):
         import json
 
-        from api_server import ApiServerThread
+        from api_server import PhoneApp
         from cast import Device
         from pairing import PairingManager
         from tests.test_pairing import call
@@ -149,7 +149,7 @@ class TestRemoteDevices:
         bridge.stations = lambda: [("NPO Radio 2", "https://radio.example/2"), ("My own", "https://radio.example/own")]
         bridge.asked = []
         bridge.sig_remote.connect(lambda *a: bridge.asked.append(a))
-        app = ApiServerThread(bridge).app
+        app = PhoneApp(bridge).app
 
         def ask(method, path, paired=True):
             status, _, body = call(app, method, path, cookie=cookie if paired else None)
@@ -183,7 +183,7 @@ class TestServer:
     def thread(self, bridge, monkeypatch, tmp_path):
         import api_server
         monkeypatch.setattr(api_server, 'kept', lambda *names: str(tmp_path.joinpath(*names)))
-        return ApiServerThread(bridge)
+        return PhoneApp(bridge)
 
     def test_without_a_certificate(self, thread, monkeypatch, caplog):
         import api_server
@@ -208,7 +208,7 @@ class TestServer:
         from tests.test_pairing import call
         bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
         cookie = bridge.pairing.confirm(*bridge.pairing.start('Phone'))
-        app, turned = ApiServerThread(bridge).app, []
+        app, turned = PhoneApp(bridge).app, []
         bridge.sig_turn.connect(turned.append)
         assert [call(app, "POST", f"/api/control/{a}", cookie=cookie)[0] for a in ("next", "prev", "explode")] == [200, 200, 404]
         assert turned == [1, -1]

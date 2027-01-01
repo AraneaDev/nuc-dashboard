@@ -11,7 +11,6 @@ from typing import Any
 
 import psutil
 import requests
-import speedtest
 
 logger = logging.getLogger(__name__)
 
@@ -66,22 +65,30 @@ class NetworkMonitor:
     """What can't be read gives an empty answer, never an exception."""
 
     # -- connections and cards ---------------------------------------------------------
-    def get_listening_ports(self) -> list[dict[str, Any]]:
+    def get_connections(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The listening ports and the connection stats, from one look: it goes past every file every program has open."""
+        try:
+            found = psutil.net_connections(kind='inet')
+        except Exception:       # Each says so in its own way
+            found = None
+        return self.get_listening_ports(found), self.get_connection_stats(found)
+
+    def get_listening_ports(self, connections: list | None = None) -> list[dict[str, Any]]:
         """Which programs wait for visitors, by port."""
         try:
-            listening = [c for c in psutil.net_connections(kind='inet') if c.status == 'LISTEN' and c.laddr]
+            listening = [c for c in (psutil.net_connections(kind='inet') if connections is None else connections) if c.status == 'LISTEN' and c.laddr]
         except Exception as e:
             logger.warning(f"Could not read the listening ports: {e}")
             return []
         return sorted(({'port': c.laddr.port, 'address': c.laddr.ip, 'pid': c.pid, 'process': _program(c.pid), 'protocol': 'TCP',
                         'service': PORTS.get(c.laddr.port, f'port-{c.laddr.port}')} for c in listening), key=lambda p: p['port'])
 
-    def get_connection_stats(self) -> dict[str, Any]:
+    def get_connection_stats(self, connections: list | None = None) -> dict[str, Any]:
         """How many connections are in each state, the total, and which ranges of addresses have the most."""
         stats: dict[str, Any] = {**dict.fromkeys(STATES, 0), 'total': 0}
         remotes = Counter()
         try:
-            for conn in psutil.net_connections(kind='inet'):
+            for conn in psutil.net_connections(kind='inet') if connections is None else connections:
                 if (conn.status or 'NONE') in stats:
                     stats[conn.status or 'NONE'] += 1
                 stats['total'] += 1
@@ -213,6 +220,7 @@ class NetworkMonitor:
 
 def run_speedtest() -> dict[str, float] | None:
     """Bits per second down and up, and the ping in milliseconds. Takes about half a minute; None when it fails."""
+    import speedtest  # Takes a while to load, and hardly anybody needs it
     try:
         test = speedtest.Speedtest()
         test.get_best_server()

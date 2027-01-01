@@ -3,6 +3,7 @@ Painted charts and meters, and Drawing, the base of what keeps a picture of itse
 """
 
 import math
+import re
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -23,6 +24,12 @@ def _nice_step(span: float, target_lines: int = 3) -> float:
         if raw <= m * mag:
             return m * mag
     return 10 * mag
+
+
+def _short(labels: list[str]) -> list[str]:
+    """Without decimals when none of them says anything: 4 MB/s, not 4.0 MB/s. Beside 2.5 they stay."""
+    bare = [re.sub(r"\.0+(?!\d)", "", label) for label in labels]
+    return labels if any("." in label for label in bare) else bare
 
 
 def draw_line(p: QPainter, points: list, pen: QPen):
@@ -90,14 +97,17 @@ class Sparkline(Drawing):
 
     def set_values(self, values):
         """Oldest first; None is left out."""
-        self._values = [float(v) for v in (values or []) if v is not None]
-        self.redraw()
+        values = [float(v) for v in (values or []) if v is not None]
+        if values != self._values:
+            self._values = values
+            self.redraw()
 
     def draw(self, p: QPainter):
         vals = self._values
         if len(vals) < 2:
             return
-        w, h = self.width(), self.height()
+        dot = 5
+        w, h = self.width() - dot, self.height()        # The line ends in the middle of its dot
         lo, hi = min(vals), max(vals)
         span = (hi - lo) or 1
         pad = 6
@@ -117,7 +127,7 @@ class Sparkline(Drawing):
         # Mark the latest value
         p.setBrush(self._color or QColor(MINT))
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(QPointF(w - 5, pts[-1].y()), 5, 5)
+        p.drawEllipse(pts[-1], dot, dot)
 
 
 class LineChart(Drawing):
@@ -139,18 +149,22 @@ class LineChart(Drawing):
 
     def set_captions(self, left: str, right: str = "now"):
         """What stands under both ends."""
-        self._left_caption, self._right_caption = left, right
-        self.redraw()
+        if (left, right) != (self._left_caption, self._right_caption):
+            self._left_caption, self._right_caption = left, right
+            self.redraw()
 
     def set_message(self, text: str):
         """Shown instead of lines while there is nothing to draw."""
-        self._message = text
-        self.redraw()
+        if text != self._message:
+            self._message = text
+            self.redraw()
 
     def set_series(self, series):
         """Lines as (values, color, filled), the front one first. None in the values is a gap."""
-        self._series = [(list(v or []), QColor(c), f) for v, c, f in series]
-        self.redraw()
+        series = [(list(v or []), QColor(c), f) for v, c, f in series]
+        if series != self._series:
+            self._series = series
+            self.redraw()
 
     def draw(self, p: QPainter):
         font = tabular(QFont(FONT))
@@ -164,19 +178,20 @@ class LineChart(Drawing):
         top_val = step * math.ceil((top_val or 1) / step)
 
         steps = [i * step for i in range(round(top_val / step) + 1)]
+        labels = _short([self._fmt(v) for v in steps])
         # Any label can be the widest ("500 KB/s" beats "1 MB/s")
-        label_w = max([30, *(fm.horizontalAdvance(self._fmt(v)) for v in steps)]) + 14
+        label_w = max([30, *map(fm.horizontalAdvance, labels)]) + 14
         caption_h = fm.height() + 6
         plot = QRectF(0, 8, self.width() - label_w, self.height() - 8 - caption_h)
 
         # Rules and labels
-        for v in steps:
+        for v, label in zip(steps, labels, strict=True):
             y = plot.bottom() - v / top_val * plot.height()
             p.setPen(QPen(alpha(TEXT, 0.12), 1))
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             p.setPen(QColor(MUTED))
             p.drawText(QRectF(plot.right() + 10, y - 14, label_w, 28),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._fmt(v))
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
 
         p.setPen(QColor(MUTED))
         cap_rect = QRectF(plot.left(), plot.bottom() + 6, plot.width(), caption_h)

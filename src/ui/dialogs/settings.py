@@ -2,7 +2,7 @@
 Settings: alerts, display, night mode, refresh intervals, data sources, paired phones and the PIN.
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -24,6 +24,7 @@ from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.kit import Rule, Slider, Switch, button, lbl
+from ui.layers import OPEN_MS
 from ui.lock import PinDialog, ask_pin
 from ui.utils import clear_layout
 
@@ -45,8 +46,11 @@ class SettingsDialog(TouchDialog):
     away_wanted = pyqtSignal()          # Phones away from home
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
 
-    def __init__(self, config, parent=None, pairing=None, pin=None, find_place=None, find_station=None):
-        """find_place: lets someone choose where the weather is for, and gives that place or None; find_station the same for a radio station."""
+    def __init__(self, config, parent=None, pairing=None, pin=None, find_place=None, find_station=None, later: bool = False):
+        """find_place: lets someone choose where the weather is for, and gives that place or None; find_station the same for a radio station.
+
+        later: make only the first tab now and the others once the sheet stands still, so it opens at once.
+        """
         super().__init__(parent, *self.FULL, title="Settings", area="Dashboard")
         self.config = config
         self.pairing = pairing
@@ -56,19 +60,35 @@ class SettingsDialog(TouchDialog):
         self._loaded = None         # What it said when it opened
         self.tabs = with_tabs(self)
         self.tabs.addTab(self._alerts_tab(), "Alerts")
-        self.tabs.addTab(self._display_tab(), "Display")
-        self.tabs.addTab(self._assistant_tab(), "Assistant")
-        self.tabs.addTab(self._refresh_tab(), "Refresh")
-        self.tabs.addTab(self._data_tab(), "Data")
-        self.tabs.addTab(self._music_tab(), "Music")
+        self._load_numbers(self._alert_numbers())
+        for name in ("Display", "Assistant", "Refresh", "Data", "Music", "Phones", "Lock"):
+            self.tabs.addTab(QWidget(), name)
+        self.save = self.add_header_button("Save changes", self.save_settings, "signal")
+        self.save.setEnabled(False)
+        self._whole = False         # Whether every tab is there
+        if later:
+            QTimer.singleShot(OPEN_MS + 60, self.complete)
+        else:
+            self.complete()
+
+    def complete(self):
+        """Make the tabs that aren't there yet. What someone already changed on the first one stays, and counts as a change."""
+        if self._whole:
+            return
+        self._whole = True
         phones = PhonesPanel(self.pairing)
         phones.away_wanted.connect(self.away_wanted.emit)
-        self.tabs.addTab(phones, "Phones", scroll=True)
-        self.tabs.addTab(self._lock_tab(), "Lock")
-        self.save = self.add_header_button("Save changes", self.save_settings, "signal")
-        self.load_settings()
+        for i, page in enumerate((self._display_tab(), self._assistant_tab(), self._refresh_tab(), self._data_tab(), self._music_tab(),
+                                  phones, self._lock_tab()), 1):
+            self.tabs.setTab(i, page, scroll=page is phones)
+        self._load_others()
+        self._fields = self._find_fields()      # Once: Qt puts them in another order when someone opens another tab
+        first = [(w, w.value()) for w, *_ in self._alert_numbers()]
+        self._load_numbers(self._alert_numbers())
         self._loaded = self._entered()
-        for w in self._fields():
+        for w, value in first:
+            w.setValue(value)
+        for w in self._fields:
             changed = w.valueChanged if isinstance(w, (QSlider, QSpinBox)) else w.textChanged
             changed.connect(self._look)
         for switch in self._switches():
@@ -81,7 +101,7 @@ class SettingsDialog(TouchDialog):
         if self._loaded is not None:
             self.save.setEnabled(self._entered() != self._loaded)
 
-    def _fields(self) -> list:
+    def _find_fields(self) -> list:
         return [w for w in self.tabs.findChildren(QWidget)
                 if isinstance(w, (QSlider, QSpinBox, QTextEdit))
                 or (type(w) is QLineEdit and w.objectName() != "qt_spinbox_lineedit")]
@@ -92,10 +112,11 @@ class SettingsDialog(TouchDialog):
     def _entered(self) -> list:
         """Everything on the tabs as it stands, to see whether something changed."""
         return [w.value() if isinstance(w, (QSlider, QSpinBox)) else w.toPlainText() if isinstance(w, QTextEdit) else w.text()
-                for w in self._fields()] + [switch.isChecked() for switch in self._switches()] + [self._where, self._stations]
+                for w in self._fields] + [switch.isChecked() for switch in self._switches()] + [self._where, self._stations]
 
     def dismiss(self):
         """Pushing the sheet away shouldn't lose what was typed."""
+        self.complete()
         if self._entered() == self._loaded:
             self.reject()
             return
@@ -154,8 +175,8 @@ class SettingsDialog(TouchDialog):
         v.addStretch()
         return page
 
-    def _numbers(self):
-        """The plain numbers: the slider or stepper, where it is kept, and what it is when nobody chose."""
+    def _alert_numbers(self):
+        """The plain numbers on the first tab: the slider or stepper, where it is kept, and what it is when nobody chose."""
         return (
             (self.cpu_slider, 'alerts', 'cpu_threshold', 90),
             (self.ram_slider, 'alerts', 'ram_threshold', 95),
@@ -164,6 +185,11 @@ class SettingsDialog(TouchDialog):
             (self.cooldown_spin, 'alerts', 'cooldown_seconds', 300),
             (self.room_spin, 'alerts', 'room_gb', 500),
             (self.low_room_spin, 'alerts', 'low_room_gb', 100),
+        )
+
+    def _other_numbers(self):
+        """Those on the other tabs."""
+        return (
             (self.rotation_spin, 'display', 'rotation_interval', 60),
             (self.story_spin, 'display', 'story_seconds', 30),
             (self.hold_spin, 'display', 'hold_minutes', 60),
@@ -408,9 +434,17 @@ class SettingsDialog(TouchDialog):
     # -- values --------------------------------------------------------------
     def load_settings(self):
         """Put what the config says on the tabs."""
-        for widget, section, key, usual in self._numbers():
+        self.complete()
+        self._load_numbers(self._alert_numbers())
+        self._load_others()
+
+    def _load_numbers(self, numbers):
+        for widget, section, key, usual in numbers:
             value = self.config.get_nested(section, key)
             widget.setValue(usual if value is None else value)
+
+    def _load_others(self):
+        self._load_numbers(self._other_numbers())
         for key, switch in self.assistant_switches.items():
             switch.setChecked(self.config.get_nested('assistant', key) is not False)
         self.large_switch.setChecked(self.config.get_nested('ui', 'text_size') == 'large')
@@ -435,7 +469,8 @@ class SettingsDialog(TouchDialog):
 
     def save_settings(self):
         """Keep everything on the tabs and close. Lines that can't be read are left out."""
-        for widget, section, key, _ in self._numbers():
+        self.complete()
+        for widget, section, key, _ in (*self._alert_numbers(), *self._other_numbers()):
             self.config.set_nested(section, key, value=widget.value())
         self.config.set_nested('ui', 'text_size', value='large' if self.large_switch.isChecked() else 'normal')
 

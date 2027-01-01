@@ -22,6 +22,8 @@ Pull down the shade, tap **Arrange**, and add a page. Choose a layout, then a wi
 
 ## Order and times
 
+![Arrange: the pages with their times, and switches to hide them](../images/arrange.webp)
+
 **Arrange** also has the order of all pages, how long each one stays, and which one is the main page. The dashboard starts with that page and comes back to it. A page with the time "only when opened" doesn't turn up by itself; hidden pages leave the bar as well.
 
 ## Groups in the bar
@@ -32,7 +34,11 @@ A group gets one turn when the pages turn by themselves, for its first page that
 
 ![Containers: the bar shows an arrow back and the names of the pages under Server](../images/containers.webp)
 
-You can have four groups. In **Arrange**, open **Groups** to add one, give it another name or delete it. To put a page in a group or take it out, tap that page. The pages of a deleted group go back in the bar.
+You can have four groups. In **Arrange**, open **Groups** to add one, give it another name or delete it:
+
+![Arrange, Groups: two groups, each with the names of its pages](../images/groups.webp)
+
+To put a page in a group or take it out, tap that page. The pages of a deleted group go back in the bar.
 
 The bar has room for 15 names, and a group for 14 pages. When the bar is full, put a page in a group first.
 

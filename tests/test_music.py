@@ -360,14 +360,14 @@ class TestWindow:
 class TestPhone:
     @pytest.fixture
     def ask(self, qapp, tmp_path, library):
-        from api_server import ApiServerThread, RemoteBridge
+        from api_server import PhoneApp, RemoteBridge
         from pairing import PairingManager
         from tests.test_pairing import call
         bridge = RemoteBridge()
         bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
         cookie = bridge.pairing.confirm(*bridge.pairing.start('Phone'))
         bridge.library = library
-        app, asked = ApiServerThread(bridge).app, []
+        app, asked = PhoneApp(bridge).app, []
         bridge.sig_music.connect(lambda *a: asked.append(a))
 
         def ask(method, path, body=None, paired=True):

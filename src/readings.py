@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from logic import coins, probes
-from ui.board.wording import fmt_bytes, fmt_duration, fmt_price, fmt_rate, max_temp
+from ui.board.wording import fmt_duration, fmt_price, fmt_rate, fmt_size, max_temp
 
 logger = logging.getLogger(__name__)
 
@@ -174,12 +174,12 @@ KINDS = {
     'container-cpu': Kind("How much of the processor a container takes", "{}, processor", _of_container(
         lambda c: Value(c.get('cpu_perc') or 0, f"{c.get('cpu_perc') or 0:.1f}%")), _container_names, lambda n: f"{n:.1f}%", "container"),
     'container-memory': Kind("How much memory a container takes", "{}, memory", _of_container(
-        lambda c: Value(c.get('mem_usage') or 0, fmt_bytes(c.get('mem_usage') or 0))), _container_names, fmt_bytes, "container"),
+        lambda c: Value(c.get('mem_usage') or 0, fmt_size(c.get('mem_usage') or 0))), _container_names, fmt_size, "container"),
     'processes': Kind("The busiest programs", "Programs", _lines('detailed_processes', lambda d: [
         f"{p.get('name') or '?'}: {_percent(p.get('cpu_percent') or 0)}" for p in d['detailed_processes']])),
     'site': Kind("Whether a website you watch is up", "{}", _site, lambda d: [s['name'] for s in d.get('sites') or []], thing="website"),
     'disk': Kind("How full a disk is", "Disk {}", _disk(lambda d: Value(d['percent'], _percent(d['percent']))), _mounts, _percent, "disk"),
-    'disk-free': Kind("How much room a disk has left", "Free on {}", _disk(lambda d: Value(d['free'], fmt_bytes(d['free']))), _mounts, fmt_bytes,
+    'disk-free': Kind("How much room a disk has left", "Free on {}", _disk(lambda d: Value(d['free'], fmt_size(d['free']))), _mounts, fmt_size,
                       "disk"),
     'service': Kind("Whether a system service runs", "{}", _probed('service'), _there('service'), thing="service", probed=True),
     'failed-services': Kind("The system services that failed", "Failed services", _probed('failed-services'), probed=True),
