@@ -10,6 +10,8 @@ You need a speaker on the machine the dashboard runs on.
 2. Choose a voice with the arrows and tap **Download**. Kokoro takes about 350 MB, and some more for the packages it needs.
 3. Tap **Hear it**, and turn on **Speak aloud** when you like it.
 
+![The Voice sheet: switches for speaking, appointments and talking from a phone, the voice to choose, its name and the volume](../images/voice.webp)
+
 Give it a name if you like, at **Its name**. It then introduces itself with that now and then.
 
 From a terminal:

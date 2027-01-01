@@ -17,6 +17,8 @@ Only paired phones can see or control anything.
 3. Give the phone a name and tap **Show the code**.
 4. Type the six digits that appear on the dashboard.
 
+![The dashboard shows a code of six digits for the phone that asked](../images/pairing.webp)
+
 The phone stays paired until you remove it in Settings, **Phones**. Keep port 8081 inside your own network; [Away from home](away.md) is the way in from outside.
 
 ## Install it as an app

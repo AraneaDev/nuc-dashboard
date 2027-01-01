@@ -54,6 +54,12 @@ Pair a phone or tablet once with a code from the screen. Swipe a page, type into
 
 Tap anywhere with two fingers. [The assistant](docs/use/assistant.md) uses the agent you already have: Claude Code, Codex or Antigravity. It answers about what you see and changes the dashboard for you. It gets no shell and no files, and what acts on your server waits for your yes.
 
+| | |
+| --- | --- |
+| ![A container that stopped, with the likely cause under it and a button to start it again](docs/images/cause.webp) | ![A page with the disk, the network over a day, three containers and a button](docs/images/view.webp) |
+
+When something stops, it can [look for the cause](docs/use/causes.md). Describe a page, and [it makes one](docs/customize/views.md). Or ask it to [keep an eye on something](docs/customize/orders.md): "Tell me when there is no new backup for two days."
+
 ## Make it yours
 
 | | |
@@ -74,6 +80,7 @@ scripts/nucdash undo
 | --- | --- |
 | Get around with a finger | [First steps](docs/get-started/first-steps.md) |
 | See every page | [The pages](docs/use/pages.md) |
+| Hear reminders and the briefing aloud | [The voice](docs/use/voice.md) |
 | Play music and radio | [Music, TV and radio](docs/use/media.md) |
 | Allow Docker, reboots or the sandbox | [Allow it more](docs/help/permissions.md) |
 | Know what goes over the internet | [Privacy and network](docs/help/privacy.md) |
