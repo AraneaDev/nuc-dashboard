@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QAbstractButton, QWidget
 
 import theme
 from agents import look
+from approved import Approvals, Ask
 from calendars import CalendarBook
 from checkup import checkup
 from config import ConfigManager
@@ -60,6 +61,7 @@ from ui.board.night import NightScreen
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.calendar import CalendarDialog, CalendarsDialog
+from ui.dialogs.command import CommandDialog
 from ui.dialogs.desk import NoteDialog, SitesDialog, TimerDialog
 from ui.dialogs.find import PlaceDialog, StationDialog
 from ui.dialogs.groups import GroupDialog
@@ -74,6 +76,31 @@ BIG_COIN = {'eur': 145133, 'eur_24h_change': -12.81, 'eur_24h_vol': 120.8e9, 'eu
 USAGE = [{'id': i, 'name': n, 'limits': [{'name': f"Week, model {k}", 'left': 40, 'resets': 2e9} for k in range(count)],
           'tokens': 4e6, 'tokens_about': "this week", 'at': 1, 'failed': False}
          for i, n, count in (('claude', "Claude", 2), ('codex', "Codex", 1), ('agy', "Antigravity", 4))]
+
+
+def a_command(command, folders=(), said_yes=False, missing=""):
+    asks, approvals = Ask(command, folders), Approvals()
+    if said_yes:
+        approvals.allow(asks)
+    return CommandDialog(asks, approvals, missing)
+
+
+def test_a_command_stands_there_as_it_is(qapp):
+    """JetBrains Mono makes one sign of <= by itself."""
+    from styles import board_theme
+    from ui.board.kit import code, lbl
+    qapp.setStyleSheet(board_theme())
+    try:
+        def first(label):
+            label.resize(200, 40)
+            label.ensurePolished()
+            return label.grab().toImage().copy(0, 0, label.fontMetrics().horizontalAdvance("<") - 1, 40)
+        for text in ("<=", "!=", "->", "=="):
+            alone = first(code(text[0]))
+            assert first(code(text)) == alone, text
+            assert first(lbl(text, "mono")) != alone, text
+    finally:
+        qapp.setStyleSheet("")
 
 
 def own_pages(count):
@@ -432,6 +459,10 @@ class TestDialogs:
 
     @pytest.mark.parametrize("size", ["normal", "large"])
     @pytest.mark.parametrize("make", [
+        lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 94}" for i in range(3))),
+        lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 94}" for i in range(3)), said_yes=True, missing="The sandbox didn't start."),
+        lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 93}\u0430" for i in range(3)), missing="The sandbox didn't start."),
+        lambda: a_command("uptime -p"),
         lambda: ConfirmDialog("Reboot the server?", "Everything on this machine goes offline for a few minutes.", "Reboot now"),
         lambda: ContainerDialog({'name': 'web', 'image': 'x' * 200, 'status': 'running', 'mem_usage': 1e6}),
         lambda: SystemControlDialog(MagicMock()),

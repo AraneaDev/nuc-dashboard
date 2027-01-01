@@ -227,7 +227,8 @@ body.keys .dock, body.keys .bar, body.keys .strip { display: none; }
 .msg.you { align-self: flex-end; max-width: 86%; white-space: pre-wrap; padding: 11px 16px; --ink: rgba(59, 255, 158, 0.4); --fill: #123526; }
 .msg .heard { display: flex; align-items: center; gap: 14px; } .msg .heard .btn { min-height: 48px; flex: 0 0 48px; width: 48px; padding: 0; } .msg .heard + div { margin-top: 8px; }
 .msg.did { display: flex; align-items: center; gap: 12px; } .msg.did .btn { min-height: 46px; font-size: 16px; }
-.msg.ask .mono { text-transform: none; letter-spacing: 0; margin: 8px 0 14px; }
+.msg.ask .mono { text-transform: none; letter-spacing: 0; margin: 8px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.msg.ask .mono + .meta { margin: -8px 0 14px; }
 .hello { display: flex; flex-direction: column; gap: 10px; }
 .chat-foot { padding: 6px var(--gutter) 8px; display: flex; flex-direction: column; gap: 8px; }
 .chat-foot .scroller { margin-inline: calc(-1 * var(--gutter)); } .chat-foot .scroller .btn { font-size: 15px; font-weight: 500; min-height: 46px; }
@@ -1174,7 +1175,7 @@ function message(m) {
   if (m.role === "you") return `<div class="msg you cut">${m.about ? `<div class="meta">About ${esc(m.about)}</div>` : ""}${m.spoken ? `<div class="heard"><span class="grow">Spoken message</span><button class="btn cut square" data-heard aria-label="Show what was heard" aria-expanded="false">${sign("mic")}</button></div><div hidden>${esc(m.text)}</div>` : esc(m.text)}</div>`;
   if (m.role === "agent") return `<div class="msg">${rich(m.text)}</div>`;
   if (m.role === "did") return `<div class="msg did"><span class="dot rise"></span><span class="meta grow">${esc(m.text)}</span>${m.undo ? `<button class="btn cut" data-undo="${m.id}">Undo</button>` : ""}</div>`;
-  if (m.role === "ask") return `<div class="msg ask cut glass"><div class="title">${esc(m.text)}</div><div class="mono">${esc(m.command)}</div>${
+  if (m.role === "ask") return `<div class="msg ask cut glass"><div class="title">${esc(m.text)}</div>${(m.details.length ? m.details : [[m.command, ""]]).map(([command, about]) => `<div class="mono">${esc(command)}</div>${about ? `<div class="meta">${esc(about)}</div>` : ""}`).join("")}${
     m.state === "open" ? `<div class="row-of"><button class="btn cut" data-no="${m.id}">No</button><button class="btn cut signal" data-yes="${m.id}">Yes, do it</button></div>` : `<div class="meta">You said ${esc(m.state)}</div>`}</div>`;
   return `<div class="msg meta">${esc(m.text)}</div>`;
 }

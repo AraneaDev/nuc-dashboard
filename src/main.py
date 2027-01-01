@@ -23,6 +23,7 @@ import agents
 import lines
 from agents import installed as installed_agents
 from api_server import ApiServerThread, RemoteBridge
+from approved import Approvals, Ask
 from assistant import Assistant
 from attention import Attention
 from away import Away
@@ -93,6 +94,7 @@ from ui.dialogs import (
     AwayDialog,
     CalendarDialog,
     CalendarsDialog,
+    CommandDialog,
     CryptoDetailDialog,
     DayDialog,
     FolderDialog,
@@ -197,6 +199,7 @@ class DashboardApp(QMainWindow):
         self.desk = Desk()
         self.calendars = CalendarBook()
         self.photos = Photos()
+        self.approvals = Approvals()
         self.memory = Memory()
         self.attention = Attention(enabled=lambda: value_of(self.config, 'assistant.remarks'), parent=self)
         self.reminders = Reminders(before=lambda: value_of(self.config, 'reminders.before'), parent=self)
@@ -229,7 +232,7 @@ class DashboardApp(QMainWindow):
         # Start data worker
         self.worker = DataWorker(
             self.docker_mgr, self.sys_mon, self.net_mon, self.info_mgr,
-            db_manager=self.db, calendars=self.calendars, photos=self.photos, parent=self
+            db_manager=self.db, calendars=self.calendars, photos=self.photos, approvals=self.approvals, parent=self
         )
         self.worker.data_ready.connect(self.update_ui)
         self.worker.alert_triggered.connect(self.handle_alert)
@@ -464,7 +467,8 @@ class DashboardApp(QMainWindow):
     def view_values(self, page: str) -> list[dict] | None:
         """What the blocks of a view show, as far as an agent may know; None for another page."""
         blocks = self.book.pages[page].blocks if page in self.book.pages else ""
-        return values(read_view(blocks), self._last_data or {}, bool(self.config.get_nested('assistant', 'logins'))) if blocks else None
+        return values(read_view(blocks), self._last_data or {}, bool(self.config.get_nested('assistant', 'logins')),
+                      self.approvals.readable) if blocks else None
 
     # ------------------------------------------------------------ your own order
     def thresholds(self) -> dict:
@@ -506,6 +510,7 @@ class DashboardApp(QMainWindow):
                 if page.blocks:
                     # After the click is done: the answer may replace the button
                     widget.pressed.connect(lambda words: QTimer.singleShot(0, lambda: self.press(words)))
+                    widget.asked.connect(lambda what: QTimer.singleShot(0, lambda: self.show_command(what)))
                 else:
                     widget.place_wanted.connect(lambda place, k=key: self.choose_widget(k, place))
             self._own_pages[key] = widget
@@ -537,6 +542,10 @@ class DashboardApp(QMainWindow):
         answer = self.commands.run(words)
         if not answer['ok'] or words[0].lower() in SAID_BACK:       # The rest shows by itself
             self.tell(answer['text'], alarm=not answer['ok'])
+
+    def show_command(self, what: Ask):
+        """The sheet on which a person reads a command of a view, and says yes or no."""
+        CommandDialog(what, self.approvals, (self._last_data or {}).get('no_commands') or "", self).exec()
 
     def _open_from_widget(self, kind: str, what):
         """A tap on a widget opens what is behind it."""

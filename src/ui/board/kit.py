@@ -29,6 +29,7 @@ from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
 from .draw import TONES, Button, EmptyState, Switch, alpha, cut_path, display, edge_gradient, tabular, typeset  # noqa: F401
 from .wording import (  # noqa: F401
     WEATHER_ICONS,
+    breakable,
     compact_eur,
     compass,
     context_line,
@@ -128,6 +129,18 @@ def lbl(text: str = "", role: str = "body", tone: str | None = None, elided: boo
     label.setProperty("role", role)
     if tone:
         label.setProperty("tone", tone)
+    return label
+
+
+def code(text: str) -> QLabel:
+    """Something for a computer, such as a command, that wraps anywhere. Each character stands by itself: this typeface makes one sign
+    of <= and joins ++, while a person may have to judge what is really there."""
+    label = lbl(breakable(text), "mono")
+    label.setWordWrap(True)
+    font = label.font()
+    for feature in ("calt", "liga"):
+        font.setFeature(QFont.Tag(feature), 0)
+    label.setFont(font)
     return label
 
 

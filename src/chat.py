@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
 
 import agents
+from approved import about as explain
 from context import prompt_about
+from pagebook import Refused
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,7 @@ class Message:
     text: str
     state: str = ""       # Of an ask: open, yes or no
     words: list = field(default_factory=list)
+    asks: list = field(default_factory=list)        # Of an ask about commands on a view: exactly those, whatever happens to the view
     change: int = 0       # Of a change: its number, to take it back
     about: str = ""       # Of what you said: the page it was about
     spoken: bool = False  # Said to a phone, so the words may be a little off
@@ -103,8 +106,9 @@ class Chat(QObject):
         return {
             'agents': [{'id': a.id, 'name': a.name} for a in self.agents.values()],
             'agent': self.agent, 'busy': self.busy, 'doing': self.doing,
-            'messages': [{'id': m.id, 'role': m.role, 'text': m.text, 'state': m.state, 'command': " ".join(m.words), 'about': m.about, 'spoken': m.spoken,
-                          'undo': bool(m.change) and m.change == self._commands.last_change} for m in self.talk.messages],
+            'messages': [{'id': m.id, 'role': m.role, 'text': m.text, 'state': m.state, 'command': " ".join(m.words),
+                          'details': [(a.command, explain(a)) for a in m.asks],
+                          'about': m.about, 'spoken': m.spoken, 'undo': bool(m.change) and m.change == self._commands.last_change} for m in self.talk.messages],
         }
 
     def _tell(self):
@@ -185,10 +189,11 @@ class Chat(QObject):
         ask.state = 'yes' if yes else 'no'
         command = " ".join(ask.words)
         if yes:
-            result = self._commands.run(ask.words)
+            result = self._commands.run_as_shown(ask.words, ask.asks)
             self._add('note', result['text'])
             self.talk.news.append(f"[The person said yes to: {command}. The dashboard: {result['text']}]")
         else:
+            self._commands.said_no(ask.asks)
             self.talk.news.append(f"[The person said no to: {command}]")
         self._tell()
 
@@ -217,13 +222,18 @@ class Chat(QObject):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}
             if sum(m.state == 'open' for m in self.talk.messages) >= MOST_ASKS:
                 return {'ok': False, 'text': "Too many questions are open. Wait for the person to answer.", 'data': None}
-            self._add('ask', self._commands.about(words), state='open', words=list(words))
+            try:
+                asks = self._commands.to_read(words)
+            except Refused as e:
+                return {'ok': False, 'text': str(e), 'data': None}
+            many = f"{len(asks)} commands want to run on a view. Read each of them." if len(asks) > 1 else self._commands.about(words)
+            self._add('ask', many, state='open', words=list(words), asks=asks)
             return {'ok': True, 'data': None,
                     'text': "This needs the person's yes. They now see a button for it. It has not been done."}
         before = self._commands.last_change
         result = self._commands.run(words)
         if result['ok'] and self._commands.last_change not in (before, 0) and words[0].lower() != 'undo':
-            self._add('did', result['text'], change=self._commands.last_change)
+            self._add('did', result['text'].split("\n")[0], change=self._commands.last_change)
         return result
 
     # -- the program ----------------------------------------------------------------------------

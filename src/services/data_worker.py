@@ -14,6 +14,7 @@ from datetime import datetime
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from approved import Approvals
 from calendars import CalendarBook, CalendarMonitor
 from config import ConfigManager
 from database import DatabaseManager
@@ -24,10 +25,11 @@ from logic.network import NetworkMonitor
 from logic.sites import SiteMonitor, read_sites
 from logic.system import SystemMonitor
 from logic.usage import UsageMonitor
+from outputs import Outputs
 from pagebook import PageBook
 from photos import Photos
 from readings import Probes, charted, value, wanted
-from views import Block
+from views import Block, asks
 from views import read as read_view
 
 from .alert_service import AlertRecord, AlertService
@@ -54,7 +56,7 @@ class DataWorker(QThread):
 
     def __init__(self, docker_mgr: DockerManager, sys_mon: SystemMonitor, net_mon: NetworkMonitor, info_mgr: InfoManager,
                  db_manager: DatabaseManager | None = None, calendars: CalendarBook | None = None,
-                 photos: Photos | None = None, parent=None):
+                 photos: Photos | None = None, approvals: Approvals | None = None, parent=None):
         super().__init__(parent)
         self.docker_mgr, self.sys_mon, self.net_mon = docker_mgr, sys_mon, net_mon
         self.db = db_manager
@@ -68,6 +70,8 @@ class DataWorker(QThread):
         self.calendar = CalendarMonitor(calendars or CalendarBook(""))
         self.photos = photos or Photos("")
         self.probes = Probes()
+        self.approvals = approvals or Approvals()
+        self.outputs = Outputs(self.approvals)
         self.open_page = ""                                 # Its id, set by the window; a hidden page is read for while it is open
         self.history = HistoryManager(self.db, coins=self._coins())
         self._charted: dict[str, deque] = {}                # The last ten minutes of what stands on people's charts
@@ -124,6 +128,8 @@ class DataWorker(QThread):
         if self.photos.due:
             self._aside('photos', self.photos.refresh)
         self.probes.refresh(self._readings())
+        self.outputs.refresh(asks(self._blocks()))
+        self.approvals.used(asks(b for page in PageBook(self.config).own if page.blocks for b in read_view(page.blocks)))
 
     def _coins(self) -> tuple[str, ...]:
         return coins(self.config.get_nested('crypto', 'coins'))
@@ -262,6 +268,7 @@ class DataWorker(QThread):
             'coin_histories': {coin: get(f'{coin}_history') or self.history.prices(coin) for coin in self._coins()},
             'usage': self.usage.snapshot(), 'calendar': self.calendar.snapshot(), 'sites': self.sites.snapshot(self._sites()),
             'readings': self.probes.snapshot(), 'readable': self.probes.there,
+            'outputs': self.outputs.snapshot(), 'no_commands': self.outputs.missing,
         }
 
     # -- the loop ----------------------------------------------------------------------------

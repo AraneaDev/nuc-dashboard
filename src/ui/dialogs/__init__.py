@@ -7,6 +7,7 @@ from .arrange import ArrangeDialog
 from .assistant import KINDS, BriefingDialog, MemoryDialog, RemarkDialog, SharedDialog, kind_name
 from .away import AwayCodeDialog, AwayDialog
 from .calendar import CalendarDialog, CalendarsDialog, DayDialog
+from .command import CommandDialog
 from .confirm import ConfirmDialog
 from .container import ContainerDialog, LogDialog
 from .crypto import CryptoDetailDialog
@@ -36,6 +37,7 @@ __all__ = [
     'BriefingDialog',
     'CalendarDialog',
     'CalendarsDialog',
+    'CommandDialog',
     'ConfirmDialog',
     'ContainerDialog',
     'CryptoDetailDialog',

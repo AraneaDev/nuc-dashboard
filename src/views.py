@@ -7,12 +7,14 @@ hears about everything that is wrong at once. The dashboard decides about colour
 
 import json
 import math
+import re
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import readings
+from approved import Ask, folder_problem
 from pagebook import WIDGETS, Refused, whole
 
 COLUMNS, ROWS = 6, 4
@@ -22,7 +24,10 @@ LONGEST_TITLE, LONGEST_TEXT = 30, 300
 LINE, WIDER, LINES, HIGHER, TITLE_LINES = 10, 14, 4, 5, 1.5
 RANGES = {'10m': 0, '24h': 24, '7d': 168}         # As people write it: hours; 0 is the live view
 SMALLEST = {'figure': (2, 1), 'chart': (3, 2), 'list': (2, 2), 'text': (2, 1), 'button': (2, 1), 'widget': (2, 2)}
-FIELDS = {'figure': {'read', 'warn'}, 'chart': {'read', 'range'}, 'list': {'read'}, 'text': {'read', 'text'}, 'button': {'do'},
+RUNS = {'command', 'every', 'folders'}
+LONGEST_COMMAND, MOST_FOLDERS, LONGEST_UNIT = 200, 3, 8
+SOONEST_S, LATEST_S, USUAL_S = 60, 86400, 600          # Between two runs of a command
+FIELDS = {'figure': {'read', 'warn', 'unit'} | RUNS, 'chart': {'read', 'range'}, 'list': {'read'} | RUNS, 'text': {'read', 'text'} | RUNS, 'button': {'do'},
           'widget': {'widget'}}
 LONGEST_WORTH = 400                # Characters of one reading that an agent hears
 PRIVATE = "kept private"
@@ -44,6 +49,8 @@ class Block:
     hours: int = 0
     do: tuple[str, ...] = ()
     widget: str = ""
+    ask: Ask | None = None                           # The command whose output it shows
+    unit: str = ""
     wrong: str = ""                                  # Said in its place when it can't be shown
 
     @property
@@ -93,8 +100,24 @@ def _place(value) -> tuple[int, int, int, int] | None:
     return (column, row, wide, high) if fits else None
 
 
-def _block(entry, reads: Callable[[str], str | None], button: Button) -> tuple[Block, list[str]]:
-    """A block and everything that is wrong with it."""
+def _ask(entry: dict) -> tuple[Ask | None, list[str]]:
+    """The command in a block, and what is wrong with it. It stays exactly as it was written, as that is what a person says yes to."""
+    command, every, folders, problems = entry['command'], entry.get('every', f"{USUAL_S // 60}m"), entry.get('folders', []), []
+    if not _words(command, LONGEST_COMMAND) or len(command) > LONGEST_COMMAND or not command.isascii() or not command.isprintable():
+        problems.append(f"“command” is one line of at most {LONGEST_COMMAND} plain characters (ASCII).")
+    time = re.fullmatch(r"([0-9]{1,4})([mh])", every) if isinstance(every, str) else None
+    seconds = int(time[1]) * (60 if time[2] == 'm' else 3600) if time else 0
+    if not SOONEST_S <= seconds <= LATEST_S:
+        problems.append("“every” is a time from \"1m\" to \"24h\".")
+    if not isinstance(folders, list) or len(folders) > MOST_FOLDERS:
+        problems.append(f"“folders” is a list of at most {MOST_FOLDERS} folders.")
+    else:
+        problems += filter(None, map(folder_problem, folders))
+    return (None, problems) if problems else (Ask(command, tuple(dict.fromkeys(folders)), seconds), [])
+
+
+def _block(entry, reads: Callable[[str], str | None], button: Button, no_commands: str | None = "") -> tuple[Block, list[str]]:
+    """A block and everything that is wrong with it. no_commands: why commands can't run here."""
     if not isinstance(entry, dict):
         return Block('text', wrong=BROKEN), ["A block looks like {\"type\": \"figure\", \"read\": \"cpu\"}."]
     kind = entry.get('type')
@@ -115,11 +138,20 @@ def _block(entry, reads: Callable[[str], str | None], button: Button) -> tuple[B
     if 'read' in entry:
         found['reads'], wrong = _reads(kind, entry['read'], reads)
         problems += wrong
-    elif kind in ('figure', 'chart', 'list'):
-        problems.append("“read” is missing: what it shows.")
-    if kind == 'text' and ('text' in entry) == ('read' in entry):
-        problems.append("Give either “text” or “read”.")
-    elif kind == 'text' and 'text' in entry:
+    sources = [k for k in ('read', 'text', 'command') if k in FIELDS[kind]]
+    if sources and sum(k in entry for k in sources) != 1:
+        problems.append("“read” is missing: what it shows." if kind == 'chart' else f"Give one of {' and '.join(f'“{k}”' for k in sources)}.")
+    if 'command' in entry and 'command' in sources:
+        found['ask'], wrong = _ask(entry)
+        problems += wrong or filter(None, ["Whether commands can run here isn't known yet. Try again in a moment." if no_commands is None else no_commands])
+    elif 'command' in sources:
+        problems += [f"“{k}” only goes with a “command”." for k in ('every', 'folders', 'unit') if k in entry and k in FIELDS[kind]]
+    if 'unit' in entry and 'command' in entry and kind == 'figure':
+        if _words(entry['unit'], LONGEST_UNIT):
+            found['unit'] = entry['unit'].strip()
+        else:
+            problems.append(f"“unit” is a text of at most {LONGEST_UNIT} characters.")
+    if kind == 'text' and 'text' in entry:
         if _words(entry['text'], LONGEST_TEXT):
             found['text'] = entry['text'].strip()
         else:
@@ -244,7 +276,7 @@ def check(text: str, data: dict, button: Button) -> View:
         raise Refused("\n".join([*problems, f"“blocks” is a list of 1 to {MOST_BLOCKS} blocks."]))
     blocks = []
     for i, entry in enumerate(entries, 1):
-        block, wrong = _block(entry, lambda r: readings.problem(r, data), button)
+        block, wrong = _block(entry, lambda r: readings.problem(r, data), button, data.get('no_commands'))
         blocks.append(block)
         problems += [f"Block {i}: {said}" for said in wrong]
     if not problems:
@@ -284,8 +316,37 @@ def sketch(view: View) -> str:
     return "\n".join([*grid, *(f"{chr(ord('A') + i)}  {b.type}{f': {b.title}' if b.title else ''}" for i, b in enumerate(view.blocks))])
 
 
-def values(blocks, data: dict, logins: bool = False) -> list[dict]:
-    """The title and value of each block. Never events from a calendar, and who logged in only when that is allowed."""
+def asks(blocks: Iterable[Block]) -> list[Ask]:
+    """The commands on these blocks, each once."""
+    return list(dict.fromkeys(b.ask for b in blocks if b.ask and not b.wrong))
+
+
+def output(block: Block, data: dict) -> readings.Value:
+    """What the command of this block said. Next to the usual states it can be asks (it waits for a yes) or broke (it failed by itself)."""
+    if data.get('no_commands'):
+        return readings.Value(state='failed', text=data['no_commands'])
+    found = (data.get('outputs') or {}).get(block.ask, readings.WAITING)
+    if found.state != 'ok' or block.type == 'list':
+        return found
+    if block.type == 'figure':
+        number = re.search(r"-?\d+(?:\.\d+)?", " ".join(found.lines), re.ASCII)
+        if not number:
+            return readings.Value(state='broke', text="No number in what it said")
+        return readings.Value(float(number[0]), f"{number[0]} {block.unit}".strip())
+    return readings.Value(text=found.lines[0]) if len(found.lines) == 1 else found
+
+
+def values(blocks, data: dict, logins: bool = False, readable: Callable[[Ask], bool] = lambda ask: False) -> list[dict]:
+    """The title and value of each block. Never events from a calendar, and who logged in only when that is allowed. readable: whether
+    a person allowed what this command says."""
+    def said(block):
+        found = output(block, data)
+        if found.state == 'asks':
+            return "waits for the person's yes"
+        if found.state in ('ok', 'broke') and not readable(block.ask):       # Whether and why it failed can be an answer too
+            return PRIVATE
+        return ("\n".join(filter(None, [found.text, *found.lines])))[:LONGEST_WORTH] or ("no figures yet" if found.state == 'waiting' else "none")
+
     def worth(reading):
         found = readings.value(reading, data)
         if reading == 'logins' and not logins:
@@ -296,6 +357,8 @@ def values(blocks, data: dict, logins: bool = False) -> list[dict]:
         entry = {'title': block.title or WIDGETS.get(block.widget, block.type)}
         if block.wrong:
             entry['value'] = block.wrong
+        elif block.ask:
+            entry['value'] = said(block)
         elif block.type == 'button':
             entry['button'] = list(block.do)
         elif block.type == 'widget':
@@ -306,6 +369,22 @@ def values(blocks, data: dict, logins: bool = False) -> list[dict]:
             entry['value'] = worth(block.reads[0]) if block.reads else block.text
         told.append(entry)
     return told
+
+
+def _command_rules(missing: str | None) -> list[str]:
+    """How to show what isn't among the readings."""
+    if missing != "":
+        return [f"A block can't run a command here: {missing}" if missing else "Whether a block can run a command here isn't known yet. Look again in a moment."]
+    up = json.dumps({'type': 'figure', 'title': "Backups", 'command': "ls /mnt/nas/Backups | wc -l", 'folders': ["/mnt/nas/Backups"], 'every': "1h", 'unit': "files"})
+    return [
+        "Use a reading when there is one. For anything else a figure, list or text takes a command in place of read:", f"  {up}",
+        f"  command  one line for /bin/sh, at most {LONGEST_COMMAND} plain characters. It runs in a closed box with only /usr, /sys and /proc: no network,",
+        "           no Docker or systemd, no home folder, and nothing to write to but /tmp. It has 10 seconds",
+        f"  folders  at most {MOST_FOLDERS} it may read, as whole paths without links; leave it out when it needs none",
+        "  every    from 1m to 24h; 10m when you leave it out",
+        "  unit     behind the number of a figure. A figure takes the first number of the output, with a dot for decimals",
+        "Nothing runs until a person said yes to exactly that command. Keep it short and easy to read, as they will judge it.",
+        "“view make” tells you what to ask with: view allow <page> <mark>. What it says stays private for you unless they allow that too."]
 
 
 def rules(data: dict) -> str:
@@ -332,5 +411,6 @@ def rules(data: dict) -> str:
         "Readings on this machine:"]
     for kind, (about, names) in there.items():
         lines.append(f"  {kind} <{readings.KINDS[kind].thing or kind}>  {about}: {', '.join(names)}" if names else f"  {kind}  {about}")
-    lines += ["", f"A figure or chart takes only numbers: {', '.join(numbers)}.", "Try it with “view check”, then “view make”."]
+    lines += ["", *_command_rules(data.get('no_commands')), "",
+              f"A figure or chart takes only numbers: {', '.join(numbers)}.", "Try it with “view check”, then “view make”."]
     return "\n".join(lines)

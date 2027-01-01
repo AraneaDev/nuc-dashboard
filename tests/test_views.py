@@ -6,16 +6,19 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QLabel
 
 import theme
+from approved import Approvals, Ask, mark
 from config import ConfigManager
 from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
 from readings import Value
 from ui.board import view as drawing
 from ui.board.view import ViewPage, place_of
-from ui.dialogs import OwnPageDialog
-from views import PRIVATE, SMALLEST, check, kept, read, rules, sketch, values
+from ui.dialogs import CommandDialog, OwnPageDialog
+from views import PRIVATE, SMALLEST, check, kept, output, read, rules, sketch, values
 
 from .app import make_app, snapshot
 
@@ -52,7 +55,7 @@ def test_all_problems_at_once():
     with pytest.raises(Refused) as e:
         look({"name": "X", "colour": 1, "blocks": [
             {"type": "figure", "read": "containers"}, {"type": "pie"}, {"type": "chart", "read": ["cpu"] * 3, "at": [6, 4, 3, 2]},
-            {"type": "figure", "read": "cpu", "warn": "hot"}, {"type": "text", "command": "id"}, {"type": "button", "title": "", "do": "x"}]})
+            {"type": "figure", "read": "cpu", "warn": "hot"}, {"type": "text", "command": 3}, {"type": "button", "title": "", "do": "x"}]})
     said = str(e.value).splitlines()
     assert "colour" in said[0]
     for number in range(1, 7):
@@ -69,6 +72,57 @@ def test_nonsense_is_refused_in_words(text):
         check(text, snapshot(), lambda words: None)
 
 
+UP = {"type": "text", "title": "Up", "command": "uptime -p", "every": "10m"}
+COUNT = {"type": "figure", "title": "Files", "command": "ls /mnt/nas | wc -l", "folders": ["/mnt/nas"], "unit": "files", "warn": 90}
+
+
+def test_a_command_in_a_description():
+    block = look({"name": "A", "blocks": [COUNT]}).blocks[0]
+    assert block.ask == Ask("ls /mnt/nas | wc -l", ("/mnt/nas",), 600) and block.unit == "files"
+    assert look({"name": "A", "blocks": [{**UP, "command": "a  b "}, {**UP, "type": "list", "every": "24h"}]}).blocks[0].ask.command == "a  b "
+    for wrong in ({"every": "30s"}, {"every": "2d"}, {"every": 5}, {"every": "0m"}, {"every": "25h"}, {"every": "\u0661m"}, {"command": "a\nb"}, {"command": "é"},
+                  {"command": "x" * 201}, {"command": ""}, {"command": 3}, {"command": "a\u202eb"}, {"folders": ["/etc"]}, {"folders": "/srv"}, {"folders": [["/srv"]]},
+                  {"folders": ["/a", "/b", "/c", "/d"]}, {"read": "uptime"}, {"text": "x"}, {"unit": "kg"}, {"type": "chart"}, {"type": "button"}):
+        with pytest.raises(Refused):
+            look({"name": "A", "blocks": [{**UP, **wrong}]})
+    for wrong in ({"every": "5m"}, {"folders": ["/srv"]}, {"unit": "kg"}):
+        with pytest.raises(Refused, match="only goes with"):
+            look({"name": "A", "blocks": [{"type": "figure", "read": "cpu", **wrong}]})
+
+
+def test_a_command_where_it_cannot_run():
+    text = json.dumps({"name": "A", "blocks": [UP]})
+    for data, said in ((snapshot(no_commands="No sandbox."), "No sandbox"), (snapshot(no_commands=None), "in a moment")):
+        with pytest.raises(Refused, match=said):
+            check(text, data, lambda words: None)
+    block = read(json.dumps([{**UP, "at": [1, 1, 2, 1]}]))[0]
+    assert not block.wrong and output(block, snapshot(no_commands="No sandbox.")).text == "No sandbox."
+
+
+def test_what_a_command_said():
+    figure, text = look({"name": "A", "blocks": [COUNT, UP]}).blocks
+
+    def worth(block, *lines):
+        return output(block, snapshot(outputs={block.ask: Value(lines=lines)}))
+    assert worth(figure, "up 4 days").number == 4 and worth(figure, "up 4 days").text == "4 files"
+    assert worth(figure, "x", "-3.5C").number == -3.5 and worth(figure, "none").state == 'broke' and worth(figure).state == 'broke'
+    assert drawing.tone_of(figure, worth(figure, "91")) == 'warn' and drawing.tone_of(figure, worth(figure, "90")) is None
+    assert worth(text, "up 4 days").text == "up 4 days" and worth(text, "a", "b").lines == ("a", "b") and worth(text).state == 'ok'
+    assert output(text, snapshot()).state == 'waiting'
+
+
+def test_what_an_agent_hears_of_a_command():
+    block = look({"name": "A", "blocks": [UP]}).blocks[0]
+
+    def told(found, readable=False):
+        return values([block], snapshot(outputs={block.ask: found}), readable=lambda ask: readable and ask == block.ask)[0]['value']
+    assert "person's yes" in told(Value(state='asks', text="Waiting for your yes"))
+    assert told(Value(lines=("up 4 days",))) == PRIVATE and told(Value(lines=("up 4 days",)), True) == "up 4 days"
+    broke = Value(state='broke', text="It failed (77)", lines=("secret",))
+    assert told(broke) == PRIVATE and "secret" in told(broke, True)          # Whether it failed can be an answer too
+    assert "is a link" in told(Value(state='failed', text="/a is a link to /b."))
+
+
 def test_what_is_kept_can_go_bad():
     blocks = read(json.dumps([{"type": "widget", "widget": "gone", "at": [1, 1, 2, 2]}, {"type": "figure", "read": "cpu", "at": [3, 1, 2, 1]}, 7]))
     assert blocks[0].wrong and not blocks[1].wrong and len(blocks) == 2
@@ -77,8 +131,8 @@ def test_what_is_kept_can_go_bad():
 
 def test_the_rules_are_an_example_that_works():
     said = rules(snapshot())
-    example = said[said.index("{"):said.rindex("}") + 1]
-    assert check(example, snapshot(), lambda words: None).blocks and "disk" in said and "bitcoin" in said
+    view, block = (json.loads(line) for line in said.splitlines() if line.strip().startswith("{"))
+    assert look(view).blocks and look({"name": "A", "blocks": [block]}).blocks[0].ask and "disk" in said and "bitcoin" in said
 
 
 def test_the_example_in_the_docs():
@@ -449,3 +503,123 @@ class TestCommands:
             run(["view", "make", json.dumps({**NAS, "name": "NAS\nERROR"})])
         line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("Command: "))
         assert len(line) <= len("Command: ") + 200 and "\n" not in line
+
+
+class TestApproving:
+    ASK = Ask("ls /mnt/nas | wc -l", ("/mnt/nas",), 600)
+
+    @pytest.fixture
+    def app(self, qapp, tmp_path):
+        app = make_app(tmp_path)
+        assert app.commands.run(["view", "make", json.dumps({"name": "Files", "blocks": [{**COUNT, "at": [1, 1, 6, 4]}]})])['ok']
+        QTest.qWait(500)
+        app.update_ui(snapshot(outputs={self.ASK: Value(state='asks', text="Waiting for your yes")}))
+        return app
+
+    @staticmethod
+    def sheet(app):
+        """Opened by a tap in the middle of the page."""
+        opened = []
+        real = CommandDialog.exec
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(CommandDialog, 'exec', lambda self: opened.append(self))
+            page = app.pages[app.stack.currentIndex()]
+            QTest.mouseClick(page.childAt(page.rect().center()), Qt.MouseButton.LeftButton)
+            QTest.qWait(20)
+        assert real and len(opened) == 1
+        return opened[0]
+
+    def test_a_tap_asks_and_a_yes_counts(self, app):
+        sheet = self.sheet(app)
+        said = " ".join(label.text() for label in sheet.findChildren(QLabel)).replace("\u200b", "")
+        assert self.ASK.command in said and "/mnt/nas" in said and "10 min" in said and "Hidden files too" in said
+        assert not sheet.share.isChecked()
+        app.commands.run(["view", "change", "files", json.dumps({"name": "Files", "blocks": [UP]})])       # Changed while it is open
+        sheet.yes.click()
+        assert app.approvals.allowed(self.ASK) and not app.approvals.readable(self.ASK) and not app.approvals.allowed(Ask("uptime -p"))
+
+    def test_afterwards_it_can_be_shared_and_taken_back(self, app):
+        first = self.sheet(app)
+        first.share.setChecked(True)
+        assert not app.approvals.allowed(self.ASK)              # Only with the yes
+        first.yes.click()
+        assert app.approvals.readable(self.ASK)
+        again = self.sheet(app)
+        assert again.share.isChecked() and again.yes.text() == "Done"
+        again.share.setChecked(False)
+        assert app.approvals.allowed(self.ASK) and not app.approvals.readable(self.ASK)
+        app.commands.run(["view", "forbid", "files"])            # By the assistant, while it is open
+        again.share.setChecked(True)
+        assert not app.approvals.allowed(self.ASK) and not again.share.isChecked()
+        again.no.click()
+        assert not app.approvals.allowed(self.ASK) and not app.approvals.refused([self.ASK])
+
+    def test_a_no_on_the_sheet(self, app):
+        self.sheet(app).no.click()
+        assert not app.approvals.allowed(self.ASK) and app.approvals.refused([self.ASK]) and app.approvals.refused([self.ASK, Ask("uptime -p")])
+        sheet = self.sheet(app)                                  # A person can still say yes
+        sheet.reject()
+        sheet = self.sheet(app)
+        sheet.yes.click()
+        assert app.approvals.allowed(self.ASK) and not app.approvals.refused([self.ASK])
+
+    def test_what_cannot_be_saved(self, app, monkeypatch):
+        sheet = self.sheet(app)
+        monkeypatch.setattr('approved.write_private', lambda *_: (_ for _ in ()).throw(OSError()))
+        sheet.share.setChecked(True)
+        sheet.yes.click()
+        assert not app.approvals.allowed(self.ASK)
+
+    def test_as_commands(self, app):
+        run = app.commands.run
+        assert "Files" in run(["view", "allow", "files", "x"])['text'] and mark([self.ASK]) in run(["view", "allow", "files", "x"])['text']
+        assert run(["view", "allow", "files", mark([self.ASK])])['ok'] and app.approvals.allowed(self.ASK)
+        run(["view", "make", json.dumps({"name": "Also", "blocks": [COUNT, UP]})])
+        assert run(["view", "forbid", "also"])['ok'] and not app.approvals.allowed(self.ASK)          # Also where another view has it
+        run(["undo"])
+        assert not app.approvals.allowed(self.ASK)
+        assert not run(["view", "forbid", "news"])['ok'] and not run(["view", "allow", "news", "x"])['ok']
+        assert app.commands.button_problem(["view", "allow", "files", mark([self.ASK])])
+
+    def test_no_more_than_eight(self, app):
+        def many(name, count):
+            return json.dumps({"name": name, "blocks": [{"type": "text", "command": f"echo {name} {i}"} for i in range(count)]})
+        assert app.commands.run(["view", "make", many("A", 7)])['ok']
+        for words in (["view", "make", many("B", 1)], ["view", "change", "a", many("A", 8)]):
+            assert "8" in app.commands.run(words)['text'] and not app.commands.run(words)['ok']
+        assert "8" in app.commands.run(["view", "check", many("B", 1)])['text']
+        assert app.commands.run(["view", "make", json.dumps({"name": "C", "blocks": [COUNT]})])['ok']          # The same one counts once
+        assert app.commands.run(["view", "change", "a", many("A", 6)])['ok']
+
+    def test_the_rules_tell_about_commands(self, app):
+        said = app.commands.run(["view", "blocks"])['text']
+        for word in ("command", "every", "folders", "unit", "view allow", "first number"):
+            assert word in said, word
+        app.update_ui(snapshot(no_commands="No sandbox here."))
+        said = app.commands.run(["view", "blocks"])['text']
+        assert "No sandbox here." in said and "folders" not in said
+
+    def test_markup_and_spaces_stay(self, qapp):
+        sheet = CommandDialog(Ask("echo '<b>x</b>'     ; id"), Approvals())
+        assert any(label.text() == "echo '<b>x</b>'     ; id" and label.textFormat() == Qt.TextFormat.PlainText for label in sheet.findChildren(QLabel))
+        assert any("can't read your files" in label.text() for label in sheet.findChildren(QLabel))
+
+
+@pytest.mark.parametrize("found", [Value(state='asks', text="Waiting for your yes"), Value(lines=("a", "<b>b</b>") * 10),
+                                   Value(state='broke', text="It failed (1)", lines=("why",)),
+                                   Value(state='failed', text="/mnt/a is a link to /mnt/b. Use that folder itself."), Value(), Value(state='waiting')])
+def test_a_command_is_painted(qapp, text_size, found, monkeypatch):
+    painted, real = [], drawing.draw_text
+    monkeypatch.setattr(drawing, 'draw_text', lambda p, area, text, *a, **k: painted.append((text, a[0])) or real(p, area, text, *a, **k))
+    blocks = [{**UP, "at": [1, 1, 2, 2]}, {**UP, "type": "list", "at": [3, 1, 2, 2]}, {**UP, "type": "figure", "at": [5, 1, 2, 2]}]
+    page = ViewPage(Page('a', "A", blocks=json.dumps(blocks)))
+    page.resize(1280, 640)
+    page.update_data(snapshot(outputs={Ask("uptime -p"): found}))
+    page.grab()
+    said = " ".join(text for text, _ in painted)
+    if found.state == 'asks':
+        assert [ink for text, ink in painted if "Waiting" in text] == [theme.WARN] * 3
+    elif found.state == 'broke':
+        assert said.count("It failed (1)") >= 2 and said.count("why") >= 2
+    elif found.lines:
+        assert "<b>b</b>" in said

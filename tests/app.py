@@ -71,7 +71,7 @@ def snapshot(**extra) -> dict:
                     'daily': {'time': [f"2026-12-{d}" for d in range(27, 32)], 'weathercode': [61, 3, 0, 71, 2],
                               'temperature_2m_max': [7, 6, 5, 1, 4], 'temperature_2m_min': [2, 1, -1, -3, 0],
                               'precipitation_probability_max': [80, 20, 0, 60, 10]}},
-        'updated_at': {'crypto': now, 'news': now}, 'updates': {'count': 3, 'reboot': False},
+        'updated_at': {'crypto': now, 'news': now}, 'updates': {'count': 3, 'reboot': False}, 'no_commands': "", 'outputs': {},
     }
     data.update(extra)
     return data

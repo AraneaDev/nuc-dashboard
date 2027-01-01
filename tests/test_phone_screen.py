@@ -407,3 +407,10 @@ def test_the_page_has_a_layout_for_tablets():
     assert "@media (min-width: 600px)" in page and "@media (min-width: 900px)" in page
     wide = page[page.index("On its side: the places on a rail"):]
     assert ".dock { grid-area: 1 / 1" in wide and 'matchMedia("(min-width: 900px)")' in page      # Both halves change at the same width
+
+
+def test_a_command_to_approve_shows_in_full():
+    page = (TEMPLATES / "mobile.html").read_text()
+    assert "m.details" in page and "esc(command)" in page and "esc(about)" in page
+    style = next(line for line in page.splitlines() if line.startswith(".msg.ask .mono"))
+    assert "pre-wrap" in style and "ligatures: none" in style and "anywhere" in style

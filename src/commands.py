@@ -11,16 +11,22 @@ import logging
 import re
 import time
 from collections import deque, namedtuple
+from contextlib import suppress
 from dataclasses import asdict
 
 from PyQt6.QtCore import QTimer
 
+from approved import Ask, mark
+from approved import about as explain
 from options import OPTIONS, option, switch, value_of, value_text
+from outputs import MOST_COMMANDS
 from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
 from readings import offered
 from reminders import USE, read_when, when_words
+from ui.board.wording import breakable
 from ui.dialogs import KINDS, kind_name
-from views import check, kept, rules, sketch
+from views import asks, check, kept, rules, sketch
+from views import read as read_view
 from voices import choices
 
 logger = logging.getLogger(__name__)
@@ -30,7 +36,6 @@ Command = namedtuple('Command', "level usage about run")
 # asks: an agent may not take it back, as doing the opposite needs a yes
 Undo = namedtuple('Undo', "number what changes back asks", defaults=(None, False))
 MOST_UNDO = 30
-BREAK = "\\1\u200b"         # After a piece of a long name: a line may end here
 LONGEST_LOGGED = 200        # Characters of a command
 # Settings an agent can't change by itself, as they send or tell things to others
 ASKS = ('voice.server', 'voice.appointments', 'assistant.logins')
@@ -90,6 +95,8 @@ class Commands:
             ('change', "view make <json>", "Make a page from a description", self._view_make),
             ('change', "view change <page> <json>", "Another description for such a page", self._view_change),
             ('read', "view show <page>", "The description of a page", self._view_show),
+            ('act', "view allow <page> <mark>", "Let the commands on a page run from now on", self._view_allow),
+            ('change', "view forbid <page>", "No longer run the commands on a page", self._view_forbid),
             ('read', "view values <page>", "What such a page shows now", self._view_values),
             ('read', "get [setting]", "All settings, or one", self._get),
             ('change', "set <setting> <value...>", "Change a setting", self._set),
@@ -193,6 +200,34 @@ class Commands:
         last = self._undo[-1]
         keys = [f"{section}.{key}" for section, key in last.changes]
         return last.asks or any(k in ASKS or k in OPTIONS and OPTIONS[k].line is not None for k in keys)
+
+    def to_read(self, words: list[str]) -> list[Ask]:
+        """The commands a person has to read before a yes to this. Refused when an agent can't ask for it."""
+        command, rest = self.find(words)
+        if command.run != self._view_allow:
+            return []
+        if len(rest) != 2:
+            raise Refused(f"Use it like this: {command.usage}")
+        waiting = self._waiting(*rest)
+        if self._app.approvals.refused(waiting):
+            raise Refused("The person said no to this. Don't ask again; they can still tap the block on the page themselves.")
+        return waiting
+
+    def run_as_shown(self, words: list[str], shown: list[Ask]) -> dict:
+        """After a yes in the chat. When it was about commands on a view, those still have to be what waits there: a mark is only a name."""
+        if shown:
+            try:
+                if self._waiting(*self.find(words)[1]) != shown:
+                    raise Refused("The page has changed since, so nothing runs. Ask again to see what is there now.")
+            except Refused as e:
+                return {'ok': False, 'text': str(e), 'data': None}
+        return self.run(words)
+
+    def said_no(self, shown: list[Ask]):
+        """A person refused these to an agent."""
+        if shown:
+            with suppress(Refused):         # It says so in the log
+                self._app.approvals.refuse(shown)
 
     def about(self, words: list[str]) -> str:
         """What this command does, in words for a person."""
@@ -436,6 +471,7 @@ class Commands:
         view, note = check(text, self._data(), self.button_problem), ""
         try:
             self._book.check_view(view.name, view.group)
+            self._check_commands(view.blocks)
         except Refused as e:
             note = f"\nAs a new page it can't be made yet: {e}"
         return f"This fits:\n{sketch(view)}{note}", None
@@ -445,16 +481,54 @@ class Commands:
         blocks, name = kept(text, self._data(), self.button_problem), book.check_view(view.name, view.group)
         group = book.find_group(view.group) if view.group else None
         under = f" under {group.name if group else ' '.join(view.group.split())}" if view.group else ""
-        done = self._change(f"{name} is a new page{under}", lambda: book.add_view(name, blocks, view.group))
+        self._check_commands(view.blocks)
+        text, data = self._change(f"{name} is a new page{under}", lambda: book.add_view(name, blocks, view.group))
         self._app.show_page(book.own[-1].id)
-        return done
+        return text + self._waits(book.own[-1].id), data
 
     def _view_change(self, page, text):
         own, book = self._book.ask_own(page), self._book
         view, blocks = check(text, self._data(), self.button_problem), kept(text, self._data(), self.button_problem)
-        done = self._change(f"{own.name} is changed", lambda: book.set_view(own.id, view.name, blocks, view.group))
+        self._check_commands(view.blocks, own.id)
+        text, data = self._change(f"{own.name} is changed", lambda: book.set_view(own.id, view.name, blocks, view.group))
         self._app.show_page(own.id)
-        return done
+        return text + self._waits(own.id), data
+
+    def _check_commands(self, blocks, instead_of: str = ""):
+        """All views together have a limit, as the commands run one after the other."""
+        there = {ask for page in self._book.own if page.blocks and page.id != instead_of for ask in asks(read_view(page.blocks))}
+        if asks(blocks) and len({*there, *asks(blocks)}) > MOST_COMMANDS:
+            raise Refused(f"At most {MOST_COMMANDS} commands can stand on all views together, and {len(there)} do on other pages.")
+
+    def _pending(self, page: str) -> list[Ask]:
+        return [ask for ask in asks(read_view(self._view(page).blocks)) if not self._app.approvals.allowed(ask)]
+
+    def _waits(self, page: str) -> str:
+        """On a line of its own, for whoever made the page."""
+        waiting = self._pending(page)
+        many = f"{len(waiting)} commands wait" if len(waiting) > 1 else "1 command waits"
+        return f"\n{many} for a person's yes: view allow {page} {mark(waiting)}" if waiting else ""
+
+    def _waiting(self, page: str, of: str) -> list[Ask]:
+        """The commands without a yes, when this is their mark."""
+        page, waiting = self._view(page), self._pending(page)
+        if not waiting:
+            raise Refused(f"Nothing on {page.name} waits for a yes.")
+        if mark(waiting) != of:
+            listed = "\n".join(f"  {ask.command}\n    {explain(ask)}" for ask in waiting)
+            raise Refused(f"That isn't what waits on {page.name}, or it has changed since. Now it is:\n{listed}\n"
+                          f"If that is fine: view allow {page.id} {mark(waiting)}")
+        return waiting
+
+    def _view_allow(self, page, of):
+        waiting = self._waiting(page, of)
+        self._app.approvals.allow(*waiting)
+        return f"{'It runs' if len(waiting) == 1 else 'They run'} from now on. {self._view(page).name} shows the result in a moment", None
+
+    def _view_forbid(self, page):
+        page = self._view(page)
+        self._app.approvals.forbid(*asks(read_view(page.blocks)))
+        return f"No command on {page.name} runs any more", None
 
     def _view_show(self, page):
         page = self._view(page)
@@ -506,8 +580,7 @@ class Commands:
         name, action = ' '.join(rest[1:]), rest[0].capitalize()
         # The title is one line, so the text under it has the whole name, with places to break it
         said = {'Start': "starts", 'Stop': "stops", 'Restart': "restarts"}[action]
-        whole_name = re.sub(r"(\S{20})", BREAK, name)
-        return f"{action} the {kind} {name}?", f"The button {said} {whole_name}.", action
+        return f"{action} the {kind} {name}?", f"The button {said} {breakable(name)}.", action
 
     # -- settings -----------------------------------------------------------------------
     def _get(self, key=None):
