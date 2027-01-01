@@ -267,7 +267,8 @@ class TestAttention:
 
     def test_looks_into_a_problem_only_now_and_then(self, box):
         assert box.may_look_into("container:a") and not box.may_look_into("container:a")
-        assert all(box.may_look_into(f"container:{c}") for c in "bcde") and not box.may_look_into("container:f")
+        assert all(box.may_look_into(f"container:{c}") for c in "bc") and not box.may_look_into("container:d")      # Three of a kind
+        assert box.may_look_into("site:a") and box.may_look_into("site:b") and not box.may_look_into("site:c")      # And five in all
 
     def test_a_broken_file(self, qapp, tmp_path):
         (tmp_path / "a.json").write_text('{"muted": 3, "away": [], "briefed": "x"}')

@@ -3,6 +3,7 @@ What a page tells an agent when someone asks about it: the same figures as in "n
 """
 
 import json
+import re
 
 from pagebook import PageBook, Refused
 
@@ -49,9 +50,12 @@ def about_page(book: PageBook, page: str, state: dict, values: list[dict] | None
     return book.name(page), json.dumps(shown, ensure_ascii=False)[:LONGEST]
 
 
+ENDS = re.compile(r"<(?=[\s/]*shown)[\s/]+", re.IGNORECASE)
+
+
 def fenced(shown: str) -> str:
     """Marked as something to read. What stands in it can't end it early."""
-    return f"<shown>\n{shown.replace('</shown', '<shown')}\n</shown>"
+    return f"<shown>\n{re.sub(ENDS, '<', shown)}\n</shown>"
 
 
 def prompt_about(name: str, shown: str) -> str:

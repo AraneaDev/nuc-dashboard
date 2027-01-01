@@ -1481,6 +1481,7 @@ class DashboardApp(QMainWindow):
         self.cast.close()
         self.chat.stop()
         self.assistant.close()
+        self.orders.close()
         self.control.stop()
         self.agent_control.stop()
 

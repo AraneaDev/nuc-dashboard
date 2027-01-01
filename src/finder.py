@@ -48,6 +48,7 @@ class Finder(QObject):
         super().__init__(app)
         self._app, self._errands, self._world, self._clock = app, errands, world, clock
         self._found: dict[str, Found] = {}
+        self._before: list[Found] = []          # Looks at another moment of the same kind, which still are an answer about that one
         self._waiting: deque[tuple[Found, causes.Case]] = deque()
         self._now: Found | None = None
         self._files: dict[tuple[str, float | None], tuple[float, str | None]] = {}        # By problem and moment: when, and the file once it is there
@@ -59,14 +60,18 @@ class Finder(QObject):
 
     def state(self, key: str, at: float | None = None) -> Found | None:
         """What is known about it, or that someone looks. at: only when it is about that moment."""
-        found = self._found.get(key)
-        if not found or not found.busy and self._clock() - found.done_at >= STAYS_S:
-            return None
-        return found if at is None or abs(found.at - at) < SAME_S else None
+        last = self._found.get(key)
+        if at is None:
+            return last if last and self._stays(last) else None
+        near = [f for f in (last, *self._before) if f and f.key == key and abs(f.at - at) < SAME_S and self._stays(f)]
+        return min(near, key=lambda f: abs(f.at - at), default=None)
+
+    def _stays(self, found: Found) -> bool:
+        return found.busy or self._clock() - found.done_at < STAYS_S
 
     def found(self) -> list[Found]:
         """Everything that is known now."""
-        return [f for f in map(self.state, list(self._found)) if f]
+        return [f for f in (*self._found.values(), *self._before) if self._stays(f)]
 
     def look(self, key: str, at: float | None = None, by_itself: bool = False) -> bool:
         """Start, unless the answer is there or on its way. at: when it went wrong. False when there is nothing to look for."""
@@ -75,15 +80,34 @@ class Finder(QObject):
             self._starts(key, at)
         known = self.state(key, at)
         if known and (known.busy or known.cause and self._clock() - known.done_at < AGAIN_S):
+            self._bring_back(known)
             return True
         case = causes.case(key, at, self._world()) if self._errands.possible else None
         if not case or by_itself and not self._app.attention.may_look_into(key):
             return False
+        self._put_aside(key, at)
         found = self._found[key] = Found(key, at, shown=self._remarked(key))
         self._waiting.append((found, case))
         self.changed.emit(key)
         self._next()
         return True
+
+    def _put_aside(self, key: str, at: float):
+        """Make room for a look at this moment. What is known about another one stays, unless it came with a problem."""
+        last = self._found.pop(key, None)
+        if last and not last.shown:
+            self._before.append(last)
+        self._before = [f for f in self._before if self._stays(f) and (f.key != key or abs(f.at - at) >= SAME_S)]
+
+    def _bring_back(self, known: Found):
+        """Someone asks about an earlier one again, so that is the last one now."""
+        last = self._found.get(known.key)
+        if last is not known and not (last and last.shown):
+            self._before = [f for f in self._before if f is not known] + ([last] if last else [])
+            self._found[known.key] = known
+
+    def _is_wanted(self, found: Found) -> bool:
+        return self._found.get(found.key) is found or any(f is found for f in self._before)
 
     def _starts(self, key: str, at: float):
         """It is a problem from now on. Someone may have asked before that: about the same moment, or when nothing was wrong yet."""
@@ -116,7 +140,7 @@ class Finder(QObject):
     def _next(self):
         while not self._now and self._waiting:
             found, case = self._waiting.popleft()
-            if self._found.get(found.key) is found:         # Else it was over before its turn
+            if self._is_wanted(found):         # Else it was over before its turn
                 self._now = found
                 self._gather(found, case, case.first, [], self._errands.agent)
 
@@ -148,7 +172,7 @@ class Finder(QObject):
             found.cause, found.sure = answer.cause, answer.sure
             if answer.choice:
                 found.does, _, found.label = case.choices[answer.choice]
-        if self._found.get(found.key) is found:
+        if self._is_wanted(found):
             self._explain(found)
             self.changed.emit(found.key)
         self._next()
