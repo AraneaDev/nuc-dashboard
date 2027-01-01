@@ -29,6 +29,7 @@ from outputs import Outputs
 from pagebook import PageBook
 from photos import Photos
 from readings import Probes, charted, value, wanted
+from ui.board.wording import real_disks
 from views import Block, asks
 from views import read as read_view
 
@@ -203,6 +204,7 @@ class DataWorker(QThread):
             if self.db:
                 self.db.save_ping_result(latest['ping'], latest['ping_latency'])
         if self._now(EVERY_30_MINUTES) and self.db:
+            self.db.save_disk_room(real_disks(latest['disk_detailed']))
             stats = latest['connection_stats']
             self.db.save_connection_stats(*(stats.get(k, 0) for k in ('ESTABLISHED', 'LISTEN', 'TIME_WAIT', 'total')))
         if self._now(EVERY_HOUR):

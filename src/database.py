@@ -12,7 +12,7 @@ import logging
 import os
 import sqlite3
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from config import ConfigManager
@@ -76,6 +76,9 @@ CREATE TABLE IF NOT EXISTS ping_history (
     id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, success INTEGER NOT NULL, latency_ms REAL);
 CREATE INDEX IF NOT EXISTS idx_ping_history_ts ON ping_history(timestamp);
 
+CREATE TABLE IF NOT EXISTS disk_room (
+    day TEXT NOT NULL, disk TEXT NOT NULL, free REAL NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, disk));
+
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, name TEXT NOT NULL, value REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_readings_name ON readings(name, timestamp);
@@ -95,6 +98,7 @@ RETENTION = (
     ('process_history', 'timestamp', 'process_retention_days', 3),
     ('ping_history', 'timestamp', 'ping_retention_days', 7),
     ('readings', 'timestamp', 'readings_retention_days', 7),
+    ('disk_room', 'day', 'disk_room_retention_days', 3650),
 )
 
 
@@ -208,6 +212,19 @@ class DatabaseManager:
         """How full the system disk was, on average, for each day that is kept: (2026-12-29, percent)."""
         return [(row['day'], row['disk']) for row in self._read("""SELECT date(timestamp) AS day, AVG(disk_percent) AS disk
             FROM system_metrics WHERE disk_percent > 0 GROUP BY day ORDER BY day""")]
+
+    def save_disk_room(self, disks: list[dict[str, Any]]):
+        """What each disk has left, in bytes. One line a day, by the day here: the last one of the day stays."""
+        today = str(date.today())
+        self._write('disk_room', "day, disk, free, total", [(today, d['mountpoint'], d['free'], d['total']) for d in disks],
+                    how="INSERT OR REPLACE")
+
+    def get_disk_room(self, days: int = 31) -> dict[str, list[tuple[str, float, float]]]:
+        """For each disk the last days it was there, oldest first: (2026-12-29, free, total)."""
+        found: dict[str, list] = {}
+        for row in self._read("SELECT day, disk, free, total FROM disk_room WHERE day >= ? ORDER BY day", str(date.today() - timedelta(days=days))):
+            found.setdefault(row['disk'], []).append((row['day'], row['free'], row['total']))
+        return found
 
     def get_container_memory(self, hours: int = 24, parts: int = 6) -> dict[str, list[float]]:
         """What each container used over the last hours, in MB: averages of equal parts, for those that ran all the time."""

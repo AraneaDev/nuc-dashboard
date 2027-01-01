@@ -21,7 +21,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from context import fenced
 from files import kept, write_private
-from ui.board.wording import freezing
+from ui.board.wording import fmt_bytes, freezing, real_disks
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,11 @@ FOUND_S = 24 * 3600             # How long what an agent found stays, at most
 AGAIN_S = 6 * 3600              # Before the same problem is looked into once more
 LOOK_EVERY_S, TRENDS_EVERY_S = 60, 1800
 UPDATES_DAYS, REBOOT_DAYS, FULL_DAYS, CERTIFICATE_DAYS = 14, 3, 30, 21
+PACE_DAYS, LEAST_DAYS = 14, 4       # The pace at which a disk fills: over the last two weeks, and never of fewer days
+LITTLE, VERY_LITTLE = 0.10, 0.05    # The share of a disk that is free, for it to count as little
+ROOM_GB, LOW_ROOM_GB = 500, 100     # And what that has to be less than
+READ_ONLY = ('iso9660', 'udf', 'erofs')     # A disc is always full
+ALARM_AGAIN_S = 86400 - 60
 RESTARTS = 3
 FINE_EXITS = (0, 130, 137, 143)     # Ended by itself, or because someone stopped it
 
@@ -57,6 +62,7 @@ class Facts:
     disk: list = None           # DatabaseManager.get_disk_days()
     memory: dict = None         # DatabaseManager.get_container_memory()
     certificate: float = 0      # When the phone app's certificate ends, unix time
+    room: dict = None           # DatabaseManager.get_disk_room()
 
 
 # ------------------------------------------------------------------------------------ the rules
@@ -77,9 +83,64 @@ def filling_disk(days: list) -> Remark | None:
     now = points[-1][1]
     if growth < 0.15 or now < points[0][1] + 1 or (100 - now) / growth > FULL_DAYS:
         return None
-    return Remark("disk", f"The system disk will be full in about {_days((100 - now) / growth)}",
+    return Remark("disk:/", f"The system disk will be full in about {_days((100 - now) / growth)}",
                   f"It went from {points[0][1]:.0f}% to {now:.0f}% in {_days(points[-1][0])}.", 'system',
                   ('cleanup',), "Clean up Docker", 'warn')
+
+
+def _size(count: float) -> str:
+    return fmt_bytes(count, 1 if count >= 1e12 else 0).replace(".0 ", " ")
+
+
+def full_in(days: list, free: float) -> tuple[float, float, float] | None:
+    """At the pace of the last two weeks: in how many days a disk is full, what was added, and in how many days that was.
+    None when that is over a month away or can't be told. days: as get_disk_room gives them; free: what is left now."""
+    if not days:
+        return None
+    last, total = date.fromisoformat(days[-1][0]), days[-1][2]
+    points = [((date.fromisoformat(d) - last).days, left) for d, left, size in days if abs(size - total) < total / 100]     # Else it was replaced
+    points = [p for p in points if p[0] > -PACE_DAYS]
+    if len(points) < LEAST_DAYS or sum(b[1] < a[1] for a, b in pairwise(points)) < 2:       # One large copy is no pace
+        return None
+    middle_x, middle_y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
+    pace = -sum((x - middle_x) * (y - middle_y) for x, y in points) / sum((x - middle_x) ** 2 for x, _ in points)
+    added = points[0][1] - points[-1][1]
+    if pace <= 0 or added <= 0 or free / pace > FULL_DAYS:
+        return None
+    return free / pace, added, points[-1][0] - points[0][0]
+
+
+def other_disks(disk_detailed: list | None) -> list[dict]:
+    """All but the system disk, which has a limit of its own. Folders of one NAS that share their room count once."""
+    found, seen = [], set()
+    for disk in real_disks(disk_detailed):
+        same = (disk['total'], round(disk['free'] / 1e9)) if disk['remote'] else disk['mountpoint']
+        if disk['mountpoint'] != '/' and disk.get('fstype') not in READ_ONLY and same not in seen:
+            seen.add(same)
+            found.append(disk)
+    return found
+
+
+def room_tone(disk: dict, limits: dict) -> str:
+    """'fault', 'warn' or ''. It has to be little in itself and little of the whole: 5% of a large NAS is a lot."""
+    share, left = disk['free'] / disk['total'], disk['free'] / 1e9
+    if share < VERY_LITTLE and left < limits.get('low_room_gb', LOW_ROOM_GB):
+        return 'fault'
+    return 'warn' if share < LITTLE and left < limits.get('room_gb', ROOM_GB) else ""
+
+
+def little_room(disk_detailed: list | None, days: dict | None, limits: dict) -> list[Remark]:
+    """Disks that are nearly full, or soon will be. One that is off isn't in the list, so nothing is said about it."""
+    found = []
+    for disk in other_disks(disk_detailed):
+        tone, soon = room_tone(disk, limits), full_in((days or {}).get(disk['mountpoint']), disk['free'])
+        if not tone and not soon:
+            continue
+        name, left = disk['name'], f"{_size(disk['free'])} is left of {_size(disk['total'])}."
+        full = "is nearly full" if tone == 'fault' else f"will be full in about {_days(soon[0])}" if soon else "is getting full"
+        why = f"{_size(soon[1])} was added in {_days(soon[2])}. {left}" if soon else left
+        found.append(Remark(f"disk:{disk['mountpoint']}", f"{name} {full}", why, 'system', tone=tone or 'warn'))
+    return found
 
 
 def growing_memory(memory: dict) -> list[Remark]:
@@ -146,10 +207,13 @@ class Attention(QObject):
 
     changed = pyqtSignal()
     crashed = pyqtSignal(str, str)      # A container stopped by itself: its id and name
+    low = pyqtSignal(str)               # A disk is nearly full, as an alert words it. Also with remarks off
 
-    def __init__(self, path: str = ATTENTION_FILE, enabled: Callable[[], bool] = lambda: True, parent=None, clock=time.time):
+    def __init__(self, path: str = ATTENTION_FILE, enabled: Callable[[], bool] = lambda: True, parent=None, clock=time.time,
+                 limits: Callable[[], dict] = dict):
+        """limits: gives the config section 'alerts'."""
         super().__init__(parent)
-        self._path, self._enabled, self._clock = path, enabled, clock
+        self._path, self._enabled, self._clock, self._limits = path, enabled, clock, limits
         self.facts = Facts()
         self._remarks: list[Remark] = []
         self._problems: dict[str, tuple[Remark, float]] = {}        # What was looked into, and when
@@ -158,7 +222,7 @@ class Attention(QObject):
         self._restarts: dict[str, tuple[str, int]] = {}     # By name: the day, and how many restarts it began with
         self._handled: dict[str, float] = {}        # Containers someone here stops or starts
         self._last_look = self._last_facts = 0.0
-        self._kept = {'muted': [], 'away': {}, 'told': {}, 'since': {}, 'looks': [], 'briefed': ""}
+        self._kept = {'muted': [], 'away': {}, 'told': {}, 'since': {}, 'looks': [], 'briefed': "", 'low': {}}
         try:
             with open(path) as f:
                 found = json.load(f)
@@ -237,18 +301,30 @@ class Attention(QObject):
             return
         self._last_look = now
         self._count_waiting(data.get('updates') or {}, now)
-        found = [filling_disk(self.facts.disk), *growing_memory(self.facts.memory), *self._restarting(data.get('containers') or []),
+        disks = [r for r in little_room(data.get('disk_detailed'), self.facts.room, self._limits()) if not self.silent(r.key)]
+        self._warn_of([r.key for r in disks if r.tone == 'fault'], data, now)
+        found = [*sorted(disks, key=lambda r: r.tone != 'fault'), filling_disk(self.facts.disk), *growing_memory(self.facts.memory),
+                 *self._restarting(data.get('containers') or []),
                  *loose_ends(data.get('updates') or {}, self._kept['since'], self.facts, now),
                  *weather_and_day(data.get('weather') or {}, (data.get('calendar') or {}).get('events') or [], now)]
         self._admit([r for r in found if r and not self.silent(r.key)], now)
 
+    def _warn_of(self, full: list[str], data: dict, now: float):
+        """An alert once a day for each, also over a restart."""
+        for disk in other_disks(data.get('disk_detailed')):
+            key = f"disk:{disk['mountpoint']}"
+            if key in full and now - self._kept['low'].get(key, 0) >= ALARM_AGAIN_S:
+                self._kept['low'][key] = now
+                self._save()
+                self.low.emit(f"DISK LOW: {disk['name']}, {_size(disk['free'])} left")
+
     def _admit(self, found: list[Remark], now: float):
-        """New ones only while there is room for them today."""
+        """New ones only while there is room for them today. What is wrong always gets in."""
         told, today = self._kept['told'], str(date.fromtimestamp(now))
         room = NEW_A_DAY - sum(day == today for day in told.values())
         shown = []
         for r in found:
-            if r.key not in told:
+            if r.key not in told and r.tone != 'fault':
                 if room <= 0:
                     continue
                 told[r.key] = today

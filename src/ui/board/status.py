@@ -40,8 +40,8 @@ def assess(data: dict, thresholds: dict | None = None) -> list[Finding]:
             findings.append(Finding('fault', f"{SERVICE_NAMES.get(key, key)} is not running", LOGS))
 
     for disk in real_disks(data.get('disk_detailed')):
-        if disk['remote']:
-            continue  # A full NAS isn't a problem with this machine
+        if disk['mountpoint'] != '/':
+            continue  # Attention judges those by the room they have left, and people can mute them there
         pct = disk.get('percent', 0)
         if pct >= 90:
             findings.append(Finding('fault', f"{disk['name']} is {pct:.0f}% full", SYSTEM))

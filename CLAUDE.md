@@ -299,7 +299,8 @@ What helps is a button for a person.
 - `Reminders` stay due until Done or Later; their card lies over the pages and under sheets. Repeats keep their own times.
 - `Attention` holds remarks (`filling_disk`, `growing_memory`, …): at most three new ones a day, `mute` and `put_away` by key or by
   kind. A container or service that stops is a problem: shown at once, looked into at most three times a day. A new rule is a
-  function that gives a `Remark`; with `private=True` when it comes from a calendar.
+  function that gives a `Remark`; with `private=True` when it comes from a calendar. Disks other than `/` go by the room they have left and the pace at which that
+  goes (`little_room`, `full_in`, out of the table `disk_room`), not by a percentage: `status.assess` leaves them out, and a red one gives an alert once a day (`Attention.low`).
 - The briefing comes with the first touch between `night.end` and noon. `briefing.question` leaves appointments out unless the
   agent may read them, and sheets that hold any set `tells_events`.
 - Logs go through `redact()` before an agent gets them. `Memory` speaks to every agent, so an agent adds to it only with a yes.

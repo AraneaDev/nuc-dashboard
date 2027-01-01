@@ -26,7 +26,9 @@ A [voice](voice.md) can read it to you, and say your reminders.
 
 An **alert** comes when the processor is too hot or too busy, when memory or a disk is too full, and when a service stops. Set the limits in Settings, **Alerts**.
 
-A **remark** is less urgent, and there are at most three new ones a day: a disk that fills up, a container that keeps using more memory, a reboot that waits. Tell it which kind you don't want to hear about again.
+A **remark** is less urgent, and there are at most three new ones a day: a disk that will be full within a month, a container that keeps using more memory, a reboot that waits. Tell it which kind you don't want to hear about again.
+
+Other disks than the system disk, such as a NAS, are judged by the room they have left: 95% full can still be months of room on a large one. You get a remark when less than 10% and less than 500 GB is free, and an alert, at most once a day, when it is less than 5% and 100 GB. Both sizes are in Settings, **Alerts**. To tell how fast a disk fills up it needs figures of four days. A NAS that is off says nothing.
 
 These messages show on the screen and in the phone app while it is open. Phones get no notifications.
 

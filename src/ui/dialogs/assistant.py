@@ -16,7 +16,7 @@ from ui.utils import clear_layout
 from .parts import Readable
 
 # What each kind of remark is called on the list of things nobody wants to hear about
-KINDS = {'disk': "The disk filling up", 'memory': "Containers using more memory", 'restarts': "Containers that keep restarting",
+KINDS = {'disk': "Disks filling up", 'memory': "Containers using more memory", 'restarts': "Containers that keep restarting",
          'updates': "Updates that wait", 'reboot': "A reboot that waits", 'certificate': "The phone app's certificate",
          'rain': "Rain around appointments", 'frost': "Frost at night", 'container': "Containers that stopped",
          'service': "Services that stopped", 'temp': "The processor running hot"}
