@@ -84,18 +84,18 @@ Before you say yes, look at three things:
 
 - **The command itself.** You see all of it, here and in the chat. Ask the assistant what it does if it isn't clear.
 - **The folders.** It can read everything in them, hidden files too. Without folders it can't read your files at all. A script kept in such a folder can change after your yes, so be careful with a command that runs one.
-- **The assistant may read the result.** This is off, and a yes in the chat leaves it off. The assistant's model runs elsewhere, so with it on the result leaves your machine.
+- **The assistant may read the result.** This is off, and a yes in the chat leaves it off. The assistant's model runs elsewhere, so with it on the result leaves your machine. With it off the assistant doesn't even hear whether the command worked, so tell it when a block says it failed.
 
 Your yes is for exactly this command, with these folders, this often. A changed command asks again. Tap the block later to take your yes back or to change the switch. What no view has shown for 30 days needs a new yes.
 
-A command runs in a closed box: no network, no Docker, no way to change a file, and at most 10 seconds and 512 MB of memory. All your views together can have eight commands. This takes `bubblewrap` and systemd; `view blocks` says what is missing.
+A command runs in a closed box: no network, no Docker, no way to change a file, and at most 10 seconds, 512 MB of memory and one processor core. There is one exception to know: when a program of yours listens to a named pipe in a folder you chose, the command can write to it. All your views together can have eight commands. This takes `bubblewrap` and systemd; `view blocks` says what is missing.
 
 Yourself you write it like this:
 
 ```bash
 scripts/nucdash view make '{"name": "Backups", "blocks": [{"type": "figure", "title": "Backups",
   "command": "ls /mnt/nas/Backups | wc -l", "folders": ["/mnt/nas/Backups"], "every": "1h", "unit": "files"}]}'
-scripts/nucdash view allow backups 1a2b3c4d    # The answer of view make has this line
+scripts/nucdash view allow backups <mark>      # The answer of view make has this line, with its mark
 scripts/nucdash view forbid backups            # No longer run the commands on this page
 ```
 

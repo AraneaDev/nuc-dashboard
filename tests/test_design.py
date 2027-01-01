@@ -461,6 +461,7 @@ class TestDialogs:
     @pytest.mark.parametrize("make", [
         lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 94}" for i in range(3))),
         lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 94}" for i in range(3)), said_yes=True, missing="The sandbox didn't start."),
+        lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 93}\u0430" for i in range(3)), missing="The sandbox didn't start."),
         lambda: a_command("uptime -p"),
         lambda: ConfirmDialog("Reboot the server?", "Everything on this machine goes offline for a few minutes.", "Reboot now"),
         lambda: ContainerDialog({'name': 'web', 'image': 'x' * 200, 'status': 'running', 'mem_usage': 1e6}),

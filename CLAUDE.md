@@ -264,7 +264,8 @@ A block can also show what a command says that an agent wrote (`command`, `folde
 `~/.nuc-dashboard/approved.json` and never in the config. `Outputs` asks `Approvals` again right before each run. The yes comes from `CommandDialog` (a tap on the block) or from
 `view allow <page> <mark>`, which has level `act`; the mark stands for what waits, so a view that changed meanwhile gets nothing. `Commands.details` puts the whole command in the
 question, and `kit.code()` shows it without the ligatures of JetBrains Mono. `sandbox.run` has bwrap, a seccomp filter that refuses every socket and a systemd scope for memory; where one
-of them doesn't work commands aren't offered. Never add a weaker way. What a command says is private to an agent until the person turns that on, also why it failed, and never goes to
+of them doesn't work commands aren't offered. systemd-run fills in variables in its arguments, so the command and the folders reach bwrap through open files, never there. Whether something still
+lives is asked of the scope, as bwrap ends while what waits for a dead drive goes on. Never add a weaker way. What a command says is private to an agent until the person turns that on, also why it failed, and never goes to
 the log, the database or a phone. Nothing looks at a folder on the screen's thread. Tests get a `sandbox.run` that refuses; only `test_sandbox.py` uses the real one.
 
 A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with

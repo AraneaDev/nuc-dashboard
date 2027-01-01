@@ -119,7 +119,7 @@ def test_what_an_agent_hears_of_a_command():
     assert "person's yes" in told(Value(state='asks', text="Waiting for your yes"))
     assert told(Value(lines=("up 4 days",))) == PRIVATE and told(Value(lines=("up 4 days",)), True) == "up 4 days"
     broke = Value(state='broke', text="It failed (77)", lines=("secret",))
-    assert "secret" not in told(broke) and "77" not in told(broke) and "secret" in told(broke, True)
+    assert told(broke) == PRIVATE and "secret" in told(broke, True)          # Whether it failed can be an answer too
     assert "is a link" in told(Value(state='failed', text="/a is a link to /b."))
 
 
@@ -548,6 +548,9 @@ class TestApproving:
         assert again.share.isChecked() and again.yes.text() == "Done"
         again.share.setChecked(False)
         assert app.approvals.allowed(self.ASK) and not app.approvals.readable(self.ASK)
+        app.commands.run(["view", "forbid", "files"])            # By the assistant, while it is open
+        again.share.setChecked(True)
+        assert not app.approvals.allowed(self.ASK) and not again.share.isChecked()
         again.no.click()
         assert not app.approvals.allowed(self.ASK) and not app.approvals.refused([self.ASK])
 

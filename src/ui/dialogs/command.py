@@ -4,7 +4,7 @@ The sheet on which a person reads the command behind a block of a view before it
 
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
-from approved import Approvals, Ask
+from approved import Approvals, Ask, look_twice
 from pagebook import Refused, time_text
 from ui.base import TouchDialog
 from ui.board.draw import Switch
@@ -28,14 +28,14 @@ class CommandDialog(TouchDialog):
         allowed = approvals.allowed(ask)
         super().__init__(parent, self.WIDEST, title="A command" if allowed else "May this run?", area="Views")
         self._ask, self._approvals = ask, approvals
-        self.body_layout.setSpacing(8)
+        self.body_layout.setSpacing(4)
         self.body_layout.addWidget(code(ask.command))
-        self.body_layout.addWidget(_text(f"Every {time_text(ask.every)}. It can't use the network or change anything"
+        self.body_layout.addWidget(_text(f"Every {time_text(ask.every)}. It can't use the network or change your files"
                                          + (", and it can read everything in:" if ask.folders else ", and it can't read your files."), "text"))
         for folder in ask.folders:
             self.body_layout.addWidget(code(folder))
         if ask.folders:
-            self.body_layout.addWidget(_text(WARNING, "note"))
+            self.body_layout.addWidget(_text(f"{WARNING} {look_twice(ask)}".strip(), "note"))
         if missing:
             self.body_layout.addWidget(_text(missing, "meta", "warn"))
         row, words = QHBoxLayout(), QVBoxLayout()
@@ -60,7 +60,7 @@ class CommandDialog(TouchDialog):
         return self._do(lambda: self._approvals.allow(self._ask, readable=readable))
 
     def _share(self, on: bool):
-        if not self._keep(on):
+        if not self._do(lambda: self._approvals.share(self._ask, on)):
             self.share.blockSignals(True)
             self.share.setChecked(not on)       # It shows how it is
             self.share.blockSignals(False)

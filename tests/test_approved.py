@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 import approved
-from approved import Approvals, Ask, folder_problem, leads_elsewhere, mark
+from approved import Approvals, Ask, about, folder_problem, leads_elsewhere, mark
 from pagebook import Refused
 
 COUNT = Ask("ls /mnt/nas | wc -l", ("/mnt/nas", "/srv"), 600)
@@ -62,6 +62,20 @@ def test_a_yes_is_for_exactly_that(tmp_path):
     assert not kept.allowed(COUNT) and not kept.readable(COUNT) and not Approvals(str(path)).allowed(COUNT)
 
 
+def test_sharing_gives_no_yes(tmp_path):
+    kept = Approvals(str(tmp_path / 'approved.json'))
+    with pytest.raises(Refused):
+        kept.share(COUNT, True)
+    assert not kept.allowed(COUNT)
+    kept.allow(COUNT)
+    kept.share(COUNT, True)
+    assert kept.readable(COUNT)
+
+
+def test_names_that_look_like_others():
+    assert "twice" in about(Ask("ls", ("/mnt/n\u0430s",))) and "twice" in about(Ask("ls", ("/mnt/nas ",))) and "twice" not in about(COUNT)
+
+
 @pytest.mark.parametrize("text", ["", "[]", "{", "3", '{"approved": 3}', '{"approved": {"%s": 1}}', '{"approved": {"%s": {"readable": "yes", "used": "x"}}}',
                                   '{"approved": {"%s": {"readable": true, "used": NaN}}, "refused": 7}', "\udcff"])
 def test_a_broken_file_allows_nothing(tmp_path, text):
@@ -101,7 +115,7 @@ def test_unused_for_a_month(tmp_path, monkeypatch):
 def test_a_no_holds_until_a_yes(tmp_path):
     path, other = str(tmp_path / 'approved.json'), Ask("uptime -p")
     kept, both = Approvals(path), mark([COUNT, other])
-    assert mark([other, COUNT]) == both != mark([COUNT]) and len(both) == 8
+    assert mark([other, COUNT]) == both != mark([COUNT]) and len(both) == 32
     kept.refuse([COUNT, other])
     assert Approvals(path).refused([other, COUNT]) and not kept.refused([COUNT])
     kept.allow(other)

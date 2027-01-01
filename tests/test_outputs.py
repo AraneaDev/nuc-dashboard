@@ -123,6 +123,18 @@ def test_one_at_a_time_each_at_its_own_pace(runner, box, kept, clock):
     assert box.ran == ["date", "uptime -p", "date"]
 
 
+def test_a_page_that_opens_again_waits_its_turn(runner, box, kept, clock):
+    """The yes was for once a day, not for each time someone looks."""
+    day = Ask("ls", (), 86400)
+    kept.allow(day)
+    turn(runner, day)
+    turn(runner)
+    assert runner.snapshot() == {}
+    clock[0] += 3600
+    turn(runner, day)
+    assert box.ran == ["ls"] and runner.snapshot()[day].lines == ("ls said",)
+
+
 def test_never_more_than_eight(runner, box, kept):
     asks = [Ask(f"echo {i}") for i in range(10)]
     kept.allow(*asks)

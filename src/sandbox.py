@@ -74,11 +74,16 @@ def _bus() -> dict[str, str]:
     return {'XDG_RUNTIME_DIR': runtime, 'DBUS_SESSION_BUS_ADDRESS': os.environ.get('DBUS_SESSION_BUS_ADDRESS') or f"unix:path={runtime}/bus"}
 
 
-def _boxed(command: str, folders: Sequence[str], rules: int) -> list[str]:
-    """rules: the open file with the filter."""
-    args = ['systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', f'MemoryMax={MEMORY}', '-p', 'MemorySwapMax=0', '-p', f'TasksMax={TASKS}', '--',
-            # What starts bwrap shows as /proc/1/environ in the box, also with --clearenv
-            '/usr/bin/env', '-i', '/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv', '--cap-drop', 'ALL',
+def _limited(command: list[str]) -> list[str]:
+    """In a scope of systemd, where everything that it starts has one limit. It fills in variables in what it starts, so nothing of
+    what a person read may stand in there."""
+    return ['systemd-run', '--user', '--scope', '--quiet', '--collect', '--description=A command on a view', '-p', f'MemoryMax={MEMORY}',
+            '-p', 'MemorySwapMax=0', '-p', f'TasksMax={TASKS}', '-p', 'CPUQuota=100%', '-p', 'CPUWeight=20', '--', *command]
+
+
+def _rules(folders: Sequence[str], line: int, sockets: int) -> bytes:
+    """What bwrap may show in the box. line and sockets: the open files with the command and the filter."""
+    args = ['--unshare-all', '--die-with-parent', '--new-session', '--clearenv', '--cap-drop', 'ALL',
             '--setenv', 'PATH', '/usr/bin:/usr/sbin', '--setenv', 'LANG', 'C.UTF-8',
             '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/sbin', '/sbin', '--symlink', 'usr/lib', '/lib',
             '--symlink', 'usr/lib64', '/lib64', '--ro-bind', '/sys', '/sys', '--proc', '/proc', '--dev', '/dev',
@@ -87,20 +92,28 @@ def _boxed(command: str, folders: Sequence[str], rules: int) -> list[str]:
         args += ['--ro-bind-try', f'/etc/{name}', f'/etc/{name}']
     for folder in folders:
         args += ['--ro-bind', folder, folder]
-    return [*args, '--seccomp', str(rules), '--', '/bin/sh', '-c', command]
+    return b"".join(os.fsencode(a) + b"\0" for a in [*args, '--ro-bind-data', str(line), '/command', '--seccomp', str(sockets)])
+
+
+def _file(content: bytes):
+    """Something for bwrap to read, which is nowhere on the disk by name."""
+    file = tempfile.TemporaryFile()  # noqa: SIM115
+    file.write(content)
+    file.seek(0)
+    return file
 
 
 def run(command: str, folders: Sequence[str] = ()) -> Said:
-    """Run one line in the box and wait for it. What is more than MOST_OUTPUT is thrown away, and the line is stopped there."""
-    rules = socket_filter(platform.machine())
-    if rules is None:
+    """Run one line in the box and wait for it. It is stopped after LONGEST_S, or when it says more than MOST_OUTPUT."""
+    sockets = socket_filter(platform.machine())
+    if sockets is None:
         raise NoBox("This kind of processor isn't supported.")
-    with tempfile.TemporaryFile() as file:
-        file.write(rules)
-        file.seek(0)
+    with _file(command.encode() + b"\n") as line, _file(sockets) as calls, _file(_rules(folders, line.fileno(), calls.fileno())) as rules:
+        # What starts bwrap shows as /proc/1/environ in the box, also with --clearenv
+        inside = ['/usr/bin/env', '-i', '/usr/bin/bwrap', '--args', str(rules.fileno()), '--', '/bin/sh', '/command']
         try:
-            process = subprocess.Popen(_boxed(command, folders, file.fileno()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       pass_fds=[file.fileno()], env=_bus(), start_new_session=True)
+            process = subprocess.Popen(_limited(inside), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       pass_fds=[f.fileno() for f in (line, calls, rules)], env=_bus(), start_new_session=True)
         except OSError as e:
             raise NoBox(f"It couldn't be started: {type(e).__name__}.") from None
     return _listen(process, time.monotonic() + LONGEST_S)
@@ -108,44 +121,105 @@ def run(command: str, folders: Sequence[str] = ()) -> Said:
 
 def _listen(process, until: float) -> Said:
     """Read what it says until it is done, says too much or takes too long."""
-    said = {process.stdout: b"", process.stderr: b""}
+    said, left = {process.stdout: b"", process.stderr: b""}, None
     with selectors.DefaultSelector() as both:
         for pipe in said:
             both.register(pipe, selectors.EVENT_READ)
         try:
-            while both.get_map():
+            while both.get_map() and max(map(len, said.values())) < MOST_OUTPUT:
                 ready = both.select(max(0, until - time.monotonic()))
-                if not ready:
+                if not ready or time.monotonic() >= until:          # What keeps talking is late as well
                     raise subprocess.TimeoutExpired("", LONGEST_S)
                 for key, _ in ready:
                     piece = os.read(key.fd, 8192)
-                    if piece:
-                        said[key.fileobj] = (said[key.fileobj] + piece)[:MOST_OUTPUT]
-                    else:
+                    said[key.fileobj] = (said[key.fileobj] + piece)[:MOST_OUTPUT]
+                    if not piece:
                         both.unregister(key.fileobj)
-                if len(said[process.stdout]) >= MOST_OUTPUT:
-                    break
-            else:
+            if not both.get_map():
                 process.wait(max(0.1, until - time.monotonic()))
+            late = False
         except subprocess.TimeoutExpired:
-            raise TooLong(None if _stop(process) else process) from None
-        finally:
-            _stop(process)
+            late = True
+    left = _stop(process)
+    if late or left:
+        raise TooLong(left)
     text, error = (said[pipe].decode(errors='replace') for pipe in (process.stdout, process.stderr))
     return Said(text, error[:MOST_ERROR], process.returncode or 0)
 
 
-def _stop(process) -> bool:
-    """Killing bwrap ends all that is in the box. False when it goes on: what waits for a dead drive can't be killed."""
+def _group(pid: int | str) -> str:
+    try:
+        with open(f'/proc/{pid}/cgroup') as f:
+            return f.read().strip().rpartition("::")[2]
+    except OSError:
+        return ""
+
+
+def _scope(process) -> str:
+    """The folder in which the kernel keeps count of everything this started; "" when it isn't in a scope of its own yet. At first it
+    is where we are, and that can be a scope too."""
+    place = _group(process.pid)
+    return f'/sys/fs/cgroup{place}' if place.endswith('.scope') and place != _group('self') else ""
+
+
+def _populated(scope: str) -> bool:
+    """Whether anything in there still lives."""
+    try:
+        with open(f'{scope}/cgroup.events') as f:
+            return "populated 1" in f.read()
+    except OSError:
+        return False            # Gone, with all that was in it
+
+
+def _limit(scope: str) -> str:
+    try:
+        with open(f'{scope}/memory.max') as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+class Left:
+    """What goes on after it was killed: something that waits for a dead drive does."""
+
+    def __init__(self, process, scope: str):
+        self._process, self._scope = process, scope
+
+    def poll(self) -> int | None:
+        """None as long as it is there, as with a process."""
+        return None if self._process.poll() is None or self._scope and _populated(self._scope) else 0
+
+
+def _stop(process) -> Left | None:
+    """End all that is in the box. What is left when that fails; bwrap itself always ends, so it doesn't count alone."""
     process.stdout.close()
     process.stderr.close()
-    if process.poll() is None:
-        process.kill()
-        try:
-            process.wait(1)
-        except subprocess.TimeoutExpired:
-            return False
-    return True
+    if process.poll() is not None:
+        return None
+    left = Left(process, _scope(process))
+    process.kill()
+    until = time.monotonic() + 1
+    while left.poll() is None:
+        if time.monotonic() > until:
+            return left
+        time.sleep(0.02)
+    return None
+
+
+def _memory_counts() -> bool:
+    """Whether the limit is really there: systemd also takes it where the kernel can't."""
+    try:
+        process = subprocess.Popen(_limited(['/usr/bin/sleep', str(LONGEST_S)]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   env=_bus(), start_new_session=True)
+    except OSError:
+        return False
+    until, scope = time.monotonic() + LONGEST_S / 2, ""
+    while not scope and process.poll() is None and time.monotonic() < until:
+        time.sleep(0.02)
+        scope = _scope(process)
+    limit = _limit(scope)
+    _stop(process)
+    return limit.isdigit()
 
 
 def missing() -> str:
@@ -154,11 +228,10 @@ def missing() -> str:
         return "This kind of processor isn't supported."
     if not shutil.which('bwrap'):
         return "It needs a sandbox: “sudo apt install bubblewrap”."
+    if not _memory_counts():
+        return "The memory a command uses can't be limited here. That takes systemd with a session for this user."
     try:
-        if not shutil.which('systemd-run') or subprocess.run(['systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', f'MemoryMax={MEMORY}', 'true'],
-                                                             env=_bus(), capture_output=True, timeout=LONGEST_S).returncode:
-            return "The memory a command uses can't be limited here. That takes systemd with a session for this user."
         said = run("grep Seccomp: /proc/self/status")
-    except (OSError, subprocess.SubprocessError, TooLong, NoBox):
+    except (TooLong, NoBox):
         return "The sandbox didn't start."
     return "" if said.text.split() == ['Seccomp:', '2'] else "This system refuses its sandbox (bwrap). docs/help/permissions.md says how to allow it."

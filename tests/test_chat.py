@@ -290,9 +290,11 @@ class TestCommandsOnAView:
         assert [m.text for m in talk if m.role == 'did'] == ["Backup is a new page"]
         assert not app.approvals.allowed(UP)
         ask = next(m for m in self.ask(app) if m.role == 'ask')
-        assert [d[0] for d in ask.details] == [UP.command, COUNT.command] and not app.approvals.allowed(UP)
-        assert "Every 10 min" in ask.details[0][1] and "can't read your files" in ask.details[0][1]
-        assert "Every 1 h" in ask.details[1][1] and "/mnt/nas" in ask.details[1][1] and "hidden" in ask.details[1][1]
+        assert ask.text.startswith("2 commands")             # The first may be out of sight
+        assert [a.command for a in ask.asks] == [UP.command, COUNT.command] and not app.approvals.allowed(UP)
+        details = next(m for m in app.chat.snapshot()['messages'] if m['id'] == ask.id)['details']
+        assert "Every 10 min" in details[0][1] and "can't read your files" in details[0][1]
+        assert "Every 1 h" in details[1][1] and "/mnt/nas" in details[1][1] and "hidden" in details[1][1]
         app.chat.answer(ask.id, True)
         assert all(app.approvals.allowed(a) and not app.approvals.readable(a) for a in (UP, COUNT))
         assert "Nothing" in app.commands.run(["view", "allow", "backup", mark([UP, COUNT])])['text']
@@ -303,6 +305,14 @@ class TestCommandsOnAView:
         made.commands.run(["view", "change", "backup", json.dumps(other)])
         made.chat.answer(ask.id, True)
         assert not any(made.approvals.allowed(a) for a in (UP, COUNT, Ask("id"))) and "changed" in made.chat.talk.messages[-1].text
+
+    def test_a_yes_is_for_what_was_shown(self, made, monkeypatch):
+        """Also when two commands would have the same mark."""
+        monkeypatch.setattr('commands.mark', lambda asks: "same")
+        ask = next(m for m in self.ask(made, "same") if m.role == 'ask')
+        made.commands.run(["view", "change", "backup", json.dumps({**BACKUP, "blocks": [{"type": "text", "command": "id"}]})])
+        made.chat.answer(ask.id, True)
+        assert not made.approvals.allowed(Ask("id")) and not made.approvals.allowed(UP) and "changed" in made.chat.talk.messages[-1].text
 
     def test_a_no_stays_a_no(self, made):
         ask = next(m for m in self.ask(made) if m.role == 'ask')

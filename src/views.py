@@ -343,8 +343,8 @@ def values(blocks, data: dict, logins: bool = False, readable: Callable[[Ask], b
         found = output(block, data)
         if found.state == 'asks':
             return "waits for the person's yes"
-        if found.state in ('ok', 'broke') and not readable(block.ask):       # Also why it failed is something it says
-            return PRIVATE if found.state == 'ok' else "it failed; the person sees why"
+        if found.state in ('ok', 'broke') and not readable(block.ask):       # Whether and why it failed can be an answer too
+            return PRIVATE
         return ("\n".join(filter(None, [found.text, *found.lines])))[:LONGEST_WORTH] or ("no figures yet" if found.state == 'waiting' else "none")
 
     def worth(reading):

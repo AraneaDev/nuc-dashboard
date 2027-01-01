@@ -136,7 +136,6 @@ class Commands:
             ('act', "update", "Install system updates", self._update),
             ('act', "restart <dashboard|docker>", "Restart the dashboard or Docker", self._restart),
         ]
-        self._asked: dict[str, list[Ask]] = {}          # What an agent asked a yes for, by its mark
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
@@ -202,8 +201,8 @@ class Commands:
         keys = [f"{section}.{key}" for section, key in last.changes]
         return last.asks or any(k in ASKS or k in OPTIONS and OPTIONS[k].line is not None for k in keys)
 
-    def details(self, words: list[str]) -> list[tuple[str, str]]:
-        """What a person has to read before a yes to this: each command in full, and what it may do. Refused when an agent can't ask for it."""
+    def to_read(self, words: list[str]) -> list[Ask]:
+        """The commands a person has to read before a yes to this. Refused when an agent can't ask for it."""
         command, rest = self.find(words)
         if command.run != self._view_allow:
             return []
@@ -212,15 +211,23 @@ class Commands:
         waiting = self._waiting(*rest)
         if self._app.approvals.refused(waiting):
             raise Refused("The person said no to this. Don't ask again; they can still tap the block on the page themselves.")
-        self._asked[rest[1]] = waiting
-        return [(ask.command, explain(ask)) for ask in waiting]
+        return waiting
 
-    def said_no(self, words: list[str]):
-        """A person refused what an agent wanted."""
-        command, rest = self.find(words)
-        if command.run == self._view_allow and rest[1] in self._asked:
+    def run_as_shown(self, words: list[str], shown: list[Ask]) -> dict:
+        """After a yes in the chat. When it was about commands on a view, those still have to be what waits there: a mark is only a name."""
+        if shown:
+            try:
+                if self._waiting(*self.find(words)[1]) != shown:
+                    raise Refused("The page has changed since, so nothing runs. Ask again to see what is there now.")
+            except Refused as e:
+                return {'ok': False, 'text': str(e), 'data': None}
+        return self.run(words)
+
+    def said_no(self, shown: list[Ask]):
+        """A person refused these to an agent."""
+        if shown:
             with suppress(Refused):         # It says so in the log
-                self._app.approvals.refuse(self._asked[rest[1]])
+                self._app.approvals.refuse(shown)
 
     def about(self, words: list[str]) -> str:
         """What this command does, in words for a person."""

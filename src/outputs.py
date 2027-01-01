@@ -56,7 +56,7 @@ class Outputs:
         now, asks = self._now(), list(dict.fromkeys(asks))
         with self._lock:
             self._asks = asks
-            self._found = {a: f for a, f in self._found.items() if a in asks and self._approvals.allowed(a)}
+            self._found = {a: f for a, f in self._found.items() if self._approvals.allowed(a)}      # Also of a page that isn't open now: `every` holds
             self._hangs = {a: still for a, still in self._hangs.items() if still()}
             if self._busy and now - self._busy[1] < sandbox.LONGEST_S + GRACE_S:
                 return
@@ -106,7 +106,7 @@ class Outputs:
                 self._hangs.pop(ask, None)
                 if left:
                     self._hangs[ask] = lambda: left.poll() is None
-                if value and ask in self._asks and self._approvals.allowed(ask):
+                if value and self._approvals.allowed(ask):
                     self._found[ask] = at, value
 
     def _run(self, ask: Ask) -> Value | None:

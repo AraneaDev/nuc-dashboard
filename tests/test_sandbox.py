@@ -1,9 +1,11 @@
 """The box that approved commands run in. These really run in it, and only read what the test made."""
 
+import contextlib
 import os
 import socket
 import subprocess
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,10 +71,35 @@ def test_one_limit_for_all_it_starts(box):
     assert int(box("head -c 99000000 /dev/zero > /tmp/x; stat -c %s /tmp/x").text) <= sandbox.ROOM
 
 
+def test_exactly_what_was_written(box, tmp_path):
+    """systemd-run fills in variables of its own in what it starts."""
+    assert box('n=5; echo "${n} files $n"; f=a.txt; echo ${f%.txt}').text == "5 files 5\na\n"
+    assert box("echo '$$(id -u) ${HOME} %h'").text == "$$(id -u) ${HOME} %h\n"
+    assert box('echo "[${XDG_RUNTIME_DIR}]"; ls /nonexist ${q}').text == "[]\n"
+    assert box("ls /nonexist ${q}").error.startswith("ls:")
+    odd = tmp_path / '${HOME} $$'
+    odd.mkdir()
+    (odd / 'a').write_text("")
+    assert box(f"ls '{odd}'", [str(odd)]).text == "a\n"
+
+
+def test_little_in_the_journal(box, monkeypatch):
+    started, real = [], subprocess.Popen
+    monkeypatch.setattr(sandbox.subprocess, 'Popen', lambda command, **more: started.append(command) or real(command, **more))
+    box("echo giraffe")
+    assert "giraffe" not in str(started)
+
+
 def test_too_much_and_too_long(box, monkeypatch):
     began = time.monotonic()
     assert len(box("yes").text) == sandbox.MOST_OUTPUT and time.monotonic() - began < 5
     monkeypatch.setattr(sandbox, 'LONGEST_S', 1)
+    began = time.monotonic()
+    with contextlib.suppress(sandbox.TooLong):
+        box("yes >&2")
+    with pytest.raises(sandbox.TooLong):
+        box("while :; do echo x >&2; sleep 0.01; done")          # There is always something to read
+    assert time.monotonic() - began < 6
     for busy in ("sleep 61.7 & sleep 61.7", "exec >/dev/null 2>&1; sleep 61.7"):
         with pytest.raises(sandbox.TooLong):
             box(busy)
@@ -93,7 +120,7 @@ def test_what_not_even_a_kill_ends(monkeypatch):
 
         def __init__(self, *_args, **_kinds):
             self.stdout, self.stderr = (os.fdopen(os.dup(end), 'rb') for end in (pipe[0], pipe[0]))
-            self.killed = False
+            self.killed, self.pid = False, 0
 
         def poll(self):
             return None
@@ -109,7 +136,35 @@ def test_what_not_even_a_kill_ends(monkeypatch):
     monkeypatch.setattr(sandbox.platform, 'machine', lambda: 'x86_64')
     with pytest.raises(sandbox.TooLong) as e:
         REAL_RUN("ls /mnt/nas", ["/mnt/nas"])
-    assert e.value.left.killed
+    assert e.value.left.poll() is None
+
+
+def test_something_inside_that_cannot_be_killed(box, monkeypatch):
+    """bwrap itself always ends; what waits for a dead drive in there doesn't."""
+    asked, real = [], sandbox._populated
+    stuck = [True]
+    monkeypatch.setattr(sandbox, '_populated', lambda path: asked.append(path) or stuck[0])
+    monkeypatch.setattr(sandbox, 'LONGEST_S', 0.5)
+    with pytest.raises(sandbox.TooLong) as e:
+        box("sleep 30")
+    assert asked[0].endswith(".scope") and e.value.left.poll() is None
+    stuck[0] = False
+    assert e.value.left.poll() is not None and not real(asked[0])
+
+
+def test_our_own_group_is_not_the_box(monkeypatch):
+    """A process starts where we are, which can be a scope of its own."""
+    groups = {'self': "/app/ours.scope", 7: "/app/ours.scope", 8: "/app/run-1.scope", 9: "/app/x.service"}
+    monkeypatch.setattr(sandbox, '_group', groups.get)
+    assert [sandbox._scope(SimpleNamespace(pid=pid)) for pid in (7, 8, 9)] == ["", "/sys/fs/cgroup/app/run-1.scope", ""]
+
+
+def test_a_limit_that_does_nothing(there, monkeypatch):
+    """Some kernels take the limit and don't apply it."""
+    monkeypatch.setattr(sandbox, 'run', REAL_RUN)
+    assert REAL_MISSING() == ""
+    monkeypatch.setattr(sandbox, '_limit', lambda path: "max")
+    assert "memory" in REAL_MISSING()
 
 
 def test_what_is_missing(monkeypatch):
@@ -123,5 +178,5 @@ def test_what_is_missing(monkeypatch):
     monkeypatch.setattr(sandbox.shutil, 'which', lambda name: None)
     assert "apt install bubblewrap" in REAL_MISSING()
     monkeypatch.setattr(sandbox.shutil, 'which', lambda name: name)
-    monkeypatch.setattr(sandbox.subprocess, 'run', lambda command, **_: subprocess.CompletedProcess(command, 1))
+    monkeypatch.setattr(sandbox.subprocess, 'Popen', lambda *_args, **_kinds: (_ for _ in ()).throw(OSError()))
     assert "memory" in REAL_MISSING()

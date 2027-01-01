@@ -47,12 +47,18 @@ def about(ask: Ask) -> str:
     """What a yes means, in the chat. The sheet says the same in parts."""
     reads = f"It can read everything in {' and '.join(ask.folders)}, hidden files too, and a script kept there can change after your yes." \
         if ask.folders else "It can't read your files."
-    return f"Every {time_text(ask.every)}. It can't use the network or change anything. {reads}"
+    return " ".join(filter(None, [f"Every {time_text(ask.every)}. It can't use the network or change your files.", reads, look_twice(ask)]))
+
+
+def look_twice(ask: Ask) -> str:
+    """A warning for folders whose name can look like another one."""
+    odd = any(not f.isascii() or any(p != p.strip() for p in f.split("/")) for f in ask.folders)
+    return "A folder has unusual letters or a space at the end of its name, so look at it twice." if odd else ""
 
 
 def mark(asks: Iterable[Ask]) -> str:
     """A short name for these together, so a yes can't end up with others."""
-    return hashlib.sha256(" ".join(sorted({a.print for a in asks})).encode()).hexdigest()[:8]
+    return hashlib.sha256(" ".join(sorted({a.print for a in asks})).encode()).hexdigest()[:32]
 
 
 def _holds(folder: str, path: str) -> bool:
@@ -132,12 +138,20 @@ class Approvals:
             return self._approved.get(ask.print, {}).get('readable') is True
 
     def allow(self, *asks: Ask, readable: bool | None = None):
-        """A person said yes. readable: also whether an agent may know the result; None leaves that as it is, and off at first."""
+        """A person said yes. readable: also whether an agent may know the result; None leaves that as it is, which is off at first."""
         with self._lock:
             before, now = self._approved, self._now()
             fresh = {a.print: {'command': a.command, 'folders': list(a.folders), 'every': a.every, 'used': now,
                                'readable': before.get(a.print, {}).get('readable', False) if readable is None else readable} for a in asks}
             self._keep({**before, **fresh}, {k: v for k, v in self._refused.items() if not fresh.keys() & set(map(str, v['of']))})
+
+    def share(self, ask: Ask, readable: bool):
+        """Whether an agent may know what it says. Gives no yes by itself."""
+        with self._lock:
+            there = self._approved.get(ask.print)
+            if not there:
+                raise Refused("The yes to this command was taken back meanwhile.")
+            self._keep({**self._approved, ask.print: {**there, 'readable': readable}}, self._refused)
 
     def forbid(self, *asks: Ask):
         """Take a yes back."""
