@@ -1,6 +1,9 @@
 """This machine, its containers and network, and what comes from the internet, all with stand-ins."""
 import calendar
+import os
+import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -222,22 +225,60 @@ class TestSystemMonitor(unittest.TestCase):
         mock_la.return_value = (0.5, 0.3, 0.1)
         self.assertEqual(self.sm.get_load_avg(), (0.5, 0.3, 0.1))
 
-    @patch('psutil.process_iter')
-    def test_processes(self, mock_pi):
-        """The busiest first, and what may not be read counts as nothing."""
-        mock_pi.return_value = [
-            MagicMock(info={'pid': 1, 'name': 'hidden', 'cpu_percent': None, 'memory_percent': None, 'cmdline': None}),
-            MagicMock(info={'pid': 2, 'name': 'busy', 'cpu_percent': 20.0, 'memory_percent': 2.0, 'cmdline': ['busy', '-v']}),
-            MagicMock(info={'pid': 3, 'name': 'big', 'cpu_percent': 1.0, 'memory_percent': 30.0})]
-        found = self.sm.get_detailed_processes()
-        self.assertEqual([p['name'] for p in found], ['big', 'busy', 'hidden'])
-        self.assertEqual((found[2]['cpu_percent'], found[2]['rss'], found[2]['cmdline_str']), (0, 0, ''))
-        self.assertEqual(found[1]['cmdline_str'], 'busy -v')
-        self.assertEqual(len(self.sm.get_detailed_processes(count=1)), 1)
+    def _programs(self, **ticks):
+        """A /proc with these programs: what they used of the processor, in ticks, and of the memory, in pages."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for pid, (used, pages, started) in ticks.items():
+            os.makedirs(f"{folder}/{pid[1:]}")
+            with open(f"{folder}/{pid[1:]}/stat", "w") as f:        # A name can hold anything, also brackets and spaces
+                f.write(f"{pid[1:]} (a) b (c)) S 1 1 1 0 -1 4194560 1 1 1 1 {used} 0 0 0 20 0 1 0 {started} 1000 {pages} 1 1")
+        os.makedirs(f"{folder}/self")
+        return patch('logic.system.PROC', folder)
 
-    @patch('psutil.process_iter', side_effect=psutil.AccessDenied(1))
+    @patch('psutil.virtual_memory', return_value=MagicMock(total=100 * os.sysconf('SC_PAGE_SIZE')))
+    @patch('psutil.Process')
+    def test_processes(self, mock_process, _memory):
+        """The busiest first, and only those are looked at closely. What may not be read counts as nothing."""
+        mock_process.side_effect = lambda pid: MagicMock(as_dict=lambda fields: {
+            1: {'pid': 1, 'name': 'hidden', 'cmdline': None}, 2: {'pid': 2, 'name': 'busy', 'cmdline': ['busy', '-v']},
+            3: {'pid': 3, 'name': 'big'}}[pid])
+        tick = os.sysconf('SC_CLK_TCK')
+        with self._programs(p1=(5, 0, 7), p2=(5, 2, 7), p3=(5, 30, 7)), patch('time.monotonic', return_value=100):
+            self.assertEqual([p['cpu_percent'] for p in self.sm.get_detailed_processes()], [0, 0, 0])
+        with self._programs(p1=(5, 0, 7), p2=(5 + 2 * tick, 2, 7), p3=(5, 30, 8)), patch('time.monotonic', return_value=110):
+            found = self.sm.get_detailed_processes()
+        self.assertEqual([p['name'] for p in found], ['big', 'busy', 'hidden'])
+        self.assertEqual([(p['cpu_percent'], p['memory_percent']) for p in found], [(0, 30), (20, 2), (0, 0)])
+        self.assertEqual((found[2]['rss'], found[2]['cmdline_str'], found[1]['cmdline_str']), (0, '', 'busy -v'))
+        mock_process.reset_mock()
+        with self._programs(p1=(5, 0, 7), p2=(5, 2, 7), p3=(5, 30, 7)):
+            self.assertEqual(len(self.sm.get_detailed_processes(count=1)), 1)
+        mock_process.assert_called_once_with(3)
+
+    @patch('psutil.Process', side_effect=psutil.NoSuchProcess(1))
     def test_processes_that_cannot_be_read(self, _mock):
-        self.assertEqual(self.sm.get_detailed_processes(), [])
+        with self._programs(p1=(5, 1, 7)):
+            self.assertEqual(self.sm.get_detailed_processes(), [])
+        with patch('logic.system.PROC', '/nowhere'):
+            self.assertEqual(self.sm.get_detailed_processes(), [])
+
+    def test_only_the_sensors_of_the_processor_are_read(self):
+        """Asking the others, such as the one of the disk or the wifi, takes ten times as long."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        for chip, name, sensors in (('hwmon0', 'nvme', {'temp1': ("Composite", 30000)}),
+                                    ('hwmon1', 'coretemp', {'temp1': ("Package id 0", 61000), 'temp2': ("Core 0", 55000), 'temp3': ("Core 1", 57000)})):
+            os.makedirs(f"{root}/{chip}")
+            for file, text in {'name': name, **{f"{k}_{what}": v for k, both in sensors.items() for what, v in zip(('label', 'input'), both)}}.items():
+                with open(f"{root}/{chip}/{file}", "w") as f:
+                    f.write(f"{text}\n")
+        with patch('logic.system.HWMON', root), patch('psutil.sensors_temperatures') as slow:
+            self.assertEqual(sorted(self.sm.get_cpu_temp()), [55.0, 57.0])
+            slow.assert_not_called()
+            shutil.rmtree(f"{root}/hwmon1")
+            slow.return_value = {}
+            self.assertEqual(self.sm.get_cpu_temp(), [0.0])
 
     @patch('psutil.disk_usage')
     def test_get_disk_usage_error(self, mock_du):
@@ -338,6 +379,22 @@ class TestDockerManager(unittest.TestCase):
         self.assertEqual([c['cpu_perc'] for c in dm.get_containers(include_stats=True)], [12.5, 0.0])
         self.assertEqual([c['cpu_perc'] for c in dm.get_containers()], [12.5, 0.0])
         dm._calculate_stats.assert_called_once_with(running)
+
+    @patch('docker.from_env')
+    def test_containers_are_only_looked_at_when_something_changed(self, mock_docker):
+        """Everything about every container is a question to Docker for each of them."""
+        client, one = mock_docker.return_value, MagicMock(id='a', status='running')
+        client.containers.list.return_value = [one]
+        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 1 minute"}]
+        dm = DockerManager()
+        first = dm.get_containers()
+        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 2 minutes"}]
+        self.assertEqual(dm.get_containers(), first)
+        client.containers.list.assert_called_once()
+        one.status, client.api.containers.return_value = 'exited', [{'Id': 'a', 'State': 'exited', 'Status': "Exited (1)"}]
+        self.assertEqual(dm.get_containers()[0]['status'], 'exited')
+        dm.get_containers(include_stats=True)           # With the figures comes everything else
+        self.assertEqual(client.containers.list.call_count, 3)
 
     @patch('docker.from_env')
     def test_docker_unavailable(self, mock_docker):
