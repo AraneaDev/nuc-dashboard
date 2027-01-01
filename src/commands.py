@@ -102,10 +102,10 @@ class Commands:
             ('read', "order rules", "How to ask for something to be watched from now on", self._order_rules),
             ('read', "order list", "What people asked to keep an eye on, with numbers, and how it stands", self._order_list),
             ('change', "order add <json>", "Keep an eye on something from now on", self._order_add),
-            ('change', "order change <number> <json>", "Another rule for one of those", self._order_change),
-            ('change', "order pause <number> [on|off]", "Stop watching it for now; off: go on", self._order_pause),
-            ('change', "order loud <number> [on|off]", "Also say it aloud and on the dark screen when it goes off", self._order_loud),
-            ('change', "order remove <number>", "Stop watching it for good", self._order_remove),
+            ('change', "order change <number> <json>", "Change an order", self._order_change),
+            ('change', "order pause <number> [on|off]", "Pause an order; off: go on", self._order_pause),
+            ('change', "order loud <number> [on|off]", "Say an order aloud too when it goes off; off: quietly", self._order_loud),
+            ('change', "order remove <number>", "Remove an order", self._order_remove),
             ('act', "order allow <number> <mark>", "Let the command of an order run from now on", self._order_allow),
             ('read', "get [setting]", "All settings, or one", self._get),
             ('change', "set <setting> <value...>", "Change a setting", self._set),
@@ -225,11 +225,14 @@ class Commands:
             raise Refused("The person said no to this. Don't ask again; they can still tap the block on the page, or open the order, themselves.")
         return waiting
 
-    def run_as_shown(self, words: list[str], shown: list[Ask]) -> dict:
-        """After a yes in the chat. When it was about commands on a view or of an order, those still have to be what waits there: a mark is only a name."""
-        if shown:
+    def run_as_shown(self, words: list[str], shown: list[Ask], question: str = "") -> dict:
+        """After a yes in the chat. When it was about commands on a view or of an order, those still have to be what waits there: a mark is only a name.
+        question: what stood above the buttons. An order's number may be another one's by now."""
+        if shown or question and words[0].lower() == 'order':
             try:
-                if self._to_allow(*self.find(words)) != shown:
+                if question and words[0].lower() == 'order' and self.about(words) != question:
+                    raise Refused("That order has changed since, so nothing is done. Ask again.")
+                if shown and self._to_allow(*self.find(words)) != shown:
                     raise Refused("It has changed since, so nothing runs. Ask again to see what is there now.")
             except Refused as e:
                 return {'ok': False, 'text': str(e), 'data': None}
@@ -245,8 +248,12 @@ class Commands:
                 self._app.approvals.refuse(shown)
 
     def about(self, words: list[str]) -> str:
-        """What this command does, in words for a person."""
-        return self.find(words)[0].about
+        """What this command does, in words for a person. Of an order also which one, as a number says little."""
+        command, rest = self.find(words)
+        if words[0].lower() == 'order' and '<number>' in command.usage and rest:
+            order = self._order(rest[0])
+            return f"{command.about}: “{order.name}” ({orders.words(order)})"
+        return command.about
 
     @staticmethod
     def _counts(command: Command) -> tuple[int, int | None]:

@@ -342,3 +342,45 @@ class TestCommandsOnAView:
         QTest.qWait(300)
         texts = [label.text().replace("\u200b", "") for label in made.chat_panel.findChildren(QLabel)]
         assert evil.command in texts
+
+
+class TestOrders:
+    HOT = {"name": "Too hot", "read": "temp", "when": "over 80"}
+    FOLDERS = {"name": "Too few folders", "command": "ls /mnt/nas | wc -l", "folders": ["/mnt/nas"], "when": "under 3"}
+
+    @staticmethod
+    def asked(app, *words):
+        return say(app, json.dumps(["order", *(w if isinstance(w, str) else json.dumps(w) for w in words)]))
+
+    def test_adding_happens_at_once_and_the_person_can_undo_it(self, app):
+        talk = self.asked(app, "add", self.HOT)
+        assert [m.role for m in talk if m.role in ('did', 'ask')] == ['did'] and len(app.standing_orders()) == 1
+        talk = say(app, '["undo"]')
+        assert app.standing_orders() and "Only the person" in talk[-1].text
+        assert app.chat.snapshot()['messages'][1]['undo']
+
+    def test_the_question_says_which_one(self, app):
+        self.asked(app, "add", self.HOT)
+        for words in (("remove", "1"), ("pause", "1"), ("loud", "1"), ("change", "1", {**self.HOT, "when": "over 95"})):
+            ask = next(m for m in reversed(self.asked(app, *words)) if m.role == 'ask')
+            assert "Too hot" in ask.text, words
+            app.chat.answer(ask.id, False)
+        assert app.standing_orders()[0].limit == 80 and not app.standing_orders()[0].paused
+        assert not any(m.role == 'ask' for m in self.asked(app, "remove", "7")[-2:])
+
+    def test_a_yes_is_for_that_one(self, app):
+        """Numbers come back: another order may have this one by now."""
+        self.asked(app, "add", self.HOT)
+        ask = next(m for m in self.asked(app, "remove", "1") if m.role == 'ask')
+        app.commands.run(["order", "remove", "1"])
+        app.commands.run(["order", "add", json.dumps({**self.HOT, "name": "Another"})])
+        app.chat.answer(ask.id, True)
+        assert [o.name for o in app.standing_orders()] == ["Another"]
+
+    def test_from_the_question_to_the_yes(self, app):
+        command = Ask(self.FOLDERS["command"], ("/mnt/nas",), 3600)
+        every = app.commands.run(["order", "add", json.dumps({**self.FOLDERS, "every": "1h"})])
+        ask = next(m for m in self.asked(app, "allow", "1", mark([command])) if m.role == 'ask')
+        assert every['ok'] and ask.asks == [command] and "Too few folders" in ask.text
+        app.chat.answer(ask.id, True)
+        assert app.approvals.allowed(command) and not app.approvals.readable(command)

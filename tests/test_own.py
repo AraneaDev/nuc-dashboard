@@ -27,7 +27,7 @@ from ui.board.usage import UsageBars, resets_text, tokens_text
 from ui.board.widgets import PARTS
 from ui.dialogs import UsageDialog, WidgetDialog
 
-from .app import snapshot
+from .app import snapshot, turned
 from .test_touch import app, finger  # noqa: F401 (fixtures)
 
 NOW = datetime(2026, 12, 27, 23, 0, tzinfo=ZoneInfo("Europe/Amsterdam")).timestamp()
@@ -217,7 +217,7 @@ class TestWindow:
         self.run(app, 'page', 'add', 'Desk', 'large-two', 'usage', 'status', 'clock')
         assert app.stack.count() == 12 and app.rail._pages[-1] == "Desk" and app.bridge.pages[-1] == ('desk', "Desk")
         self.run(app, 'page', 'open', 'desk')
-        QTest.qWait(450)
+        turned(app)
         assert app.stack.currentWidget().page.id == 'desk'
         self.run(app, 'page', 'put', 'desk', '3', 'weather')
         assert app.stack.currentWidget().page.widgets == ('usage', 'status', 'weather')
@@ -233,7 +233,7 @@ class TestWindow:
         for name in "ABC":
             self.run(app, 'page', 'add', name, 'one', 'clock')
         self.run(app, 'page', 'open', 'c')
-        QTest.qWait(450)
+        turned(app)
         shown = app.stack.currentWidget()
         self.run(app, 'page', 'remove', 'a')
         assert app.stack.currentWidget() is shown and app.book.ids[app.stack.currentIndex()] == 'c'
@@ -242,7 +242,7 @@ class TestWindow:
     def test_touch_a_place(self, app, finger, monkeypatch):
         self.run(app, 'page', 'add', 'Desk', 'large-two', '', 'status', 'empty')
         self.run(app, 'page', 'open', 'desk')
-        QTest.qWait(450)
+        turned(app)
         asked = []
 
         def answer(sheet):
@@ -266,12 +266,12 @@ class TestWindow:
         app.update_ui(snapshot(usage=[usage(("Week", 51, None))]))
         self.run(app, 'page', 'add', 'Desk', 'large-two', 'usage', 'containers')
         self.run(app, 'page', 'open', 'desk')
-        QTest.qWait(450)
+        turned(app)
         finger.tap(300, 300)
         assert len(opened) == 1
         spot = places('large-two')[1].center() + QPoint(0, 64)
         finger.tap(spot.x(), spot.y())
-        QTest.qWait(450)
+        turned(app)
         assert app.book.ids[app.stack.currentIndex()] == 'containers'
 
     def test_ai_came_with_the_dashboard(self, app, finger, monkeypatch):
@@ -283,7 +283,7 @@ class TestWindow:
         assert app.book.pages['ai'].widgets == ('usage', 'status', 'clock')
         assert not app.commands.run(['page', 'remove', 'ai'])['ok'] and not app.commands.run(['page', 'put', 'ai', '1', 'news'])['ok']
         self.run(app, 'page', 'open', 'ai')
-        QTest.qWait(450)
+        turned(app)
         asked, opened = [], []
         monkeypatch.setattr(WidgetDialog, 'exec', lambda self: asked.append(self))
         monkeypatch.setattr(UsageDialog, 'exec', lambda self: opened.append(self))

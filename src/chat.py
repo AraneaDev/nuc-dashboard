@@ -189,7 +189,7 @@ class Chat(QObject):
         ask.state = 'yes' if yes else 'no'
         command = " ".join(ask.words)
         if yes:
-            result = self._commands.run_as_shown(ask.words, ask.asks)
+            result = self._commands.run_as_shown(ask.words, ask.asks, ask.text)
             self._add('note', result['text'])
             self.talk.news.append(f"[The person said yes to: {command}. The dashboard: {result['text']}]")
         else:
@@ -224,9 +224,9 @@ class Chat(QObject):
                 return {'ok': False, 'text': "Too many questions are open. Wait for the person to answer.", 'data': None}
             try:
                 asks = self._commands.to_read(words)
+                many = f"{len(asks)} commands want to run on a view. Read each of them." if len(asks) > 1 else self._commands.about(words)
             except Refused as e:
                 return {'ok': False, 'text': str(e), 'data': None}
-            many = f"{len(asks)} commands want to run on a view. Read each of them." if len(asks) > 1 else self._commands.about(words)
             self._add('ask', many, state='open', words=list(words), asks=asks)
             return {'ok': True, 'data': None,
                     'text': "This needs the person's yes. They now see a button for it. It has not been done."}
