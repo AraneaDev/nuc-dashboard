@@ -58,6 +58,8 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(probes, 'run', no_program)
     import approved  # Nor what a person approved here
     monkeypatch.setattr(approved, 'FILE', str(tmp_path / 'approved.json'))
+    import orders  # Nor what they went off for
+    monkeypatch.setattr(orders, 'FILE', str(tmp_path / 'orders.json'))
     import sandbox  # Nor run anything in the box, which test_sandbox.py does
     monkeypatch.setattr(sandbox, 'run', no_box)
     monkeypatch.setattr(sandbox, 'missing', lambda: "Not in tests.")
