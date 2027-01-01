@@ -1,14 +1,22 @@
 """Standing orders: the rule, watching, being told, the commands, and that what a command says stays private."""
 import json
 import os
+import time
+from datetime import date
+from types import SimpleNamespace
 
 import pytest
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
+import briefing
 import orders
-from approved import Ask
+from approved import Ask, mark
 from orders import Orders, amount, asks, check, judge, shown, wanted, words
 from pagebook import Refused
 from readings import Value
+from tests.app import make_app, snapshot
+from ui.dialogs import BriefingDialog, RemarkDialog
 
 GB = 1e9
 COUNT = "ls /mnt/nas/Backups | wc -l"
@@ -230,3 +238,259 @@ class TestWatching:
         box = Orders(str(tmp_path / 'file' / 'o.json'), lambda: 1e9)
         (tmp_path / 'file').write_text("")
         assert box.look([counting("0")[0]], counting("0")[1])
+
+
+BUSY = {"name": "The processor is busy", "read": "cpu", "when": "over 60", "for": "0"}
+BACKUP = {"name": "No new backup", "command": COUNT, "folders": ["/mnt/nas/Backups"], "every": "1h", "when": "under 1"}
+BACKUP_ASK = Ask(COUNT, ("/mnt/nas/Backups",), 3600)
+
+
+@pytest.fixture
+def app(qapp, tmp_path):
+    window = make_app(tmp_path)
+    window.assistant.errands._agent = lambda: None
+    window.spoken = []
+    window.voice.say = lambda text, *_: window.spoken.append(text)
+    window.at = [time.time()]
+    window.orders._clock = lambda: window.at[0]
+    now(window)
+    return window
+
+
+def now(app, later=60, **data):
+    """A next snapshot."""
+    app.at[0] += later
+    app.update_ui(snapshot(**{'no_commands': "", 'outputs': {}, **data}))
+    QApplication.processEvents()
+
+
+def run(app, *line):
+    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
+
+
+def add(app, entry):
+    found = run(app, "order", "add", entry)
+    assert found['ok'], found['text']
+    return orders.read(app.config.get_nested('assistant', 'orders'))[-1].id
+
+
+class TestBeingTold:
+    def test_quietly_on_home(self, app):
+        add(app, BUSY)
+        now(app)
+        assert not app.attention.all()
+        now(app, cpu=70)
+        found = app._last_data['remark']
+        assert found['text'] == "The processor is busy" and found['why'] == "Processor: over 60%. Now 70%." and found['tone'] == 'warn'
+        assert app.home_page.headline.text() == "The processor is busy"
+        assert app.spoken == [] and not app.notices.all() and "busy" in run(app, "remarks")['text']
+        for _ in range(6):
+            now(app)
+        assert not app.attention.all()
+
+    def test_loud(self, app):
+        add(app, {**BUSY, "loud": True})
+        app.darken()
+        for _ in range(4):
+            now(app, cpu=70)
+        assert app.spoken == ["The processor is busy."] and [n.text for n in app.notices.all()] == ["The processor is busy"] and app._night_screen.lit
+        app.assistant.show_night()
+        assert not app._night_screen.news.missed
+        for _ in range(6):
+            now(app)
+        assert "The processor is busy" in app._night_screen.news.missed[0]
+        app.db.save_alert.assert_not_called()
+
+    def test_two_loud_ones_both_light_up_the_dark(self, app):
+        add(app, {**BUSY, "loud": True})
+        add(app, {"name": "Much memory", "read": "ram", "when": "over 90", "for": "0", "loud": True})
+        app.darken()
+        now(app, cpu=70)
+        lit = []
+        app._night_screen.flare = lambda: lit.append(1)
+        now(app, cpu=70, ram={'total': 1, 'available': 0, 'percent': 95})
+        assert lit == [1]
+
+    def test_also_with_remarks_off_and_past_the_three_a_day(self, app):
+        app.attention._kept['told'] = {str(i): str(date.today()) for i in range(3)}
+        app.config.set_nested('assistant', 'remarks', value=False)
+        add(app, BUSY)
+        now(app, cpu=70)
+        assert [r.text for r in app.attention.all()] == ["The processor is busy"]
+
+    def test_not_now_and_stop_watching(self, app, monkeypatch):
+        number, choice = add(app, BUSY), ['later']
+        now(app, cpu=70)
+        monkeypatch.setattr('assistant.RemarkDialog.choose', lambda self: choice[0])
+        app.assistant.open_remark()
+        now(app, cpu=70)
+        assert not app.attention.all()
+        app.attention._kept['away'].clear()
+        now(app, cpu=70)
+        choice[0] = 'never'
+        app.assistant.open_remark()
+        now(app, cpu=70)
+        assert not app.attention.all() and orders.read(app.config.get_nested('assistant', 'orders'))[0].paused
+        assert run(app, "undo")['ok'] and number == 1
+        now(app, cpu=70)
+        assert app.attention.all()
+
+    def test_cannot_tell_any_more(self, app):
+        add(app, {"name": "Room is short", "read": "disk-free /", "when": "under 5 GB", "loud": True})
+        for _ in range(26):
+            now(app, 3600, disk_detailed=[])
+        assert [r.text for r in app.attention.all()] == ["I can't check “Room is short” any more"] and app.spoken == []
+        now(app)
+        assert not app.attention.all()
+
+    def test_in_the_briefing(self, app):
+        add(app, BUSY)
+        now(app, cpu=70)
+        brief = app.assistant._brief()
+        assert brief['orders'] == ["The processor is busy"] and "The processor is busy." in briefing.spoken(brief, "", True)
+        assert "The processor is busy" in briefing.question(brief, True)
+        sheet = BriefingDialog(brief, "", app)
+        assert "The processor is busy" in sheet.about()[1]
+
+
+class TestPrivate:
+    """An agent never learns what an approved command said, nor that its order went off."""
+
+    @pytest.fixture
+    def off(self, app):
+        app.approvals.allow(BACKUP_ASK)
+        add(app, {**BACKUP, "loud": True})
+        now(app, outputs={BACKUP_ASK: Value(lines=("0 giraffes",))})
+        assert app._last_data['remark']['text'] == "No new backup" and "0 giraffes" in app._last_data['remark']['why']
+        return app
+
+    def told(self, app):
+        """Everything an agent can get at."""
+        brief = app.assistant._brief()
+        found = [run(app, "remarks")['text'], run(app, "status")['text'], run(app, "order", "list")['text'], briefing.question(brief, True),
+                 json.dumps(app.looking_at()), json.dumps(app.looking_at('home')), json.dumps(app.remote_state(), default=str)]
+        for make in (lambda: RemarkDialog(app.attention.current, True, app), lambda: BriefingDialog(brief, "", app)):
+            sheet = make()
+            sheet.open()
+            found.append(json.dumps(app.looking_at()))
+            sheet.reject()
+            QTest.qWait(300)
+        return found
+
+    def test_nothing_without_permission(self, off, caplog):
+        app = off
+        app.chat.may_read_calendar = lambda: True
+        found = self.told(app)
+        listed = found.pop(2)
+        assert "No new backup" in listed and "kept private" in listed and "ent off" not in listed
+        assert not any("giraffe" in f or "No new backup" in f for f in [*found, listed.replace("No new backup", "")])
+        assert "giraffe" not in caplog.text
+        app.db.save_alert.assert_not_called()
+
+    def test_no_button_to_ask_about_it(self, off, monkeypatch):
+        seen = []
+        monkeypatch.setattr('assistant.RemarkDialog', lambda remark, can_ask, parent: seen.append(can_ask) or SimpleNamespace(choose=lambda: 'ask'))
+        off.chat.agents, off.chat.may_read_calendar = {'x': 1}, lambda: True
+        off.chat.send = lambda *_: seen.append("sent")
+        off.assistant.open_remark()
+        assert seen == [False]
+
+    def test_with_permission(self, off):
+        off.approvals.share(BACKUP_ASK, True)
+        now(off, outputs={BACKUP_ASK: Value(lines=("0 giraffes",))})
+        assert "0 giraffes" in run(off, "remarks")['text'] and "0 giraffes" in run(off, "order", "list")['text']
+        assert "No new backup" in briefing.question(off.assistant._brief(), True)
+
+    def test_a_failed_command_is_private_too(self, app):
+        app.approvals.allow(BACKUP_ASK)
+        add(app, BACKUP)
+        for _ in range(26):
+            now(app, 3600, outputs={BACKUP_ASK: Value(state='broke', text="It failed (2)", lines=("giraffe",))})
+        assert "any more" in app.attention.current.text and "point out" in run(app, "remarks")['text']
+        assert "failed" not in run(app, "order", "list")['text']
+
+
+class TestCommands:
+    def test_from_adding_to_removing(self, app):
+        found = run(app, "order", "add", BUSY)
+        assert found['ok'] and "Processor: over 60%" in found['text'] and "allow" not in found['text']
+        now(app, cpu=70)
+        listed = run(app, "orders")
+        assert "1  The processor is busy" in listed['text'] and "70%" in listed['text'] and "Went off" in listed['text']
+        assert listed['data'][0]['name'] == "The processor is busy" and listed['data'][0]['describe']['read'] == "cpu"
+        assert run(app, "order", "change", "1", {**BUSY, "when": "over 95"})['ok'] and "over 95%" in run(app, "order", "list")['text']
+        assert run(app, "order", "pause", "1")['ok'] and "Paused" in run(app, "order", "list")['text']
+        assert run(app, "order", "pause", "1", "off")['ok'] and "Paused" not in run(app, "order", "list")['text']
+        assert run(app, "order", "remove", "1")['ok'] and "no orders" in run(app, "order", "list")['text']
+        for _ in range(5):
+            assert run(app, "undo")['ok']
+        assert not app.config.get_nested('assistant', 'orders')
+
+    def test_what_is_refused(self, app):
+        add(app, BUSY)
+        assert not run(app, "order", "add", {**BUSY, "name": "the PROCESSOR is busy"})['ok']
+        assert run(app, "order", "change", "1", BUSY)['ok']               # Its own name is fine
+        for line in (["change", "7", BUSY], ["pause", "x"], ["remove", "0"], ["remove", "-1"], ["pause", "1", "maybe"], ["allow", "1", "x"], ["nope"]):
+            assert not run(app, "order", *line)['ok'], line
+        for i in range(9):
+            add(app, {**BUSY, "name": f"Number {i}"})
+        assert "10" in run(app, "order", "add", {**BUSY, "name": "One more"})['text']
+
+    def test_commands_count_with_those_on_views(self, app):
+        blocks = [{"type": "text", "command": f"echo {i}"} for i in range(7)]
+        assert run(app, "view", "make", {"name": "Much", "blocks": blocks})['ok']
+        add(app, BACKUP)
+        assert "8 commands" in run(app, "order", "add", {**BACKUP, "name": "Two", "command": "id", "folders": []})['text']
+        assert run(app, "order", "add", {**BACKUP, "name": "Same command"})['ok']
+        assert not run(app, "view", "change", "much", {"name": "Much", "blocks": [*blocks, {"type": "text", "command": "id"}]})['ok']
+
+    def test_rules(self, app):
+        text = run(app, "order", "rules")['text']
+        assert "logins" not in text and "cpu" in text and "/bin/sh" in text
+        for line in text.splitlines()[1:3]:
+            entry = json.loads(line)
+            assert check(json.dumps(entry), {**DATA}) if 'read' in entry else entry['command']
+
+    def test_what_an_agent_needs_a_yes_for(self, app):
+        needs = lambda *line: app.commands.needs_yes(list(line))
+        assert not needs("order", "add", "{}") and not needs("order", "list") and not needs("order", "rules")
+        assert all(needs("order", *line) for line in (("change", "1", "{}"), ("pause", "1"), ("remove", "1"), ("allow", "1", "x")))
+        add(app, BUSY)
+        assert app.commands.undo_needs_person(["undo"])
+        run(app, "order", "pause", "1")
+        assert app.commands.undo_needs_person(["undo"])
+
+    def test_hand_made_nonsense(self, app):
+        app.config.set_nested('assistant', 'orders', value=[5, {'id': 2, 'name': "Broken", 'read': "zz"}, {'id': 3, **BUSY}])
+        now(app, cpu=70)
+        assert [r.text for r in app.attention.all()] == ["The processor is busy"]
+        text = run(app, "order", "list")['text']
+        assert "doesn't work any more" in text and run(app, "order", "remove", "2")['ok'] and add(app, {**BUSY, "name": "New"}) == 4
+
+
+class TestTheYes:
+    def test_waits_and_runs(self, app):
+        found = run(app, "order", "add", BACKUP)['text']
+        assert f"order allow 1 {mark([BACKUP_ASK])}" in found
+        now(app, outputs={BACKUP_ASK: Value(state='asks')})
+        assert "Waits" in run(app, "order", "list")['text'] and not app.attention.all()
+        assert COUNT in run(app, "order", "allow", "1", "wrong")['text'] and not app.approvals.allowed(BACKUP_ASK)
+        assert run(app, "order", "allow", "1", mark([BACKUP_ASK]))['ok'] and app.approvals.allowed(BACKUP_ASK)
+        assert "Nothing" in run(app, "order", "allow", "1", mark([BACKUP_ASK]))['text']
+
+    def test_changed_while_the_question_was_open(self, app, monkeypatch):
+        monkeypatch.setattr('commands.mark', lambda _asks: "same")
+        add(app, BACKUP)
+        words = ["order", "allow", "1", "same"]
+        shown = app.commands.to_read(words)
+        assert shown == [BACKUP_ASK]
+        run(app, "order", "change", "1", {**BACKUP, "command": "id"})
+        assert not app.commands.run_as_shown(words, shown)['ok']
+        assert not app.approvals.allowed(BACKUP_ASK) and not app.approvals.allowed(Ask("id", ("/mnt/nas/Backups",), 3600))
+
+    def test_a_no_stays_a_no(self, app):
+        add(app, BACKUP)
+        words = ["order", "allow", "1", mark([BACKUP_ASK])]
+        app.commands.said_no(app.commands.to_read(words))
+        with pytest.raises(Refused, match="said no"):
+            app.commands.to_read(words)

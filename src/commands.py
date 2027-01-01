@@ -16,6 +16,7 @@ from dataclasses import asdict
 
 from PyQt6.QtCore import QTimer
 
+import orders
 from approved import Ask, mark
 from approved import about as explain
 from options import OPTIONS, option, switch, value_of, value_text
@@ -25,7 +26,7 @@ from readings import offered
 from reminders import USE, read_when, when_words
 from ui.board.wording import breakable
 from ui.dialogs import KINDS, kind_name
-from views import asks, check, kept, rules, sketch
+from views import PRIVATE, asks, check, kept, rules, sketch
 from views import read as read_view
 from voices import choices
 
@@ -98,6 +99,13 @@ class Commands:
             ('act', "view allow <page> <mark>", "Let the commands on a page run from now on", self._view_allow),
             ('change', "view forbid <page>", "No longer run the commands on a page", self._view_forbid),
             ('read', "view values <page>", "What such a page shows now", self._view_values),
+            ('read', "order rules", "How to ask for something to be watched from now on", self._order_rules),
+            ('read', "order list", "What people asked to keep an eye on, with numbers, and how it stands", self._order_list),
+            ('change', "order add <json>", "Keep an eye on something from now on", self._order_add),
+            ('change', "order change <number> <json>", "Another rule for one of those", self._order_change),
+            ('change', "order pause <number> [on|off]", "Stop watching it for now; off: go on", self._order_pause),
+            ('change', "order remove <number>", "Stop watching it for good", self._order_remove),
+            ('act', "order allow <number> <mark>", "Let the command of an order run from now on", self._order_allow),
             ('read', "get [setting]", "All settings, or one", self._get),
             ('change', "set <setting> <value...>", "Change a setting", self._set),
             ('change', "reset <setting>", "Back to the standard value", self._reset),
@@ -139,7 +147,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'view', 'voice', 'hearing', 'music') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'view', 'order', 'voice', 'hearing', 'music') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -153,11 +161,13 @@ class Commands:
             words = ['group', 'list']
         if words == ['view'] or words == ['views']:
             words = ['view', 'blocks']
+        if words == ['order'] or words == ['orders']:
+            words = ['order', 'list']
         for size in (2, 1):
             command = self.table.get(" ".join(words[:size]).lower())
             if command and len(words) >= size:
                 return command, words[size:]
-        if words[0] in ('page', 'group', 'view') and len(words) > 1:
+        if words[0] in ('page', 'group', 'view', 'order') and len(words) > 1:
             raise Refused(f"There is no “{words[0]} {words[1]}”. There is {words[0]} "
                           f"{', '.join(n.split()[1] for n in self.table if n.startswith(f'{words[0]} '))}.")
         raise Refused(f"There is no command “{words[0]}”. “nucdash help” lists them all.")
@@ -190,7 +200,8 @@ class Commands:
         except Refused:
             return False       # run() will say what is wrong
         # What is remembered speaks to every agent from then on, and silence can hide something
-        return command.level == 'act' or command.run in (self._remember, self._mute) or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
+        asks_for = (self._remember, self._mute, self._order_change, self._order_pause, self._order_remove)
+        return command.level == 'act' or command.run in asks_for or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
             and (OPTIONS[rest[0]].line is not None or rest[0] in ASKS)
 
     def undo_needs_person(self, words: list[str]) -> bool:
@@ -199,29 +210,32 @@ class Commands:
             return False
         last = self._undo[-1]
         keys = [f"{section}.{key}" for section, key in last.changes]
-        return last.asks or any(k in ASKS or k in OPTIONS and OPTIONS[k].line is not None for k in keys)
+        return last.asks or 'assistant.orders' in keys or any(k in ASKS or k in OPTIONS and OPTIONS[k].line is not None for k in keys)
 
     def to_read(self, words: list[str]) -> list[Ask]:
         """The commands a person has to read before a yes to this. Refused when an agent can't ask for it."""
         command, rest = self.find(words)
-        if command.run != self._view_allow:
+        if command.run not in (self._view_allow, self._order_allow):
             return []
         if len(rest) != 2:
             raise Refused(f"Use it like this: {command.usage}")
-        waiting = self._waiting(*rest)
+        waiting = self._to_allow(command, rest)
         if self._app.approvals.refused(waiting):
-            raise Refused("The person said no to this. Don't ask again; they can still tap the block on the page themselves.")
+            raise Refused("The person said no to this. Don't ask again; they can still tap the block on the page, or open the order, themselves.")
         return waiting
 
     def run_as_shown(self, words: list[str], shown: list[Ask]) -> dict:
-        """After a yes in the chat. When it was about commands on a view, those still have to be what waits there: a mark is only a name."""
+        """After a yes in the chat. When it was about commands on a view or of an order, those still have to be what waits there: a mark is only a name."""
         if shown:
             try:
-                if self._waiting(*self.find(words)[1]) != shown:
-                    raise Refused("The page has changed since, so nothing runs. Ask again to see what is there now.")
+                if self._to_allow(*self.find(words)) != shown:
+                    raise Refused("It has changed since, so nothing runs. Ask again to see what is there now.")
             except Refused as e:
                 return {'ok': False, 'text': str(e), 'data': None}
         return self.run(words)
+
+    def _to_allow(self, command: Command, rest: list[str]) -> list[Ask]:
+        return (self._waiting if command.run == self._view_allow else self._order_waiting)(*rest)
 
     def said_no(self, shown: list[Ask]):
         """A person refused these to an agent."""
@@ -497,8 +511,12 @@ class Commands:
     def _check_commands(self, blocks, instead_of: str = ""):
         """All views together have a limit, as the commands run one after the other."""
         there = {ask for page in self._book.own if page.blocks and page.id != instead_of for ask in asks(read_view(page.blocks))}
-        if asks(blocks) and len({*there, *asks(blocks)}) > MOST_COMMANDS:
-            raise Refused(f"At most {MOST_COMMANDS} commands can stand on all views together, and {len(there)} do on other pages.")
+        self._check_room(asks(blocks), there | {o.ask for o in self._app.standing_orders() if o.ask})
+
+    @staticmethod
+    def _check_room(new: list[Ask], there: set[Ask]):
+        if new and len({*there, *new}) > MOST_COMMANDS:
+            raise Refused(f"All views and orders together have room for {MOST_COMMANDS} commands, and {len(there)} are there already.")
 
     def _pending(self, page: str) -> list[Ask]:
         return [ask for ask in asks(read_view(self._view(page).blocks)) if not self._app.approvals.allowed(ask)]
@@ -542,6 +560,97 @@ class Commands:
         def words(value):
             return ", ".join(f"{k} {v}" for k, v in value.items()) if isinstance(value, dict) else value
         return "\n".join(f"{f['title']}: {words(f['value']) if 'value' in f else 'a button'}" for f in found), found
+
+    # -- standing orders ---------------------------------------------------------------------------
+    def _orders(self) -> list[dict]:
+        return list(self._config.get_nested('assistant', 'orders') or [])
+
+    def _order(self, number: str) -> orders.Order:
+        found = next((o for o in self._app.standing_orders() if number.isdecimal() and o.id == int(number)), None)
+        if not found:
+            raise Refused(f"There is no order {number[:10]}. “order list” has them.")
+        return found
+
+    def _keep_orders(self, what: str, entries: list):
+        return self._change(what, lambda: self._config.set_nested('assistant', 'orders', value=entries))
+
+    def _checked_order(self, text: str, instead_of: int = 0) -> dict:
+        entry, others = orders.check(text, self._data()), [o for o in self._app.standing_orders() if o.id != instead_of]
+        if any(o.name.casefold() == entry['name'].casefold() for o in others):
+            raise Refused(f"There is an order “{entry['name']}” already.")
+        on_views = {a for page in self._book.own if page.blocks for a in asks(read_view(page.blocks))}
+        self._check_room(orders.asks(orders.read([{'id': 1, **entry}])), on_views | {o.ask for o in others if o.ask})
+        return entry
+
+    def _order_rules(self):
+        return orders.rules(self._data()), None
+
+    def _order_list(self):
+        data, rows, lines = self._data(), [], []
+        kept = {e.get('id'): e for e in self._orders() if isinstance(e, dict)}
+        for o in self._app.standing_orders():
+            secret, off = self._app.is_secret(o), self._app.orders.off(o.id)
+            if o.wrong or o.paused or orders.waits(o, data):
+                now, state = "", "broken" if o.wrong else "paused" if o.paused else "waits for a person's yes"
+            elif secret:
+                now, state = PRIVATE, "watching"
+            else:
+                now = orders.shown(o, data)
+                state = f"went off {time.strftime('%d %b %H:%M', time.localtime(off))}" if off else "can't be checked" if self._app.orders.blind(o.id) else "watching"
+            describe = {k: v for k, v in kept.get(o.id, {}).items() if k != 'id'}
+            rows.append({'number': o.id, 'name': o.name, 'rule': orders.words(o), 'now': now, 'state': state, 'describe': describe})
+            lines.append(f"{o.id:>2}  {o.name}\n    {orders.words(o)}. {state[0].upper()}{state[1:]}" + (f", now {now}" if now else ""))
+        return "\n".join(lines) or "There are no orders. “order rules” tells how to give one.", rows
+
+    def _order_add(self, text):
+        entry, there = self._checked_order(text), self._app.standing_orders()
+        if len(there) >= orders.MOST_ORDERS:
+            raise Refused(f"There is room for {orders.MOST_ORDERS} orders. Remove one first.")
+        number = max([0, *(o.id for o in there)]) + 1
+        self._app.attention.welcome(f"order:{number}")
+        what, data = self._keep_orders(f"I keep an eye on it: {entry['name']}", [*self._orders(), {'id': number, **entry}])
+        return f"{what}\n{orders.words(self._order(str(number)))}{self._order_waits(number)}", data
+
+    def _order_change(self, number, text):
+        old = self._order(number)
+        entry = {'id': old.id, **self._checked_order(text, old.id), **({'paused': True} if old.paused else {})}
+        what, data = self._keep_orders(f"The order is changed: {entry['name']}", self._instead(old.id, entry))
+        return f"{what}\n{orders.words(self._order(number))}{self._order_waits(old.id)}", data
+
+    def _instead(self, number: int, entry: dict | None) -> list:
+        """The list with another one in its place, or without it."""
+        return [entry if isinstance(e, dict) and e.get('id') == number else e for e in self._orders()
+                if entry or not isinstance(e, dict) or e.get('id') != number]
+
+    def _order_pause(self, number, quiet='on'):
+        old, quiet = self._order(number), switch(quiet)
+        if old.wrong:
+            raise Refused(f"{old.wrong} Change it or remove it.")
+        entry = {k: v for k, v in next(e for e in self._orders() if isinstance(e, dict) and e.get('id') == old.id).items() if k != 'paused'}
+        return self._keep_orders(f"{'Paused' if quiet else 'Watching again'}: {old.name}", self._instead(old.id, {**entry, 'paused': True} if quiet else entry))
+
+    def _order_remove(self, number):
+        old = self._order(number)
+        return self._keep_orders(f"I no longer keep an eye on it: {old.name}", self._instead(old.id, None))
+
+    def _order_waits(self, number: int) -> str:
+        """On a line of its own, for whoever gave the order."""
+        ask = self._order(str(number)).ask
+        return "" if not ask or self._app.approvals.allowed(ask) else f"\nIts command waits for a person's yes: order allow {number} {mark([ask])}"
+
+    def _order_waiting(self, number: str, of: str) -> list[Ask]:
+        """Its command, when that has no yes and this is its mark."""
+        order = self._order(number)
+        if not order.ask or self._app.approvals.allowed(order.ask):
+            raise Refused(f"Nothing in “{order.name}” waits for a yes.")
+        if mark([order.ask]) != of:
+            raise Refused(f"That isn't what waits, or it has changed since. Now it is:\n  {order.ask.command}\n    {explain(order.ask)}\n"
+                          f"If that is fine: order allow {order.id} {mark([order.ask])}")
+        return [order.ask]
+
+    def _order_allow(self, number, of):
+        self._app.approvals.allow(*self._order_waiting(number, of))
+        return "It runs from now on", None
 
     def button_problem(self, words) -> str | None:
         """Why a button on a view can't do this; None when it can. What is off now, such as a TV, may be on later."""
@@ -696,7 +805,7 @@ class Commands:
     def _remarks(self):
         attention = self._app.attention
         # An agent may be asking, and those from the calendar aren't always for it
-        rows = [{'kind': r.key, 'text': r.text, 'why': r.why} for r in attention.all() if not r.private]
+        rows = [{'kind': r.key, 'text': r.text, 'why': r.why} for r in attention.all() if not r.private and not r.secret]
         lines = [f"{r['kind']}: {r['text']}. {r['why']}" for r in rows] or ["There is nothing to point out."]
         if attention.muted:
             lines.append(f"Quiet about: {', '.join(attention.muted)}")

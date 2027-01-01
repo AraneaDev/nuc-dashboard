@@ -62,6 +62,8 @@ def alert(message: str) -> str:
     about = about.strip()
     if head == "SERVICE DOWN":
         return f"{SERVICE_NAMES.get(about.lower(), about.capitalize())} has stopped."
+    if head == "ORDER":
+        return about if about.endswith((".", "!", "?")) else f"{about}."
     if head == "DISK LOW":
         return f"{low_disk(about)} is nearly full."
     return f"{ALERT_WORDING.get(head, head.capitalize())}."

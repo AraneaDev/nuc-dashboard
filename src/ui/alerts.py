@@ -34,6 +34,8 @@ def friendly_alert(message: str) -> str:
     value = value.strip()
     if head == "SERVICE DOWN":
         return f"{value[:1].upper()}{value[1:]} has stopped"
+    if head == "ORDER":
+        return value
     if head == "DISK LOW":
         return f"{low_disk(value)} is nearly full: {value.rpartition(', ')[2]}"
     if head in ALERT_WORDING:
@@ -43,8 +45,8 @@ def friendly_alert(message: str) -> str:
 
 
 def is_urgent(message: str) -> bool:
-    """Worth lighting up a dark bedroom for: a stopped service, a full disk or overheating."""
-    return message.partition(":")[0] in ("SERVICE DOWN", "DISK FULL", "DISK LOW", "HIGH CPU TEMP")
+    """Worth lighting up a dark bedroom for: a stopped service, a full disk, overheating or a standing order."""
+    return message.partition(":")[0] in ("SERVICE DOWN", "DISK FULL", "DISK LOW", "HIGH CPU TEMP", "ORDER")
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class Notice:
     text: str
     alarm: bool = False
     at: float = field(default_factory=time.time)
+    order: bool = False         # A standing order, which may be private for an agent
 
 
 class Notices(QObject):
@@ -72,7 +75,7 @@ class Notices(QObject):
 
     def add(self, text: str, alarm: bool = False):
         """text: as the alert service or anyone else words it; it is made friendly here."""
-        self._all.appendleft(Notice(friendly_alert(text), alarm))
+        self._all.appendleft(Notice(friendly_alert(text), alarm, order=text.startswith("ORDER:")))
         self.unread += alarm
         self.changed.emit()
 
