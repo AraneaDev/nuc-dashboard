@@ -57,6 +57,8 @@ src/
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
 ├── views.py             # Views: checking a page described in JSON, giving its blocks a place
 ├── sandbox.py           # A closed box for one line of shell
+├── backup.py            # One file with what people chose: making, reading and restoring it, without Qt
+├── backups.py           # Backups: the weekly one, the folder and its password, each on a thread of its own
 ├── permissions.py       # What may run as root: the file for sudo, asking for it with a password, and reading what is allowed
 ├── approved.py          # Which commands a person said yes to, and which folders one may never read
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
@@ -383,6 +385,14 @@ Between `night.start` and `night.end` the screen goes dark after `night.idle_min
 Home, due reminders and what went wrong and is over. Urgent alerts and reminders light it up for a moment (`flare`). A touch wakes it
 and opens the page of what is wrong. Over the lock screen it shows nothing personal.
 
+### Backup
+`backup.py` makes a zip of what stands in `OPEN` and `SECRET`, and nothing else. What is secret goes along only behind a password, sealed in one part; logins inside addresses in the
+settings count as secret. A new file in `~/.nuc-dashboard` needs a decision: a name in one of those lists with a shape in `_shaped`, or staying out (keys for the tunnel, approvals, what the
+assistant said). A new setting that isn't in `OPTIONS` needs a line in `SHAPES`, or a restore drops it. Reading trusts nothing in the file. Restoring is put ready in `restore/` and `bring_back()`
+moves it in place at the next start, before anything is loaded; what was there goes to `before-restore/`. `Backups` keeps the folder, the weekly switch and the key that comes out of the password
+in `backup.json`, outside the settings, as a restore replaces those, and four signs that tell this machine's files from those of another with the same name. The folder may be on a machine that is off: never touch it on the screen's thread, never make it, and refuse the empty
+place of a drive that isn't there (`mount`). An agent can't make a backup or restore one, not even with a yes (`Chat.from_agent`).
+
 ### What may run as root
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
 user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
@@ -549,6 +559,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
 - `test_causes.py`: Folders that grow, the file about a problem, its answer, looking by itself, the sheet and the commands
 - `test_orders.py`: Standing orders, from the rule to the sheet, and that an agent doesn't learn what is private
+- `test_backup.py`, `test_backups.py`: What goes in the file and what stays out, files nobody should trust, being cut off, every week, and the sheets
 - `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage

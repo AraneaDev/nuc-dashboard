@@ -33,9 +33,10 @@ def folders_in(path: str) -> list[str]:
 class FolderDialog(TouchDialog):
     """Walk to a folder. After exec() `path` has the one that was chosen, or is empty."""
 
-    def __init__(self, load: Callable, parent=None):
+    def __init__(self, load: Callable, parent=None, area: str = "Music", ask: str = "Where is your music?"):
         """load(work, then, failed) runs work on another thread."""
-        super().__init__(parent, 900, 600, title="Choose a folder", area="Music")
+        super().__init__(parent, 900, 600, title="Choose a folder", area=area)
+        self._ask = ask
         self._load, self._here, self._asked, self.path = load, "", 0, ""
         self.use = self.add_header_button("Use this one", self._use, 'signal')
         row = QHBoxLayout()
@@ -59,7 +60,7 @@ class FolderDialog(TouchDialog):
         asked = self._asked
         self.up.setEnabled(bool(path))
         self.use.setEnabled(bool(path) and path not in self._starts)
-        self.where.setText(path or "Where is your music?")
+        self.where.setText(path or self._ask)
         self.list.show_rows([])
         self._load(lambda: folders_in(path), lambda found: asked == self._asked and self._show(found),
                    lambda _error: asked == self._asked and self.where.setText(f"{path} can't be opened"))

@@ -144,6 +144,7 @@ class Commands:
             ('change', "music shuffle [words...]", "The same in any order; without words, everything", self._music_shuffle),
             ('change', "music look", "Look for new music in the folders now", self._music_look),
             ('change', "speedtest", "Measure the internet connection", self._speedtest),
+            ('act', "backup", "Make a backup of the settings in the folder for it", self._backup),
             ('act', "container <start|stop|restart> <name>", "Start, stop or restart a container", self._container),
             ('act', "service restart <name>", "Restart one of the services the dashboard watches", self._service),
             ('act', "cleanup", "Remove image layers and build files that Docker no longer uses", self._cleanup),
@@ -1033,6 +1034,12 @@ class Commands:
 
     def _state_services(self) -> dict:
         return (self._app.bridge.get_data() or {}).get('services') or {}
+
+    def _backup(self):
+        def done(found):
+            self._app.tell(str(found) if isinstance(found, Refused) else "Made a backup", alarm=isinstance(found, Refused))
+        self._app.backups.make(done)
+        return f"Making a backup in {self._app.backups.folder}. The screen says when it's done.", None
 
     def _cleanup(self):
         self._app.clean_up_docker()

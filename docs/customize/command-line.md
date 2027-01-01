@@ -56,6 +56,7 @@ scripts/nucdash remote Kitchen volume 30
 scripts/nucdash music play moby
 scripts/nucdash music shuffle
 scripts/nucdash container restart grafana
+scripts/nucdash backup                         # One file with your settings, in the folder chosen for it
 scripts/nucdash dark
 ```
 

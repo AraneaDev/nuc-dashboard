@@ -355,6 +355,7 @@ def test_the_time_of_a_page_paints_only_its_line(qapp, tmp_path):
     app = make_app(tmp_path)
     app.show()
     QTest.qWait(50)
+    app.rail_timer.stop()           # It writes the real time in between
     painted = Painted(app.rail)
     for part in (0.2, 0.2001, 0.6):
         app.rail.set_progress(part)

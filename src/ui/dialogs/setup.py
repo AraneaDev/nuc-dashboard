@@ -51,6 +51,7 @@ class Offers:
     address: Callable[[], str]              # Of this machine, for phones
     phones_ready: Callable[[], bool]        # Whether there is a certificate
     make_certificate: Callable[[Callable[[bool], None]], None]      # Says afterwards whether it worked; while one is made it waits along
+    bring_back: Callable[[], None] = lambda: None                   # Opens the sheet with backups
     allow: Callable[[], None] = lambda: None                        # Opens the sheet with what it may do as root
     making: Callable[[], bool] = lambda: False                      # Whether one is being made
     picked: list | None = None              # Containers chosen on this sheet, in order
@@ -492,6 +493,7 @@ class SetupDialog(Readable, TouchDialog):
         self.close_button.clicked.disconnect()
         self.close_button.clicked.connect(lambda: self.reject())
         self.count = self.add_header_widget(lbl("", "meta"))
+        self.old = self.add_header_button("I have a backup", offers.bring_back)
         self.back = self.add_footer_button("Back", lambda: self.go(self.at - 1))
         self.next = self.add_footer_button("", self._go_on, 'signal')
         self.go(at)
@@ -509,6 +511,7 @@ class SetupDialog(Readable, TouchDialog):
         self.body_layout.addWidget(self.step, 1)
         self.count.setText(f"{self.at + 1} of {len(STEPS)}")
         self.back.setEnabled(self.at > 0)
+        self.old.setVisible(self.at == 0)
         self._offers.config.set_nested('ui', 'setup', value=self.at)
         self.moved.emit()
         self._label()

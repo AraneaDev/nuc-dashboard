@@ -29,6 +29,8 @@ from approved import Approvals, Ask
 from assistant import Assistant
 from attention import Attention
 from away import Away, home_address
+from backup import bring_back
+from backups import Backups
 from bridge import ApiServerThread, RemoteBridge
 from calendars import CalendarBook
 from cast import CastHub
@@ -98,6 +100,7 @@ from ui.dialogs import (
     AgentsDialog,
     ArrangeDialog,
     AwayDialog,
+    BackupDialog,
     CalendarDialog,
     CalendarsDialog,
     CommandDialog,
@@ -115,6 +118,7 @@ from ui.dialogs import (
     PhotoDialog,
     PlaceDialog,
     ProcessDetailDialog,
+    RestoreDialog,
     SettingsDialog,
     SetupDialog,
     SitesDialog,
@@ -216,6 +220,8 @@ class DashboardApp(QMainWindow):
         self.boot.step(0.4, "Building the pages")
 
         self._certificate_waits = []
+        self.backups = Backups(self)
+        self.backups.failed.connect(lambda why: self.tell(why, alarm=True))
         self.bridge = RemoteBridge()     # Pages and workers report to it, for the phones
         self.bridge.away, self.bridge.pin = self.away, self.pin
         self.bridge.pairing.removed = self._phone_removed
@@ -665,9 +671,30 @@ class DashboardApp(QMainWindow):
         self.config.save()
         self.library.refresh()
 
-    def _choose_folder(self) -> str:
-        dialog = FolderDialog(self._load, self)
+    def _choose_folder(self, area: str = "Music", ask: str = "Where is your music?") -> str:
+        dialog = FolderDialog(self._load, self, area, ask)
         return dialog.path if dialog.exec() else ""
+
+    def show_backup(self):
+        """The sheet with backups."""
+        BackupDialog(self.backups, lambda: self._choose_folder("Backup", "Where do backups go?"), self.bring_back, self).exec()
+
+    def bring_back(self, name: str):
+        """Show what is in a backup, and after a yes restart with it."""
+        sheet = RestoreDialog(name, lambda password, then: self.backups.read(name, password, then), self)
+        sheet.exec()
+        if not sheet.found or not self.pin_given():
+            return
+
+        def ready(failed):
+            if failed:
+                self.tell(str(failed), alarm=True)
+            else:
+                self.restart_app()
+        try:
+            self.backups.restore(sheet.found, ready)
+        except Refused as e:
+            self.tell(str(e), alarm=True)
 
     def show_music(self):
         """The sheet with the folders."""
@@ -1074,7 +1101,7 @@ class DashboardApp(QMainWindow):
             config=self.config, book=self.book, pairing=self.bridge.pairing, pin=self.pin, checks=self.checkup,
             containers=lambda: (self._last_data or {}).get('containers') or [], choose_place=self.choose_place, address=home_address,
             phones_ready=lambda: os.path.exists(kept("certs", "cert.pem")), make_certificate=self.make_certificate,
-            allow=self.show_permissions, making=lambda: self.making_certificate), self, at)
+            allow=self.show_permissions, bring_back=self.show_backup, making=lambda: self.making_certificate), self, at)
         sheet.moved.connect(self.config.save)
         sheet.changed.connect(self._keep_setup)
         self.data_shown.connect(sheet.refresh)
@@ -1174,6 +1201,7 @@ class DashboardApp(QMainWindow):
         dialog.voice_wanted.connect(self.show_voice)
         dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
+        dialog.backup_wanted.connect(self.show_backup)
         dialog.rights_wanted.connect(self.show_permissions)
         dialog.setup_wanted.connect(lambda: QTimer.singleShot(0, self.set_up_again))
         dialog.settings_saved.connect(self.on_settings_saved)
@@ -1310,6 +1338,7 @@ class DashboardApp(QMainWindow):
         if first:
             self.boot.finish()
             self._look_at_rights()
+            self.backups.start()
             QTimer.singleShot(600, self._welcome)
             self._cold = list(self.stack.order)
             self.warm_timer.start(1500)
@@ -1499,6 +1528,7 @@ def main():
     chosen = options()
     start_logging()
     sys.excepthook = stay_up
+    bring_back()
     bring_along()
     app = QApplication(sys.argv[:1])
     if not chosen.window:
