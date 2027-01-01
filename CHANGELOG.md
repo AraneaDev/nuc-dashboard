@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.1.0...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* a group gets one turn when the pages turn ([#36](https://github.com/AraneaDev/nuc-dashboard/issues/36)) ([8f9feab](https://github.com/AraneaDev/nuc-dashboard/commit/8f9feabaf2cd54e0b4d947f31899ced3c14dcc7b))
+* no voice when starting and stopping ([#32](https://github.com/AraneaDev/nuc-dashboard/issues/32)) ([f043925](https://github.com/AraneaDev/nuc-dashboard/commit/f0439254605cab2823fa9711d915c94c087ad5b7))
+* the assistant looks for the cause ([#33](https://github.com/AraneaDev/nuc-dashboard/issues/33)) ([5e72840](https://github.com/AraneaDev/nuc-dashboard/commit/5e72840ff74f336f3e2cab48184197333722836a))
+
+
+### Fixes
+
+* a build container that stops is no problem ([#35](https://github.com/AraneaDev/nuc-dashboard/issues/35)) ([1911df3](https://github.com/AraneaDev/nuc-dashboard/commit/1911df3235d278a5de91d1bc3a02c403e9e77706))
+
 ## [1.1.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.0.1...v1.1.0) (2027-01-01)
 
 
