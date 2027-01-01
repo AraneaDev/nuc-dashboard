@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 
 from api_server import PhoneApp, RemoteBridge
-from phone_state import build_state
+from phone_state import build_phone, build_state
 
 
 @pytest.fixture
@@ -218,7 +218,7 @@ class TestServer:
         from tests.test_pairing import call
         bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
         cookie, app = bridge.pairing.confirm(*bridge.pairing.start('Phone')), PhoneApp(bridge).app
-        assert call(app, "GET", "/api/report", cookie=cookie)[0] == 404 and not build_state({}, bridge)['report']
+        assert call(app, "GET", "/api/report", cookie=cookie)[0] == 404 and not build_phone({}, bridge)['report']
         bridge.report = "## The report"
-        assert call(app, "GET", "/api/report")[0] == 401 and build_state({}, bridge)['report'] is True
+        assert call(app, "GET", "/api/report")[0] == 401 and build_phone({}, bridge)['report'] is True
         assert call(app, "GET", "/api/report", cookie=cookie)[2] in (b"## The report", "## The report")

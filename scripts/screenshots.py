@@ -143,10 +143,12 @@ class Studio:
         self.out.mkdir(parents=True, exist_ok=True)
         import agents
         import away
+        import permissions
         from config import ConfigManager
         from main import load_fonts
         agents.installed = list
         agents.look = lambda: self.found
+        permissions.look = lambda *_: State(everything=True)          # Not what this machine allows
         away.Away.__init__.__defaults__ = (str(FOLDER / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.10")
         self.found = [agents.Found("Claude", "Ready", SimpleNamespace(id='claude', name="Claude", path="")),
                       agents.Found("Codex", "Not logged in. Run “codex” once in a terminal.", None), agents.Found("Antigravity", "Not installed", None)]
