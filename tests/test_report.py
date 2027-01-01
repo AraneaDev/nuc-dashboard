@@ -87,11 +87,23 @@ class TestUseful:
 
     def test_every_warning_and_error_in_the_source_is_known(self):
         """So that a message someone adds tomorrow is in a report too. Give it fixed words, in one text."""
-        calls = [node for tree in report._trees() for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        calls = [node for tree in map(ast.parse, report._sources()) for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                  and isinstance(node.func.value, ast.Name) and node.func.value.id == 'logger']
         wrong = [ast.unparse(c) for c in calls if c.func.attr == 'log' or c.func.attr in ('warning', 'error', 'critical', 'exception')
                  and sum(x.isalpha() for x in "".join(report._words(c.args[0], bool(c.args[1:])))) < 4]
         assert len(calls) > 100 and wrong == []
+
+    def test_a_quick_look_at_the_source_finds_all_of_it(self):
+        """Compared with taking all of it apart, which takes seconds."""
+        nodes = [node for source in report._sources() for node in ast.walk(ast.parse(source))]
+        said = {tuple(report._words(n.args[0], bool(n.args[1:]))) for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and isinstance(n.func.value, ast.Name) and n.func.value.id in ('logger', 'logging') and n.func.attr in report.LEVELS and n.args}
+        assert set(messages()) == {words for words in said if sum(c.isalpha() for c in "".join(words)) >= 4}
+        caught = {(n.attr if isinstance(n, ast.Attribute) else n.id) for h in nodes if isinstance(h, ast.ExceptHandler) and h.type
+                  for n in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]) if isinstance(n, (ast.Attribute, ast.Name))}
+        classes = {n.name for n in nodes if isinstance(n, ast.ClassDef)}
+        ours = report.kinds() - set(report.KINDS)
+        assert {name for name in caught if name[0].isupper()} <= report.kinds() and ours <= caught | classes
 
     def test_one_that_repeats_hides_nothing(self, tmp_path):
         first, again = [w for w in messages() if len(w) == 2 and len(w[0]) > 15][:2]

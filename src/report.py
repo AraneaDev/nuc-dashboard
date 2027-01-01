@@ -8,6 +8,7 @@ running program is needed, so this also works when that doesn't start: python sr
 
 import ast
 import builtins
+import contextlib
 import errno
 import glob
 import importlib.metadata
@@ -43,40 +44,57 @@ GONE = "couldn't be read"
 
 
 # -- the log ---------------------------------------------------------------------------------------
-def _trees():
+LOGGED = re.compile(r"\blogg(?:er|ing)\.(\w+)\(")
+CAUGHT = re.compile(r"^[ \t]*except\*?[ \t]+([^:\n]+?)(?:[ \t]+as[ \t]+\w+)?:", re.MULTILINE)
+CLASS = re.compile(r"^[ \t]*class[ \t]+(\w+)\(([^)]*)\):", re.MULTILINE)
+
+
+@lru_cache(maxsize=1)
+def _sources() -> list[str]:
+    found = []
     for folder, _, names in os.walk(SRC):
         for name in names:
             if name.endswith(".py"):
-                try:
-                    with open(os.path.join(folder, name), encoding='utf-8') as f:
-                        yield ast.parse(f.read())
-                except (OSError, ValueError, SyntaxError):
-                    continue
+                with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name), encoding='utf-8') as f:
+                    found.append(f.read())
+    return found
 
 
 @lru_cache(maxsize=1)
 def kinds() -> set[str]:
     """The exceptions Python has, and those our source makes or catches. "SomebodyError" can be a name, so only what is known counts."""
     found = set(KINDS)
-    for node in (n for tree in _trees() for n in ast.walk(tree)):
-        if isinstance(node, ast.ClassDef) and any(isinstance(b, ast.Name) and b.id in found for b in node.bases):
-            found.add(node.name)
-        elif isinstance(node, ast.ExceptHandler) and node.type:
-            found.update(n.attr if isinstance(n, ast.Attribute) else n.id for n in (node.type.elts if isinstance(node.type, ast.Tuple) else [node.type])
-                         if isinstance(n, (ast.Attribute, ast.Name)))
-    return {name for name in found if name[0].isupper()}
+    for source in _sources():
+        for names in CAUGHT.findall(source):
+            found.update(name.rsplit(".", 1)[-1] for name in re.findall(r"[\w.]+", names))
+    for source in _sources():
+        found.update(name for name, bases in CLASS.findall(source) if any(base.strip() in found for base in bases.split(",")))
+    return {name for name in found if name[:1].isupper()}
+
+
+def _call(source: str, start: int) -> ast.Call | None:
+    """The call that begins here. Up to the first bracket that makes it whole: taking all of the source apart holds up the screen for seconds."""
+    end = start
+    for _ in range(40):
+        end = source.find(")", end) + 1
+        if not end:
+            return None
+        with contextlib.suppress(SyntaxError, ValueError):
+            return ast.parse(source[start:end], mode='eval').body
+    return None
 
 
 @lru_cache(maxsize=1)
 def messages() -> list[tuple[str, ...]]:
     """Every message the source can log, as its own words around what gets filled in. The longest first."""
     found = set()
-    for node in (n for tree in _trees() for n in ast.walk(tree)):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in LEVELS and node.args \
-                and isinstance(node.func.value, ast.Name) and node.func.value.id in ('logger', 'logging'):
-            words = _words(node.args[0], bool(node.args[1:]))
-            if sum(c.isalpha() for c in "".join(words)) >= 4:
-                found.add(tuple(words))
+    for source in _sources():
+        for at in LOGGED.finditer(source):
+            node = _call(source, at.start()) if at[1] in LEVELS else None
+            if isinstance(node, ast.Call) and node.args:
+                words = _words(node.args[0], bool(node.args[1:]))
+                if sum(c.isalpha() for c in "".join(words)) >= 4:
+                    found.add(tuple(words))
     return sorted(found, key=lambda words: (-len("".join(words)), words))
 
 
