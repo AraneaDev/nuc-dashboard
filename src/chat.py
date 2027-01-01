@@ -217,6 +217,8 @@ class Chat(QObject):
             return {'ok': False, 'data': None, 'text': NO_CALENDAR}
         if self._commands.undo_needs_person(words):
             return {'ok': False, 'data': None, 'text': "Only the person can take that back, on the command line: it needed their yes."}
+        if words and words[0].lower() == 'backup':
+            return {'ok': False, 'data': None, 'text': "Only the person makes backups: in Settings, Data, or on the command line."}
         if self._commands.needs_yes(words):
             if any(m.state == 'open' and m.words == words for m in self.talk.messages):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}

@@ -1,4 +1,5 @@
 """The design and what came with it: readable text, touch sizes, page states, night mode, chart ranges, updates."""
+import json
 import os
 import subprocess
 import time
@@ -15,6 +16,8 @@ import theme
 from agents import look
 from approved import Approvals, Ask
 from attention import Remark
+from backup import Found as Backup
+from backups import STUCK
 from calendars import CalendarBook
 from config import ConfigManager
 from database import DatabaseManager
@@ -25,7 +28,7 @@ from logic.system import SystemMonitor
 from night import NightWatch, in_window
 from orders import Orders
 from orders import read as read_orders
-from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook
+from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook, Refused
 from photos import Photos
 from rotation import Rotation
 from ui import (
@@ -64,6 +67,7 @@ from ui.board.night import NightScreen
 from ui.dialogs import RemarkDialog
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
+from ui.dialogs.backup import BackupDialog, RestoreDialog
 from ui.dialogs.calendar import CalendarDialog, CalendarsDialog
 from ui.dialogs.command import CommandDialog
 from ui.dialogs.desk import NoteDialog, SitesDialog, TimerDialog
@@ -119,6 +123,24 @@ def test_a_command_stands_there_as_it_is(qapp):
             assert first(lbl(text, "mono")) != alone, text
     finally:
         qapp.setStyleSheet("")
+
+
+def backup_sheet(number):
+    """With this many in a long folder, or None for one that doesn't answer."""
+    found = Refused(STUCK) if number is None else [f"nucdash-nuc-202701{i + 10}-041000.zip" for i in range(number)]
+    kept = MagicMock(folder="/mnt/" + "a long folder/" * 8, made=1.0, weekly=True, has_password=bool(number), busy=False, there=lambda then: then(found))
+    dialog = BackupDialog(kept, None, None)
+    dialog._show("Made. Left out, as there is no password: calendars, paired phones, the PIN, the phone app's certificate, the pairing with TVs.")
+    return dialog
+
+
+def restore_sheet(found=True, **more):
+    """One with everything in it, or None for one that is damaged."""
+    many = {'config.json': json.dumps({'ui': {'own': [{}] * 8}, 'assistant': {'orders': [{}] * 9}}), 'desk.json': '{"note": "x"}', 'pin.json': "{}",
+            'reminders.json': json.dumps({'reminders': [{}] * 30}), 'memory.json': json.dumps({'lines': ["x"] * 20}), 'certs/cert.pem': "", 'tv-cert.pem': "",
+            'calendars.json': json.dumps({'calendars': [{}] * 6}), 'devices.json': json.dumps([{}] * 9), **{f"photos/phone-{i}.jpg": "" for i in range(90)}}
+    there = Backup(0.0, "1", {k: v.encode() for k, v in many.items()}, **more) if found else Refused("This backup is damaged, or isn't one.")
+    return RestoreDialog("nucdash-nuc-20270103-041000.zip", lambda _password, then: then(there))
 
 
 def own_pages(count):
@@ -524,6 +546,9 @@ class TestDialogs:
         lambda: VoiceDialog(a_voice('server'), ConfigManager(), None, None, Hearing(ConfigManager(), None)),
         lambda: MusicDialog(a_library(0), ConfigManager(), None, None),
         lambda: MusicDialog(a_library(6), ConfigManager(), None, None),
+        lambda: backup_sheet(0), lambda: backup_sheet(9), lambda: backup_sheet(None),
+        lambda: restore_sheet(locked=True, left_out=["calendars", "paired phones", "the PIN", "the phone app's certificate", "logins inside addresses"]),
+        lambda: restore_sheet(None),
         lambda: PlaceDialog(None, None),
         lambda: StationDialog(None, None),
         lambda: AgentsDialog(lambda then: then(look(where=lambda _: None))),

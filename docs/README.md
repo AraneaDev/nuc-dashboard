@@ -30,6 +30,7 @@ Each page answers one question. The [project README](../README.md) is the short 
 ## Help
 
 - [Allow it more](help/permissions.md): Docker, rebooting and updates, and the sandbox for AI agents
+- [Back up and move](help/backup.md): one file with your settings, every week if you like, and bringing it back on another machine
 - [Troubleshooting](help/troubleshooting.md): it doesn't start, a phone can't connect, or a page stays empty
 - [Privacy and network](help/privacy.md): what goes over the internet, and where your data is kept
 

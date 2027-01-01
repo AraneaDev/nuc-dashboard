@@ -6,6 +6,7 @@ from .agents import AgentsDialog
 from .arrange import ArrangeDialog
 from .assistant import KINDS, BriefingDialog, LookedAtDialog, MemoryDialog, RemarkDialog, SharedDialog, kind_name
 from .away import AwayCodeDialog, AwayDialog
+from .backup import BackupDialog, RestoreDialog
 from .calendar import CalendarDialog, CalendarsDialog, DayDialog
 from .command import CommandDialog
 from .confirm import ConfirmDialog
@@ -36,6 +37,7 @@ __all__ = [
     'ArrangeDialog',
     'AwayCodeDialog',
     'AwayDialog',
+    'BackupDialog',
     'BriefingDialog',
     'CalendarDialog',
     'CalendarsDialog',
@@ -65,6 +67,7 @@ __all__ = [
     'RemarkDialog',
     'ReminderDialog',
     'RemindersDialog',
+    'RestoreDialog',
     'SettingsDialog',
     'SetupDialog',
     'SharedDialog',

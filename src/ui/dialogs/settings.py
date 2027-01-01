@@ -44,6 +44,7 @@ class SettingsDialog(TouchDialog):
     voice_wanted = pyqtSignal()         # What it says aloud, and how
     music_wanted = pyqtSignal()         # People's own music and its folders
     away_wanted = pyqtSignal()          # Phones away from home
+    backup_wanted = pyqtSignal()        # The sheet with backups
     rights_wanted = pyqtSignal()        # What it may do as root
     setup_wanted = pyqtSignal()         # The steps of the first start; this sheet has closed then
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
@@ -382,6 +383,9 @@ class SettingsDialog(TouchDialog):
         self.imperial_switch = Switch("Fahrenheit")
         row.addWidget(field("°F, mph", self.imperial_switch))
         row.addWidget(field(f"Coins on Markets, at most {MOST_COINS}, with commas", self.crypto_edit), 6)
+        self.backup = button("Backup")
+        self.backup.clicked.connect(self.backup_wanted.emit)
+        row.addWidget(field("Settings in one file", self.backup), 3)
         v.addLayout(row)
         self.feeds_edit = QTextEdit()
         self.feeds_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
