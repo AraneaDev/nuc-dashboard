@@ -26,9 +26,10 @@ It has one tool: the [commands](../customize/command-line.md) of the dashboard. 
 | Change the dashboard | It does, and you can undo it |
 | Act on the server or a TV, such as restarting a container | It waits for your yes |
 | Show what [a command](../customize/views.md#commands) says on a page | It waits for your yes to that command, and you see all of it |
+| Keep [an eye on something](../customize/orders.md) | It does, and you can undo it. To change or stop that later, it waits for your yes |
 | Reboot, change the PIN or pair a phone | It can't |
 
-Try "put News and Calendar together under Reading", or "take AI out of Server". It can also [design a page](../customize/views.md): "make a page with my disk and the network of the last day".
+Try "put News and Calendar together under Reading", or "take AI out of Server". It can also [design a page](../customize/views.md): "make a page with my disk and the network of the last day", or [keep an eye on something](../customize/orders.md): "tell me when the NAS has less than 1 TB left".
 
 ## What it gets to see
 
@@ -36,7 +37,7 @@ Your question, and the page you ask about, go to the company behind the agent. Y
 
 With **Let the agent help** on, it also writes a few sentences for the briefing. When a container or service stops, it gets the end of that log to look for a cause. Passwords and keys that the dashboard recognizes are taken out first. Turn it off in Settings, **Assistant**.
 
-On a [view](../customize/views.md) it reads the same figures as you, except your calendar and who logged in on this machine. To let it read those logins, ask it to turn on `assistant.logins` and say yes. What a [command](../customize/views.md#commands) on a view says stays private too, until you tap its block and turn on **The assistant may read the result**.
+On a [view](../customize/views.md) it reads the same figures as you, except your calendar and who logged in on this machine. To let it read those logins, ask it to turn on `assistant.logins` and say yes. What a [command](../customize/views.md#commands) on a view says stays private too, until you tap its block and turn on **The assistant may read the result**. The same goes for a command in an order.
 
 ## Let it remember something
 

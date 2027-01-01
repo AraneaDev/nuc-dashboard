@@ -156,11 +156,13 @@ class MemoryDialog(TouchDialog):
     """What the assistant remembers, and what it no longer points out."""
 
     changed = pyqtSignal()
+    orders_wanted = pyqtSignal()        # The list of standing orders
     LEAST = 360
 
     def __init__(self, memory, attention, parent=None):
         super().__init__(parent, self.WIDEST, title="What I remember", area="Assistant")
         self._memory, self._attention = memory, attention
+        self.orders = self.add_header_button("What I watch", self.orders_wanted.emit)
         across = QHBoxLayout()
         across.setSpacing(48)
         self._columns = []

@@ -58,6 +58,7 @@ src/
 ├── sandbox.py           # A closed box for one line of shell
 ├── approved.py          # Which commands a person said yes to, and which folders one may never read
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
+├── orders.py            # Standing orders: the rule, judging it on a snapshot, and what went off
 ├── options.py           # Every setting with its limits, for the command line
 ├── commands.py          # Commands: what the dashboard can be told in words, with undo
 ├── control.py           # The sockets: one for the command line, one for AI agents
@@ -268,6 +269,12 @@ of them doesn't work commands aren't offered. systemd-run fills in variables in 
 lives is asked of the scope, as bwrap ends while what waits for a dead drive goes on. Never add a weaker way. What a command says is private to an agent until the person turns that on, also why it failed, and never goes to
 the log, the database or a phone. Nothing looks at a folder on the screen's thread. Tests get a `sandbox.run` that refuses; only `test_sandbox.py` uses the real one.
 
+A standing order (`assistant.orders` in the config) is one reading or approved command, a test (`over`, `under`, `is`, `is not`) and how long it has to be so. `orders.judge` says True,
+False, or None when it can't be told: what is gone is no alarm and no end of one, and after a day it says so. `Orders` keeps in `~/.nuc-dashboard/orders.json` what went off, never what
+a command said. `Attention.ordered` shows them past the three a day and with remarks off; they are `warn`, never `fault`, as faults go on to an agent. With a command that only the person
+may read the remark is `secret`: no agent may hear that it went off, so anything new that shows remarks or past messages to an agent leaves out what is `secret` (`Notice.order`, `brief['secret']`,
+`sheet.secret`). Agents add orders at once, and need a yes to change, pause or remove one; an undo that touches them is the person's.
+
 A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
 the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
 
@@ -468,7 +475,7 @@ DashboardApp.update_ui
 - `display`: Seconds per page (`rotation_interval`), `story_seconds`, `hold_minutes`, `paused`
 - `ui`: What people arranged on screen: `own` (pages people made, with `layout` and `widgets` or with `blocks`), `pages`, `hidden`, `main`, `groups` (id, name and pages of each; `server` held the pages under Server when that was the only one), `between`, `times` (seconds per page, 0 = only when opened), `figures`, `containers`, `quotes`, `text_size`
 - `night`: Night mode on/off, start and end hour, idle minutes
-- `assistant`: `remarks`, `briefing`, `ai` (let the agent help) and `logins` (off; the agent may read who logged in), each on or off
+- `assistant`: `remarks`, `briefing`, `ai` (let the agent help) and `logins` (off; the agent may read who logged in), each on or off; `orders`, what people asked to keep an eye on
 - `reminders`: `before`, minutes an appointment shows ahead (0 = not)
 - `sites`: `list`, lines with a name and an address (at most 10)
 - `photos`: `seconds` each photo stays
@@ -513,6 +520,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_calendar_photo.py`: Calendars and photos, and that links and events stay private
 - `test_readings.py`: Every reading, and the programs behind some of them, with a stand-in
 - `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
+- `test_orders.py`: Standing orders, from the rule to the sheet, and that an agent doesn't learn what is private
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
 - `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API

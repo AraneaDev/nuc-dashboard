@@ -254,6 +254,7 @@ class Studio:
         window.commands.run(['page', 'remove', "Kitchen"])
 
         self.view()
+        self.orders()
 
         def settings(tab):
             sheet = SettingsDialog(self.config, window, pairing=window.bridge.pairing)
@@ -310,6 +311,30 @@ class Studio:
         QTest.qWait(500)
         self.page('view', window.book.ids[-1])
         window.commands.run(['page', 'remove', "My server"])
+
+    def orders(self):
+        """What it watches."""
+        if not self._wants('orders'):
+            return
+        from approved import Ask
+        from readings import Value
+        from ui.dialogs import OrdersDialog
+        window, number = self.window, 0
+        backup = Ask("find /mnt/nas/Backups -type f -mtime -2 | wc -l", ("/mnt/nas/Backups",), 3600)
+        window.approvals.allow(backup)
+        shown = {**self.data, 'no_commands': "", 'outputs': {backup: Value(lines=("3",))}}
+        window.update_ui(shown)
+        for order in (
+            {'name': "No new backup in two days", 'command': backup.command, 'folders': list(backup.folders), 'every': "1h", 'when': "under 1", 'loud': True},
+            {'name': "Jellyfin has stopped", 'read': "container jellyfin", 'when': "is not running"},
+            {'name': "The processor is too hot", 'read': "temp", 'when': "over 80", 'for': "10m"},
+        ):
+            number += 1
+            window.commands.run(['order', 'add', json.dumps(order)])
+        window.update_ui(shown)
+        self.sheet('orders', lambda: OrdersDialog(window, window))
+        for _ in range(number):
+            window.commands.run(['undo'])
 
     def phone(self):
         """The phone app, served by this script and opened in Chrome."""

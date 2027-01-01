@@ -7,16 +7,16 @@ from types import SimpleNamespace
 
 import pytest
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QLabel
 
 import briefing
 import orders
 from approved import Ask, mark
-from orders import Orders, amount, asks, check, judge, shown, wanted, words
+from orders import Orders, amount, asks, check, judge, reason, shown, wanted, words
 from pagebook import Refused
 from readings import Value
 from tests.app import make_app, snapshot
-from ui.dialogs import BriefingDialog, RemarkDialog
+from ui.dialogs import BriefingDialog, MemoryDialog, RemarkDialog
 
 GB = 1e9
 COUNT = "ls /mnt/nas/Backups | wc -l"
@@ -112,6 +112,10 @@ class TestRule:
         assert words(made(read="failed-services", when="is not empty", **{'for': "0"})) == "Failed services: not empty"
         assert shown(*cpu(91)) == "91%" and shown(*counting("3", "4")) == "3" and shown(*counting()) == "nothing"
         assert shown(*counting(state='asks')) == "Waiting for your yes"
+
+    def test_shorter_under_the_message(self):
+        assert reason(*counting("0")) == "Under 1. Now 0."
+        assert reason(*cpu(91, loud=True)) == "Processor: over 80% for 5 min. Now 91%."
 
     def test_what_makes_no_sense_any_more(self):
         """Someone may have edited the file."""
@@ -352,6 +356,12 @@ class TestBeingTold:
         sheet = BriefingDialog(brief, "", app)
         assert "The processor is busy" in sheet.about()[1]
 
+    def test_once_in_the_briefing_while_it_goes_on(self, app):
+        add(app, {**BUSY, "loud": True})
+        now(app, cpu=70)
+        brief = app.assistant._brief()
+        assert brief['orders'] == ["The processor is busy"] and not any("busy" in n for n in brief['night'])
+
 
 class TestPrivate:
     """An agent never learns what an approved command said, nor that its order went off."""
@@ -494,3 +504,75 @@ class TestTheYes:
         app.commands.said_no(app.commands.to_read(words))
         with pytest.raises(Refused, match="said no"):
             app.commands.to_read(words)
+
+
+class TestSheets:
+    LONG = {**BACKUP, "name": "W" * 60, "command": "x" * 200}
+
+    def test_the_list(self, app):
+        from ui.dialogs import OrdersDialog
+        empty = OrdersDialog(app, app)
+        assert not empty.empty.isHidden() and not empty.rows
+        add(app, BUSY)
+        add(app, BACKUP)
+        empty.follow()
+        assert empty.empty.isHidden() and len(empty.rows) == 2
+        now(app, cpu=70, outputs={BACKUP_ASK: Value(state='asks')})
+        empty.fill()
+        texts = [w.text() for w in empty.container.findChildren(QLabel)]
+        assert "The processor is busy" in texts and "70%" in texts and "Waits for your yes" in texts
+        assert not hasattr(empty, 'about')                  # An agent hears of the page under it
+
+    def test_tones(self, app):
+        from ui.dialogs.orders import standing
+        add(app, BUSY)
+        order = lambda: app.standing_orders()[0]
+        now(app)
+        assert standing(app, order()) == ('rise', "23%")
+        now(app, cpu=70)
+        assert standing(app, order()) == ('warn', "70%")
+        run(app, "order", "pause", "1")
+        assert standing(app, order()) == ('dim', "Paused")
+        app.config.set_nested('assistant', 'orders', value=[{'id': 1}])
+        assert standing(app, order())[0] == 'warn'
+
+    def test_one_of_them(self, app, monkeypatch):
+        from ui.dialogs import OrderDialog
+        add(app, BACKUP)
+        sheet, seen = OrderDialog(app, 1, app), []
+        sheet.open()
+        sheet.loud.setChecked(True)
+        assert app.standing_orders()[0].loud
+        sheet.pause.setChecked(True)
+        assert app.standing_orders()[0].paused and app.standing_orders()[0].loud
+        run(app, "undo")
+        assert not sheet.pause.isChecked()                  # It follows
+        monkeypatch.setattr(app, 'show_command', seen.append)
+        sheet.read.click()
+        assert seen == [BACKUP_ASK]
+        monkeypatch.setattr('ui.dialogs.orders.ask', lambda *_args, **_more: False)
+        sheet.gone.click()
+        assert app.standing_orders()
+        monkeypatch.setattr('ui.dialogs.orders.ask', lambda *_args, **_more: True)
+        sheet.gone.click()
+        assert not app.standing_orders()
+
+    def test_loud_while_what_it_is_about_is_gone(self, app):
+        add(app, {"name": "Room is short", "read": "disk-free /", "when": "under 5 GB"})
+        now(app, disk_detailed=[])
+        assert run(app, "order", "loud", "1")['ok'] and app.standing_orders()[0].loud
+        assert run(app, "order", "loud", "1", "off")['ok'] and not app.standing_orders()[0].loud
+        assert app.commands.needs_yes(["order", "loud", "1"])
+
+    def test_ways_in(self, app, monkeypatch):
+        opened = []
+        monkeypatch.setattr('assistant.OrdersDialog', lambda *_: SimpleNamespace(exec=lambda: opened.append("all")))
+        monkeypatch.setattr('assistant.OrderDialog', lambda _app, number, _parent: SimpleNamespace(exec=lambda: opened.append(number)))
+        add(app, BUSY)
+        now(app, cpu=70)
+        monkeypatch.setattr('assistant.RemarkDialog.choose', lambda self: 'show')
+        app.assistant.open_remark()
+        memory = MemoryDialog(app.memory, app.attention, app)
+        memory.orders_wanted.connect(app.assistant.open_orders)
+        memory.orders.click()
+        assert opened == [1, "all"]

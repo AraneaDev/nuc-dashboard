@@ -104,6 +104,7 @@ class Commands:
             ('change', "order add <json>", "Keep an eye on something from now on", self._order_add),
             ('change', "order change <number> <json>", "Another rule for one of those", self._order_change),
             ('change', "order pause <number> [on|off]", "Stop watching it for now; off: go on", self._order_pause),
+            ('change', "order loud <number> [on|off]", "Also say it aloud and on the dark screen when it goes off", self._order_loud),
             ('change', "order remove <number>", "Stop watching it for good", self._order_remove),
             ('act', "order allow <number> <mark>", "Let the command of an order run from now on", self._order_allow),
             ('read', "get [setting]", "All settings, or one", self._get),
@@ -200,7 +201,7 @@ class Commands:
         except Refused:
             return False       # run() will say what is wrong
         # What is remembered speaks to every agent from then on, and silence can hide something
-        asks_for = (self._remember, self._mute, self._order_change, self._order_pause, self._order_remove)
+        asks_for = (self._remember, self._mute, self._order_change, self._order_pause, self._order_loud, self._order_remove)
         return command.level == 'act' or command.run in asks_for or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
             and (OPTIONS[rest[0]].line is not None or rest[0] in ASKS)
 
@@ -597,7 +598,7 @@ class Commands:
             else:
                 now = orders.shown(o, data)
                 state = f"went off {time.strftime('%d %b %H:%M', time.localtime(off))}" if off else "can't be checked" if self._app.orders.blind(o.id) else "watching"
-            describe = {k: v for k, v in kept.get(o.id, {}).items() if k != 'id'}
+            describe = {k: v for k, v in kept.get(o.id, {}).items() if k not in ('id', 'paused')}
             rows.append({'number': o.id, 'name': o.name, 'rule': orders.words(o), 'now': now, 'state': state, 'describe': describe})
             lines.append(f"{o.id:>2}  {o.name}\n    {orders.words(o)}. {state[0].upper()}{state[1:]}" + (f", now {now}" if now else ""))
         return "\n".join(lines) or "There are no orders. “order rules” tells how to give one.", rows
@@ -623,11 +624,18 @@ class Commands:
                 if entry or not isinstance(e, dict) or e.get('id') != number]
 
     def _order_pause(self, number, quiet='on'):
-        old, quiet = self._order(number), switch(quiet)
+        return self._switch_order(number, 'paused', switch(quiet), "Paused", "Watching again")
+
+    def _order_loud(self, number, loud='on'):
+        return self._switch_order(number, 'loud', switch(loud), "Said aloud when it goes off", "Quiet when it goes off")
+
+    def _switch_order(self, number: str, key: str, on: bool, yes: str, no: str):
+        """Without checking the rule again: what it is about may be gone for a while."""
+        old = self._order(number)
         if old.wrong:
             raise Refused(f"{old.wrong} Change it or remove it.")
-        entry = {k: v for k, v in next(e for e in self._orders() if isinstance(e, dict) and e.get('id') == old.id).items() if k != 'paused'}
-        return self._keep_orders(f"{'Paused' if quiet else 'Watching again'}: {old.name}", self._instead(old.id, {**entry, 'paused': True} if quiet else entry))
+        entry = next(e for e in self._orders() if isinstance(e, dict) and e.get('id') == old.id)
+        return self._keep_orders(f"{yes if on else no}: {old.name}", self._instead(old.id, {**entry, key: on}))
 
     def _order_remove(self, number):
         old = self._order(number)

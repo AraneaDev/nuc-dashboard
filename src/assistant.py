@@ -17,14 +17,14 @@ import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
 from errands import Errands
 from options import value_of
-from orders import shown, words
+from orders import reason
 from pagebook import Refused
 from reminders import Reminders, when_words
 from ui.alerts import friendly_alert, is_urgent, low_disk
 from ui.board.home import figure_values
 from ui.board.night import NightNews
 from ui.board.status import SERVICE_NAMES, assess, verdict
-from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, RemarkDialog, RemindersDialog
+from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, OrderDialog, OrdersDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
 
@@ -152,7 +152,7 @@ class Assistant(QObject):
             off, blind = app.orders.off(order.id), app.orders.blind(order.id)
             if off or blind:
                 text = f"I can't check “{order.name}” any more" if blind else order.name
-                found.append(Remark(f"order:{order.id}", text, f"{words(order)}. Now {shown(order, data)}.", tone='warn', secret=app.is_secret(order)))
+                found.append(Remark(f"order:{order.id}", text, reason(order, data), tone='warn', secret=app.is_secret(order)))
         self.attention.ordered(found)
 
     def _gather(self) -> Facts:
@@ -333,11 +333,14 @@ class Assistant(QObject):
             self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
 
     def open_orders(self, number: int = 0):
-        """What it watches; number: open this one."""
+        """What it watches; number: this one only."""
+        (OrderDialog(self._app, number, self._app) if number else OrdersDialog(self._app, self._app)).exec()
 
     def open_memory(self):
         """What it remembers and keeps quiet about."""
-        MemoryDialog(self.memory, self.attention, self._app).exec()
+        sheet = MemoryDialog(self.memory, self.attention, self._app)
+        sheet.orders_wanted.connect(self.open_orders)
+        sheet.exec()
 
     # ----------------------------------------------------------------- looking into problems
     def _container_stopped(self, container: str, name: str):

@@ -42,16 +42,16 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
               for e in events]
     agenda += [{'time': f"{datetime.fromtimestamp(r['at']):%H:%M}", 'text': r['text'], 'place': "", 'at': r['at'], 'event': False}
                for r in reminders if r['at'] < end]
+    orders = [r for r in remarks if r.key.startswith('order:')]
     evening = datetime.combine(today - timedelta(days=1), datetime.min.time()).timestamp() + 21 * 3600
     night, seen, secret = [], set(), []
     for text, at in alerts:
         about = text.partition(":")[0]
-        if evening <= at <= now and about not in seen:       # The same limit passed five times is one thing
+        if evening <= at <= now and about not in seen and text not in [r.text for r in orders]:       # The same limit passed five times is one thing
             seen.add(about)
             night.append(f"{datetime.fromtimestamp(at):%H:%M}  {text}")
             secret += [night[-1]] if text in private else []
     findings = assess(data, thresholds)
-    orders = [r for r in remarks if r.key.startswith('order:')]
     return {
         'hello': greeting(here.hour), 'day': f"{here:%A} {here.day} {here:%B}",
         'agenda': sorted(agenda, key=lambda a: a['at'])[:MOST_LINES], 'more': max(0, len(agenda) - MOST_LINES),

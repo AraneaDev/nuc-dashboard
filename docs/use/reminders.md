@@ -30,6 +30,8 @@ A **remark** is less urgent, and there are at most three new ones a day: a disk 
 
 Other disks than the system disk, such as a NAS, are judged by the room they have left: 95% full can still be months of room on a large one. You get a remark when less than 10% and less than 500 GB is free, and an alert, at most once a day, when it is less than 5% and 100 GB. Both sizes are in Settings, **Alerts**. To tell how fast a disk fills up it needs figures of four days. A NAS that is off says nothing.
 
+You can also [ask for something to be watched](../customize/orders.md) yourself.
+
 These messages show on the screen and in the phone app while it is open. Phones get no notifications.
 
 ## The dark screen

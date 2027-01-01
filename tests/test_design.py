@@ -22,6 +22,8 @@ from hearing import Hearing
 from logic.coins import USUAL
 from logic.system import SystemMonitor
 from night import NightWatch, in_window
+from orders import Orders
+from orders import read as read_orders
 from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook
 from photos import Photos
 from rotation import Rotation
@@ -66,6 +68,7 @@ from ui.dialogs.desk import NoteDialog, SitesDialog, TimerDialog
 from ui.dialogs.find import PlaceDialog, StationDialog
 from ui.dialogs.groups import GroupDialog
 from ui.dialogs.music import MusicDialog
+from ui.dialogs.orders import OrderDialog, OrdersDialog
 from ui.dialogs.own import OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
@@ -83,6 +86,13 @@ def a_command(command, folders=(), said_yes=False, missing=""):
     if said_yes:
         approvals.allow(asks)
     return CommandDialog(asks, approvals, missing)
+
+
+def watching(count, **more):
+    """What the sheets about standing orders need of the window, with that many orders of the longest kind."""
+    entries = [{'id': i + 1, 'name': f"{i}" + "W" * 59, 'command': "x" * 200, 'folders': [f"/mnt/{i}{'m' * 93}" for i in range(3)], 'every': "24h",
+                'when': "is not " + "w" * 50, 'for': "24h", 'loud': True, **more} for i in range(count)]
+    return SimpleNamespace(standing_orders=lambda: read_orders(entries), orders=Orders("/nonexistent/orders.json"), last_data=None, commands=None, show_command=None)
 
 
 def test_a_command_stands_there_as_it_is(qapp):
@@ -463,6 +473,8 @@ class TestDialogs:
         lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 94}" for i in range(3)), said_yes=True, missing="The sandbox didn't start."),
         lambda: a_command("w" * 200, tuple(f"/mnt/{i}{'m' * 93}\u0430" for i in range(3)), missing="The sandbox didn't start."),
         lambda: a_command("uptime -p"),
+        lambda: OrdersDialog(watching(0)), lambda: OrdersDialog(watching(1)), lambda: OrdersDialog(watching(10)), lambda: OrderDialog(watching(1), 1),
+        lambda: OrderDialog(watching(1, when="nonsense"), 1),
         lambda: ConfirmDialog("Reboot the server?", "Everything on this machine goes offline for a few minutes.", "Reboot now"),
         lambda: ContainerDialog({'name': 'web', 'image': 'x' * 200, 'status': 'running', 'mem_usage': 1e6}),
         lambda: SystemControlDialog(MagicMock()),

@@ -213,18 +213,27 @@ def shown(order: Order, data: dict) -> str:
     return (found.text or next(iter(found.lines), "") or ("nothing" if found.state == 'ok' else "no answer"))[:LONGEST_SHOWN]
 
 
-def words(order: Order) -> str:
-    """The rule in words."""
-    if order.wrong:
-        return order.wrong
+def _rule(order: Order) -> str:
     kind = readings.split(order.read)[0]
     if order.test in ('over', 'under'):
         rule = f"{order.test} {readings.KINDS[kind].show(order.limit) if kind else f'{order.limit:.15g}'}"
     else:
         rule = ("not " if order.test == 'not' else "") + (f"“{order.text}”" if order.text else "empty")
+    return rule + (f" for {time_text(order.hold)}" if order.hold else "")
+
+
+def words(order: Order) -> str:
+    """The rule in words."""
+    if order.wrong:
+        return order.wrong
     about = readings.label(order.read) if order.read else "A command"
-    return (f"{about}: {rule}" + (f" for {time_text(order.hold)}" if order.hold else "") + (f", every {time_text(order.ask.every)}" if order.ask else "")
-            + (", aloud" if order.loud else ""))
+    return f"{about}: {_rule(order)}" + (f", every {time_text(order.ask.every)}" if order.ask else "") + (", aloud" if order.loud else "")
+
+
+def reason(order: Order, data: dict) -> str:
+    """Why it went off, for under its name."""
+    rule = _rule(order) if order.ask else f"{readings.label(order.read)}: {_rule(order)}"
+    return f"{rule[:1].upper()}{rule[1:]}. Now {shown(order, data)}."
 
 
 def rules(data: dict) -> str:
