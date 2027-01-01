@@ -37,6 +37,8 @@ tail -n 50 ~/.nuc-dashboard/dashboard.log
 
 **"No agent here yet".** Settings, **Assistant**, **AI agents** says what is missing. **Look again** checks at once.
 
+**A block on a view says "It took too long" or "It failed".** The command behind it didn't work. Tap the block to read the command, and ask the assistant to change it. "The sandbox didn't start" or "can't be limited here" means that [commands](../customize/views.md#commands) can't run on this machine.
+
 ## Report a problem
 
 Open an [issue](https://github.com/AraneaDev/nuc-dashboard/issues) with what `scripts/nucdash checkup` says and the lines around it from the log. Take out names and addresses first. Something that could harm others goes through the [security policy](../../SECURITY.md) instead.

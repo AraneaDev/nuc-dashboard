@@ -26,7 +26,7 @@ Restart the dashboard to let it notice.
 
 [Away from home](../use/away.md) sets up a VPN and firewall rules, which the line above doesn't cover. It needs full `sudo` without a password. Every program of your user can then become root, so only do this on a machine that you use for nothing else.
 
-## The sandbox for AI agents
+## The sandbox
 
 Codex and Antigravity only run inside a sandbox, so that they can't reach your files:
 
@@ -43,3 +43,5 @@ sudo systemctl reload apparmor
 ```
 
 Claude needs no sandbox: the dashboard starts it without any tools of its own.
+
+[Commands on a view](../customize/views.md#commands) run in such a sandbox too, whichever agent wrote them. They also need systemd to limit their memory.

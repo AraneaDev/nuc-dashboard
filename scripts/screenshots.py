@@ -232,10 +232,12 @@ class Studio:
 
     def screen(self):
         """Every picture of the screen itself."""
+        from approved import Ask
         from checkup import checkup
         from ui.dialogs import (
             AgentsDialog,
             BriefingDialog,
+            CommandDialog,
             ContainerDialog,
             RemindersDialog,
             SettingsDialog,
@@ -273,6 +275,7 @@ class Studio:
                 ('reminders', lambda: RemindersDialog(window.reminders, window)),
                 ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Music")),
                 ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
+                ('command', lambda: CommandDialog(Ask("ls /mnt/nas/Backups | wc -l", ("/mnt/nas/Backups",), 3600), window.approvals, "", window)),
                 ('agents', lambda: AgentsDialog(window.look_for_agents, window))):
             self.sheet(name, make, *more)
         if self._wants('chat'):

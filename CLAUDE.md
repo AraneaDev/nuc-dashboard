@@ -55,6 +55,9 @@ src/
 ├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
 ├── views.py             # Views: checking a page described in JSON, giving its blocks a place
+├── sandbox.py           # A closed box for one line of shell
+├── approved.py          # Which commands a person said yes to, and which folders one may never read
+├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
 ├── options.py           # Every setting with its limits, for the command line
 ├── commands.py          # Commands: what the dashboard can be told in words, with undo
 ├── control.py           # The sockets: one for the command line, one for AI agents
@@ -256,6 +259,13 @@ its text is painted, not put in a label that reads markup. What the config holds
 A reading is a kind with maybe a name. A new one is a `Kind` in `readings.KINDS`; when it needs a program it also goes in `ASK` and `LOOK`, with its command in `logic/probes.py`:
 fixed arguments, no shell, and only names that `look()` found on this machine. `DataWorker` asks only for views that turn by and the one that is open. What stands on a chart and
 isn't in `HISTORIES` is kept once a minute in the table `readings`. `views.values` is what an agent hears: no events, and logins only with `assistant.logins`.
+
+A block can also show what a command says that an agent wrote (`command`, `folders`, `every`, `unit`). It runs only after a yes for exactly that `Ask`, kept in
+`~/.nuc-dashboard/approved.json` and never in the config. `Outputs` asks `Approvals` again right before each run. The yes comes from `CommandDialog` (a tap on the block) or from
+`view allow <page> <mark>`, which has level `act`; the mark stands for what waits, so a view that changed meanwhile gets nothing. `Commands.details` puts the whole command in the
+question, and `kit.code()` shows it without the ligatures of JetBrains Mono. `sandbox.run` has bwrap, a seccomp filter that refuses every socket and a systemd scope for memory; where one
+of them doesn't work commands aren't offered. Never add a weaker way. What a command says is private to an agent until the person turns that on, also why it failed, and never goes to
+the log, the database or a phone. Nothing looks at a folder on the screen's thread. Tests get a `sandbox.run` that refuses; only `test_sandbox.py` uses the real one.
 
 A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
 the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
@@ -501,6 +511,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_calendar_photo.py`: Calendars and photos, and that links and events stay private
 - `test_readings.py`: Every reading, and the programs behind some of them, with a stand-in
 - `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
+- `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
 - `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API
 - `test_reminders.py`: Times in words, repeating, being due, appointments
