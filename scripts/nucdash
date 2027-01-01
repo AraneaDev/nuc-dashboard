@@ -5,6 +5,7 @@ Tell the running dashboard what to do: nucdash help
     nucdash page time news 5m
     nucdash set night.start 22
     nucdash status --json
+    nucdash report              (when something goes wrong, also when the dashboard doesn't start)
     nucdash view make - < page.json
 """
 import json
@@ -13,9 +14,18 @@ import socket
 import sys
 
 
+def report():
+    """Made by a program of its own, as this is for when the dashboard doesn't run."""
+    here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    python = os.path.join(here, "venv", "bin", "python")
+    os.execv(python if os.access(python, os.X_OK) else sys.executable, [python, os.path.join(here, "src", "report.py")])
+
+
 def main() -> int:
     words = sys.argv[1:]
     as_json = '--json' in words
+    if words == ['report']:
+        report()
     words = ['help' if w in ('--help', '-h') else w for w in words if w != '--json']
     if words[:1] == ['view'] and words[-1] == '-':
         words[-1] = sys.stdin.read()
