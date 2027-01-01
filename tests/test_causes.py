@@ -126,9 +126,10 @@ class TestFolders:
 
 def fill(db, table, columns, *rows):
     """Rows whose first value is how many minutes ago they were written."""
+    now = datetime.now(UTC)
     with sqlite3.connect(db.path) as raw:
         for ago, *values in rows:
-            at = f"{datetime.now(UTC) - timedelta(minutes=ago):%Y-%m-%d %H:%M:%S}"
+            at = f"{now - timedelta(minutes=ago):%Y-%m-%d %H:%M:%S}"
             raw.execute(f"INSERT INTO {table} (timestamp, {columns}) VALUES ({', '.join('?' * (len(values) + 1))})", (at, *values))
 
 
@@ -141,7 +142,7 @@ def world(db):
          (4, "j", "jellyfin", "running", 100, 5, 1100), (3000, "j", "jellyfin", "running", 1, 5, 200))
     fill(db, 'system_metrics', "cpu_percent, ram_percent, disk_percent, temp_cores, upload_speed, download_speed", (10, 97, 40, 60, "[81, 70]", 1e6, 2e6),
          (200, 5, 30, 60, "[40]", 0, 0))
-    fill(db, 'ping_history', "success, latency_ms", (5, 0, None), (6, 1, 20), (7, 1, 30))
+    fill(db, 'ping_history', "success, latency_ms", (5, 0, None), (5, 1, 20), (5, 1, 30))      # At one moment, so never in two half hours
     fill(db, 'alerts', "alert_type, message", (30, 'cpu', "HIGH CPU LOAD: 97.0%"), (20, 'cpu', "HIGH CPU LOAD: 99.0%"), (3000, 'cpu', "HIGH CPU LOAD: 12.0%"))
     db.save_disk_room([disk()])
     db.save_folders("/mnt/nas", Measured({"/mnt/nas": 900, "/mnt/nas/Backups": int(5e11)}))
