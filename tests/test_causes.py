@@ -639,11 +639,14 @@ class TestOnTheScreen:
     def test_past_messages(self, app, monkeypatch):
         from ui.board.kit import BoardRow
         yesterday, opened = time.time() - 86400, []
+
+        def there():        # Not findChildren: rows from before wait there until they are deleted
+            return [app.shade.list.itemAt(i).widget() for i in range(app.shade.list.count())]
         app.notices.clear()
         app.notices.preload([("HIGH CPU LOAD: 97.0%", yesterday), ("HIGH MEMORY: 97.0%", time.time() - 4 * 86400), ("SERVICE DOWN: SSH", yesterday)])
         app.tell("ORDER: Secret", alarm=True)
         app.shade.open()
-        rows = app.shade.findChildren(BoardRow)
+        rows = [w for w in there() if isinstance(w, BoardRow)]
         assert len(rows) == 1
         monkeypatch.setattr('ui.dialogs.RemarkDialog.choose', lambda self: opened.append(self))
         rows[0].clicked.emit()
@@ -655,8 +658,7 @@ class TestOnTheScreen:
         assert "Not again" not in words and "Not now" not in words
         app.agent = None
         app.shade.show_notices()
-        there = [app.shade.list.itemAt(i).widget() for i in range(app.shade.list.count())]
-        assert not any(isinstance(w, BoardRow) for w in there)
+        assert not any(isinstance(w, BoardRow) for w in there())
 
     def test_what_helps_is_run_by_the_person(self, app, monkeypatch):
         app.update_ui(stopped())
