@@ -220,6 +220,7 @@ class Studio:
         photos = [dusk(seed) for seed in range(len(STORIES))]
         window.news_page._pictures.get = lambda url: photos[int(url)] if url else None
         window.notices.add("Restarted grafana")
+        self.config.set_nested('ui', 'welcomed', value=True)         # Only its picture opens the first start
         window.notices.add("The internet connection is back")
 
     def _wants(self, name: str) -> bool:
@@ -252,7 +253,6 @@ class Studio:
     def screen(self):
         """Every picture of the screen itself."""
         from approved import Ask
-        from checkup import checkup
         from ui.dialogs import (
             AgentsDialog,
             BriefingDialog,
@@ -264,7 +264,6 @@ class Studio:
             SettingsDialog,
             StationDialog,
             WeatherDetailDialog,
-            WelcomeDialog,
         )
         window = self.window
         for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai', 'controls'):
@@ -289,6 +288,11 @@ class Studio:
             self.config.set_nested('reminders', 'before', value=0)
             return sheet
 
+        def tried(sheet):
+            for what in ('swipe', 'tap'):
+                sheet.step.try_out(what)
+            return sheet
+
         def search(sheet):
             sheet.words.setText("jazz")
             sheet.search()
@@ -297,7 +301,7 @@ class Studio:
             ("Swing Street", "United States, 192 kbps"), ("Piano Bar", "Italy, 128 kbps"), ("Blue Hour", "Germany, 256 kbps"))]
         brief, story = window.assistant._brief(), self.data['news'][0]
         for name, make, *more in (
-                ('welcome', lambda: WelcomeDialog(checkup(True, True, ["Claude"], exists=lambda _: True), window)),
+                ('welcome', lambda: tried(window.setup_sheet())),
                 ('briefing', lambda: BriefingDialog(brief, "A quiet day. Dinner is the only thing left tonight, and it stays dry.", window)),
                 ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
                 ('weather', lambda: WeatherDetailDialog(self.data['weather'], window)),

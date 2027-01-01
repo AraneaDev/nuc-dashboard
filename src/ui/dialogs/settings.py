@@ -44,6 +44,7 @@ class SettingsDialog(TouchDialog):
     voice_wanted = pyqtSignal()         # What it says aloud, and how
     music_wanted = pyqtSignal()         # People's own music and its folders
     away_wanted = pyqtSignal()          # Phones away from home
+    setup_wanted = pyqtSignal()         # The steps of the first start; this sheet has closed then
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
 
     def __init__(self, config, parent=None, pairing=None, pin=None, find_place=None, find_station=None, later: bool = False):
@@ -63,6 +64,7 @@ class SettingsDialog(TouchDialog):
         self._load_numbers(self._alert_numbers())
         for name in ("Display", "Assistant", "Refresh", "Data", "Music", "Phones", "Lock"):
             self.tabs.addTab(QWidget(), name)
+        self.again = self.add_header_button("Set up again", self._set_up_again)
         self.save = self.add_header_button("Save changes", self.save_settings, "signal")
         self.save.setEnabled(False)
         self._whole = False         # Whether every tab is there
@@ -100,6 +102,12 @@ class SettingsDialog(TouchDialog):
         """Saving lights up once there is something to save."""
         if self._loaded is not None:
             self.save.setEnabled(self._entered() != self._loaded)
+
+    def _set_up_again(self):
+        """Close first: what stands here would be old afterwards."""
+        self.dismiss()
+        if not self.is_open:
+            self.setup_wanted.emit()
 
     def _find_fields(self) -> list:
         return [w for w in self.tabs.findChildren(QWidget)

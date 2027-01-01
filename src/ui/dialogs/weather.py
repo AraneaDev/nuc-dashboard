@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from ui.base import TouchDialog
 from ui.board.hours import HourChart
-from ui.board.kit import HighLow, WeatherIcon, day_temps, lbl, weather_icon, weather_text, wind_text
+from ui.board.kit import HighLow, WeatherIcon, day_temps, degrees, lbl, weather_icon, weather_text, wind_text
 
 from .parts import Readable, figures
 
@@ -43,7 +43,7 @@ class WeatherDetailDialog(Readable, TouchDialog):
         icon.set_icon(weather_icon(now.get('weathercode'), night=now.get('is_day') == 0))
         top.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
         temp = now.get('temperature')
-        top.addWidget(lbl("–°" if temp is None else f"{temp:.0f}°", "hero"))
+        top.addWidget(lbl("–°" if temp is None else degrees(temp), "hero"))
         text = QVBoxLayout()
         text.setSpacing(2)
         text.addStretch()

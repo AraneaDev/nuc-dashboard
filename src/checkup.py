@@ -1,6 +1,6 @@
 """
 What this machine offers the dashboard, and how to add what is missing. Nothing here is needed to start: without Docker
-there are no containers, without a certificate no phone app, and so on. The welcome sheet and `nucdash checkup` show it.
+there are no containers, without a certificate no phone app, and so on. The first start and `nucdash checkup` show it.
 """
 
 import os

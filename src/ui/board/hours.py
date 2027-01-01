@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QWidget
 from theme import FONT, LIGHT, MINT, MUTED, VIOLET, px
 
 from .draw import alpha, edge_gradient
+from .wording import degrees
 
 
 class HourChart(QWidget):
@@ -71,7 +72,7 @@ class HourChart(QWidget):
 
         p.setPen(QColor(LIGHT))         # The warmest and the coldest hour, or one of them when it stays the same
         for i in dict.fromkeys((temps.index(hi), temps.index(lo))) if f"{lo:.0f}" != f"{hi:.0f}" else (temps.index(hi),):
-            text = f"{temps[i]:.0f}°"
+            text = degrees(temps[i])
             wide = p.fontMetrics().horizontalAdvance(text)
             x = max(0.0, min(w - wide, points[i].x() - wide / 2))
             y = points[i].y() - 32 if i == temps.index(hi) else points[i].y() + 2

@@ -18,7 +18,7 @@ from .agenda import _Lines, color_of
 from .controls import SignButton
 from .draw import alpha, cut_path, draw_text, text_font
 from .home import rain_outlook
-from .kit import SIDE, BoardRow, EmptyState, WeatherIcon, button, fmt_duration, lbl, stale_note, weather_icon, weather_text
+from .kit import SIDE, BoardRow, EmptyState, WeatherIcon, button, degrees, fmt_duration, lbl, stale_note, weather_icon, weather_text
 from .news import fit_lines
 
 
@@ -275,7 +275,7 @@ class _Weather(BoardRow):
         if here:
             self.weather = weather
             self.icon.set_icon(weather_icon(here.get('weathercode'), night=here.get('is_day') == 0))
-            self.now.setText(f"{here.get('temperature') or 0:.0f}°  {weather_text(here.get('weathercode'))}")
+            self.now.setText(f"{degrees(here.get('temperature') or 0)}  {weather_text(here.get('weathercode'))}")
             hour, chances = datetime.now().hour, (weather.get('hourly') or {}).get('precipitation_probability') or []
             self.later.setText(stale_note(data, 'weather') or rain_outlook(chances[hour:hour + 24], hour, here.get('weathercode')))
 

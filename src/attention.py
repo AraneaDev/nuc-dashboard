@@ -19,7 +19,7 @@ from itertools import pairwise
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from files import kept, write_private
-from ui.board.wording import fmt_bytes, freezing, real_disks
+from ui.board.wording import degrees, fmt_bytes, freezing, real_disks
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ def weather_and_day(weather: dict, events: list, now: float) -> list[Remark]:
             break
     night = [t for t in cold[here.hour:here.hour + 14] if t is not None]
     if here.hour >= 17 and night and min(night) <= freezing(weather) - 1:
-        found.append(Remark(f"frost:{here.date()}", f"It freezes tonight, down to {min(night):.0f}°", "Something for the car or the plants?", 'home'))
+        found.append(Remark(f"frost:{here.date()}", f"It freezes tonight, down to {degrees(min(night))}", "Something for the car or the plants?", 'home'))
     return found
 
 

@@ -1,6 +1,6 @@
 # Settings
 
-Pull down the shade and tap **Settings**. Nothing changes until you tap **Save changes**.
+Pull down the shade and tap **Settings**. Nothing changes until you tap **Save changes**. **Set up again** goes through the steps of the [first start](../get-started/first-steps.md) once more.
 
 ![Settings, Display: how long pages and stories stay, large text, and the hours of the dark screen](../images/settings-display.webp)
 

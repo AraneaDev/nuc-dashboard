@@ -28,6 +28,7 @@ from .kit import (
     LineChart,
     WeatherIcon,
     day_temps,
+    degrees,
     fmt_ago,
     fmt_bytes,
     fmt_price,
@@ -216,7 +217,7 @@ class WeatherPart(Part):
                 temps.setText("")
             return
         self._weather, now = weather, weather['current_weather']
-        self.temp.setText(f"{now.get('temperature', 0):.0f}°")
+        self.temp.setText(degrees(now.get('temperature', 0)))
         self.icon.set_icon(weather_icon(now.get('weathercode'), night=now.get('is_day') == 0))
         self.condition.setText(weather_text(now.get('weathercode')))
         hour = datetime.now().hour

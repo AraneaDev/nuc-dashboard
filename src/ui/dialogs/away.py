@@ -2,11 +2,9 @@
 Using the phone app away from home: turning it on, and the code each phone scans once.
 """
 
-import segno
 from PyQt6 import sip
-from PyQt6.QtCore import QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 from away import AwayError, home_address, is_ip
 from pagebook import Refused
@@ -17,32 +15,10 @@ from ui.board.kit import BoardRow, button, fmt_ago, lbl
 from ui.utils import clear_layout
 
 from .confirm import ask
-from .parts import field
+from .parts import CodeToScan, field
 
 SHOWN_S = 300           # A code doesn't stay on the screen for longer
 LOOK_MS = 5000          # How often to ask WireGuard who was there
-
-
-class _Code(QWidget):
-    """A QR code, dark on white as cameras like it."""
-
-    SIDE = 520
-
-    def __init__(self, text: str):
-        super().__init__()
-        self._rows = [bytes(row) for row in segno.make(text, error='l', micro=False).matrix]
-        self.setFixedSize(self.SIDE, self.SIDE)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor("white"))
-        count = len(self._rows) + 8         # Four empty ones around it belong to the code
-        size = self.width() // count
-        edge = (self.width() - size * (count - 8)) // 2
-        for y, row in enumerate(self._rows):
-            for x, dark in enumerate(row):
-                if dark:
-                    p.fillRect(QRectF(edge + x * size, edge + y * size, size, size), QColor("black"))
 
 
 class AwayCodeDialog(TouchDialog):
@@ -55,7 +31,7 @@ class AwayCodeDialog(TouchDialog):
         super().__init__(parent, 1140, title=name, area="Away")
         row = QHBoxLayout()
         row.setSpacing(44)
-        row.addWidget(_Code(settings))
+        row.addWidget(CodeToScan(settings))
         words = QVBoxLayout()
         words.setSpacing(16)
         words.addStretch()

@@ -51,7 +51,7 @@ src/
 ├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own
 ├── version.py           # VERSION; what changed is in CHANGELOG.md
 ├── upgrade.py           # Bringing settings along from before 1.0
-├── checkup.py           # What this machine offers, for the welcome sheet and `nucdash checkup`
+├── checkup.py           # What this machine offers, for the first start and `nucdash checkup`
 ├── files.py             # ~/.nuc-dashboard: kept() and write_private() (0600, swapped in whole)
 ├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
@@ -384,7 +384,8 @@ and opens the page of what is wrong. Over the lock screen it shows nothing perso
 ### Other people's machines
 Nothing may be taken for granted: `SystemControl.available`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
 find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
-`WelcomeDialog` shows once (`ui.welcomed`). Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`
+`SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question, which gets everything through `Offers` and never knows the window.
+What someone chooses counts at once. `ui.setup` is the step they are at, `ui.welcomed` that it is over; a new step fits the sheet in both text sizes. Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`
 rather than a unit or a number of degrees. Coins go through `logic/coins.py`, never by a fixed name. No name, address or place of our own in the code.
 
 ### Phone access
@@ -551,7 +552,8 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_remote.py`: Media page, cast devices, TV pairing (with stand-ins)
 - `test_news.py`: Reading feeds, choosing stories, article text
 - `test_api.py`, `test_pairing.py`: Phone API and pairing
-- `test_release.py`: First start, settings from before 1.0, machines that miss things, places, coins, stations, agents, other screens
+- `test_setup.py`: The steps of the first start, and when the window opens them
+- `test_release.py`: Settings from before 1.0, machines that miss things, places, coins, stations, agents, other screens
 - `test_away.py`: Phones away from home: keys, firewalls, who gets in, and what asks for the PIN
 
 ### Documentation

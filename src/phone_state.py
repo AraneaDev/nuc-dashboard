@@ -18,6 +18,7 @@ from ui.board.wording import (
     compact_eur,
     context_line,
     day_temps,
+    degrees,
     disk_tone,
     fmt_ago,
     fmt_bytes,
@@ -192,10 +193,10 @@ def _state_of_weather(weather):
         })
 
     return {
-        'temp': f"{cur.get('temperature', 0):.0f}°",
+        'temp': degrees(cur.get('temperature', 0)),
         'condition': weather_text(cur.get('weathercode')),
         'icon': weather_icon(cur.get('weathercode'), night=cur.get('is_day') == 0),
-        'feels': f"Feels like {feels:.0f}°, {wind}" if feels is not None else wind,
+        'feels': f"Feels like {degrees(feels)}, {wind}" if feels is not None else wind,
         'outlook': ", ".join(parts).capitalize(),
         'days': days,
     }

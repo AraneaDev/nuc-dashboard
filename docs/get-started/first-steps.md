@@ -1,10 +1,17 @@
 # First steps
 
-The first start shows how to get around and what this machine offers. A gray dot is something you can still add; [Allow it more](../help/permissions.md) says how.
+The first start asks six things, one at a time. You can skip each of them, and what you choose counts at once.
 
-![The welcome sheet: four gestures on the left, and what works on this machine on the right](../images/welcome.webp)
+![The first start: a list of gestures at the left, and a field to try them on at the right](../images/welcome.webp)
 
-`~/nuc-dashboard/scripts/nucdash checkup` shows the right side again in a terminal.
+1. **Getting around.** Try the gestures on the field at the right. Nothing happens there.
+2. **Your place,** for the weather, and Celsius or Fahrenheit.
+3. **Your server.** Tap the containers that should come first. Beside them stands what this machine still misses; [Allow it more](../help/permissions.md) says how to add it.
+4. **The pages** you want to see. What you turn off leaves the bar.
+5. **Your phone.** Scan the code and [pair it](../use/phone.md#pair-a-phone).
+6. **A PIN,** when others can reach the screen.
+
+Close it halfway and it goes on there at the next start. Close it again at the same step and it stays away. **Set up again** in Settings brings it back.
 
 ## Get around with a finger
 
@@ -25,9 +32,6 @@ With a keyboard: P opens Settings, S the power menu, Esc closes a sheet and Q qu
 
 **Stay on page** stops the pages from turning. **Messages** keeps the alerts you missed.
 
-## Set these first
+## After that
 
-1. **The weather.** Tap **Choose a place** on Home and search for your town.
-2. **Your calendar.** Open the Calendar page; it says how to get the private link from Google or Outlook.
-3. **Your phone.** Open `https://<address of the machine>:8081` and [pair it](../use/phone.md#pair-a-phone).
-4. **A PIN,** in Settings, **Lock**, when others can reach the screen. Rebooting and shutting down then ask for it.
+Add your calendar: open the Calendar page, and it says how to get the private link from Google or Outlook. `~/nuc-dashboard/scripts/nucdash checkup` shows in a terminal what this machine offers.

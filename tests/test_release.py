@@ -24,7 +24,7 @@ from services.external_data import ExternalDataService
 from tests.app import make_app, snapshot
 from ui.board.markets import MarketsPage
 from ui.board.wording import freezing, wind_text
-from ui.dialogs import AgentsDialog, PlaceDialog, SettingsDialog, StationDialog, WelcomeDialog
+from ui.dialogs import AgentsDialog, PlaceDialog, SettingsDialog, StationDialog
 from upgrade import bring_along
 
 OSLO = {'name': "Oslo", 'where': "Oslo, Norway", 'latitude': 59.9127, 'longitude': 10.7461}
@@ -311,23 +311,6 @@ def main_error():
     """What a site that is gone gives."""
     import requests
     return requests.ConnectionError("gone")
-
-
-class TestWelcome:
-    def test_only_when_nobody_set_it_up(self, app):
-        with patch.object(main, 'WelcomeDialog') as sheet:
-            app._welcome()
-            sheet.assert_not_called()           # The test config has a place
-            app.config.set_nested('location', 'latitude', value=None)
-            app._welcome()
-            sheet.return_value.exec.assert_called_once()
-            app._welcome()
-            sheet.return_value.exec.assert_called_once()
-
-    def test_the_button_says_which_place(self, app):
-        dialog = WelcomeDialog(checkup(True, True, []), app)
-        dialog.show_place("Oslo")
-        assert dialog.place.text() == "Weather for Oslo"
 
 
 class TestOneLineInstall:
