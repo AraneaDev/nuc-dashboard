@@ -227,6 +227,44 @@ class TestAttention:
         box.look(run('exited', 1))
         assert seen == ["db"]
 
+    def test_a_container_that_cleans_up_after_itself(self, box, monkeypatch):
+        monkeypatch.setattr('attention.SETTLE_S', 10)
+        seen = []
+        box.crashed.connect(lambda _id, name: seen.append(name))
+
+        def look(after=2, **names):
+            box.clock.now += after
+            box.look({'containers': [{'id': n, 'name': n, 'status': status, 'exit_code': 1} for n, status in names.items()]})
+        look(db='running', job='running', web='running', other='running')
+        look(db='exited', job='exited', web='exited', other='running')
+        assert seen == []           # It may be gone in a moment
+        look(db='exited', web='running', other='running')
+        box.look({'containers': []})        # Docker didn't answer
+        look(9, db='exited', web='running', other='running')
+        assert seen == ["db"]
+        look(20, db='exited', web='running', other='running')
+        assert seen == ["db"]
+
+    @pytest.mark.parametrize("name", ["buildx_buildkit_builder-43aea556-6448-4d62-a336-7a2b426b470d0", "buildx_buildkit_default",
+                                      "FORGEJO-ACTIONS-TASK-7842_WORKFLOW-a2c6_JOB-build", "GITEA-ACTIONS-TASK-1_WORKFLOW-x_JOB-y",
+                                      "runner-t1_abc-project-12-concurrent-0-1234-build"])
+    def test_build_containers_come_and_go(self, box, name):
+        seen = []
+        box.crashed.connect(lambda _id, name: seen.append(name))
+        for status in ('running', 'exited', 'exited'):
+            box.look({'containers': [{'id': 'x', 'name': name, 'status': status, 'exit_code': 1}]})
+        assert seen == []
+
+    def test_a_problem_of_a_container_that_is_gone(self, box):
+        db, web = ({'id': n, 'name': n, 'status': 'exited' if n == "db" else 'running', 'exit_code': 1} for n in ("db", "web"))
+        box.look({'containers': [db, web]})
+        box.report(Remark("container:db", "db stopped by itself", "", 'containers', tone='fault'))
+        box.look({'containers': []})        # Docker didn't answer
+        box.look({'containers': [db, web]})
+        assert box.current.key == "container:db"
+        box.look({'containers': [web]})
+        assert box.current is None
+
     def test_looks_into_a_problem_only_now_and_then(self, box):
         assert box.may_look_into("container:a") and not box.may_look_into("container:a")
         assert all(box.may_look_into(f"container:{c}") for c in "bcde") and not box.may_look_into("container:f")
