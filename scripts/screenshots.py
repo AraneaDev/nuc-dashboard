@@ -255,6 +255,7 @@ class Studio:
 
         self.view()
         self.orders()
+        self.cause()
 
         def settings(tab):
             sheet = SettingsDialog(self.config, window, pairing=window.bridge.pairing)
@@ -335,6 +336,21 @@ class Studio:
         self.sheet('orders', lambda: OrdersDialog(window, window))
         for _ in range(number):
             window.commands.run(['undo'])
+
+    def cause(self):
+        """Why a container stopped."""
+        if not self._wants('cause'):
+            return
+        from attention import Remark
+        from finder import Found
+        from ui.dialogs import RemarkDialog
+        window, key = self.window, 'container:jellyfin'
+        finder = window.assistant.finder
+        finder.can = lambda _key: True
+        finder._found[key] = Found(key, time.time(), False, time.time(), "The system disk ran out of room at 4:12, so Jellyfin could no longer write its database.", True)
+        problem = Remark(key, "jellyfin stopped by itself", "It ended with code 1.", 'containers', ('container', 'start', 'jellyfin'), "Start jellyfin", 'fault')
+        self.sheet('cause', lambda: RemarkDialog(problem, True, window, finder))
+        del finder._found[key], finder.can
 
     def phone(self):
         """The phone app, served by this script and opened in Chrome."""

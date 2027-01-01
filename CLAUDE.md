@@ -76,6 +76,9 @@ src/
 ├── assistant.py         # Assistant: reminders, remarks, the briefing and the dark screen, tied to the window
 ├── attention.py         # The rules for what is worth pointing out, and what people don't want to hear
 ├── briefing.py          # What the morning briefing says
+├── causes.py            # What may explain a problem: the file for an agent, the list it may pick from, and reading its answer
+├── finder.py            # Finder: gathers that, asks at most twice, and keeps what was found
+├── folders.py           # How large the folders on a full disk are, measured at night
 ├── errands.py           # Single questions the dashboard asks an agent by itself, without any tool
 ├── memory.py            # What people asked the assistant to remember
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
@@ -305,9 +308,14 @@ for a cause (`Errands`, `Agent.once`): it has no tools, gets everything in the q
 What helps is a button for a person.
 - `Reminders` stay due until Done or Later; their card lies over the pages and under sheets. Repeats keep their own times.
 - `Attention` holds remarks (`filling_disk`, `growing_memory`, …): at most three new ones a day, `mute` and `put_away` by key or by
-  kind. A container or service that stops is a problem: shown at once, looked into at most three times a day. A new rule is a
+  kind. A container, service or website that stops is a problem: shown at once, and looked into. A new rule is a
   function that gives a `Remark`; with `private=True` when it comes from a calendar. Disks other than `/` go by the room they have left and the pace at which that
   goes (`little_room`, `full_in`, out of the table `disk_room`), not by a percentage: `status.assess` leaves them out, and a red one gives an alert once a day (`Attention.low`).
+- `Finder` looks for causes: by itself for problems, a nearly full disk and loud orders (`LOOKS_A_DAY`), else on a tap. `causes.case` says per kind what comes first and what else there is;
+  a new item is one more on `_Shelf`. The agent answers with numbers and words out of our lists, never a name, path or command that is used. Items run off the screen's thread, and each goes through
+  `redact()`; logs also through `without_logins()`. Nothing of a `secret` order, a calendar or a login may be in an item, its title or the alerts. A cause it is sure of goes to `Attention.explain`,
+  and ends with its problem; `Remark.cause` is for the screen only, not for the voice, the lock screen or the briefing's question. Nothing of it is written to disk or the log.
+- `folders.measure` runs `du` with fixed arguments at the lowest priority, in `DataWorker._measure_folders`. Half a measurement is none: sizes of a drive that went away would look like files that were removed.
 - The briefing comes with the first touch between `night.end` and noon. `briefing.question` leaves appointments out unless the
   agent may read them, and sheets that hold any set `tells_events`.
 - Logs go through `redact()` before an agent gets them. `Memory` speaks to every agent, so an agent adds to it only with a yes.
@@ -520,6 +528,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_calendar_photo.py`: Calendars and photos, and that links and events stay private
 - `test_readings.py`: Every reading, and the programs behind some of them, with a stand-in
 - `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
+- `test_causes.py`: Folders that grow, the file about a problem, its answer, looking by itself, the sheet and the commands
 - `test_orders.py`: Standing orders, from the rule to the sheet, and that an agent doesn't learn what is private
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage

@@ -24,7 +24,7 @@ A [voice](voice.md) can read it to you, and say your reminders.
 
 ## What it points out
 
-An **alert** comes when the processor is too hot or too busy, when memory or a disk is too full, and when a service stops. Set the limits in Settings, **Alerts**.
+An **alert** comes when the processor is too hot or too busy, when memory or a disk is too full, and when a service stops. Set the limits in Settings, **Alerts**. The dashboard can also [look for the cause](causes.md).
 
 A **remark** is less urgent, and there are at most three new ones a day: a disk that will be full within a month, a container that keeps using more memory, a reboot that waits. Tell it which kind you don't want to hear about again.
 

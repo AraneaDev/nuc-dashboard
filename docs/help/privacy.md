@@ -22,7 +22,9 @@ Everything is in `~/.nuc-dashboard`: settings, history, reminders, photos and ke
 
 [Your own music](../use/media.md#play-your-own-music) stays where it is. The dashboard keeps a list of the songs and small copies of covers. A paired phone can look through that list, and the assistant can search it.
 
-What stands on a chart of a [view](../customize/views.md) is kept for seven days. How much room each disk had is kept for ten years, one line a day. What a [command](../customize/views.md#commands) on a view says is only kept until the next time it runs. What a command in an [order](../customize/orders.md) says is not kept either, only when the order went off. The commands you said yes to are in `approved.json`, which only your user can read.
+What stands on a chart of a [view](../customize/views.md) is kept for seven days. How much room each disk had is kept for ten years, one line a day, and how large the folders on a full disk were for 30 days. What a [command](../customize/views.md#commands) on a view says is only kept until the next time it runs. What a command in an [order](../customize/orders.md) says is not kept either, only when the order went off. The commands you said yes to are in `approved.json`, which only your user can read.
+
+When the assistant [looks for a cause](../use/causes.md), names of programs, containers and folders, figures and the end of a log go to the company behind the AI agent. The sheet **What I looked at** shows that text. It is kept until the problem is over, a day at most.
 
 A private calendar link opens the whole calendar. That is why it never goes to a phone, an agent or the log.
 

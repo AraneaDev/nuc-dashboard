@@ -83,7 +83,8 @@ def _clock(at: float) -> str:
 
 def _programs(db, at: float, by: int = 1) -> str:
     """by: 1 for the processor first, 2 for the memory."""
-    return "\n".join(f"{name}: {cpu:.0f}% processor, {ram:.0f}% memory" for name, cpu, ram in sorted(db.busiest(at), key=lambda p: -p[by])[:MOST_LINES])
+    found = sorted(db.busiest(at), key=lambda p: -p[by])[:MOST_LINES]
+    return "\n".join(f"{name}: {cpu:.0f}% processor, at most {peak:.0f}%, {ram:.0f}% memory" for name, cpu, ram, peak in found)
 
 
 def _containers(db, at: float) -> str:
@@ -91,7 +92,7 @@ def _containers(db, at: float) -> str:
 
 
 def _figures(db, at: float) -> str:
-    return "\n".join(f"{_clock(r['at'])}  processor {r['cpu']:.0f}%, memory {r['ram']:.0f}%, {r['temp'] or 0:.0f}°, "
+    return "\n".join(f"{_clock(r['at'])}  processor {r['cpu']:.0f}%, at most {r['peak']:.0f}%, memory {r['ram']:.0f}%, {r['temp'] or 0:.0f}°, "
                      f"down {fmt_rate(r['down'] or 0)}, up {fmt_rate(r['up'] or 0)}" for r in db.figures_around(at))
 
 
@@ -155,9 +156,9 @@ class _Shelf:
         self.folders = {m: Item(f"The folders that grew on {m}", lambda m=m: _folders(db, m)) for m in mounts}
         names = [c['name'] for c in data.get('containers') or [] if c.get('name')]
         self.memory = {n: Item(f"The memory of {n} for each day", lambda n=n: _memory_days(db, n)) for n in names}
-        self.logs = {n: Item(f"The end of the log of {n}", lambda n=n: w.docker.get_container_logs(n, tail=LOG_LINES), True) for n in names}
+        self.logs = {n: Item(f"The end of the log of {n}", lambda n=n: without_logins(w.docker.get_container_logs(n, tail=LOG_LINES)), True) for n in names}
         watched = [n for n in data.get('services') or {} if n != 'database']
-        self.journals = {n: Item(f"The end of the log of {n} (a system service)", lambda n=n: w.net.service_log(n, LOG_LINES), True) for n in watched}
+        self.journals = {n: Item(f"The end of the log of {n} (a system service)", lambda n=n: without_logins(w.net.service_log(n, LOG_LINES)), True) for n in watched}
         self._rest = [self.programs, self.containers, self.figures, Item("The busiest programs at the same time the day before", lambda: _programs(db, before)),
                       Item("The containers at the same time the day before", lambda: _containers(db, before)), self.alerts, self.internet, self.stopped,
                       *self.room.values(), *self.folders.values(), self.docker, *self.journals.values()]
@@ -187,7 +188,7 @@ def case(key: str, at: float, world: World) -> Case | None:
 def _about(kind: str, name: str, at: float, world: World, shelf: _Shelf) -> Case | None:
     data = world.data
     if kind in FIGURES and not name:
-        return Case("", FIGURES[kind], "", [shelf.hungry if kind == 'ram' else shelf.programs, shelf.containers, shelf.figures])
+        return Case("", FIGURES[kind], "", [shelf.hungry if kind == 'ram' else shelf.programs, shelf.containers, shelf.figures, shelf.alerts])
     if kind == 'disk':
         return _disk(name or "/", shelf)
     if kind in ('container', 'restarts', 'memory'):
@@ -255,6 +256,15 @@ def redact(log: str) -> str:
     log = re.sub(r"(?i)(?<![a-z0-9_.-])([a-z0-9_.-]*(?:passw(?:or)?d|passwd|pwd|secret|token|api[_-]?key|authorization|credential)[a-z0-9_.-]*[\"']?\s*[=:]\s*)"
                  r"(?:(?:bearer|basic)\s+)?[\"']?[^\s\"',;&]+", r"\1***", log)
     return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1***@", log)
+
+
+LOGIN = re.compile(r"(?i)\b(accepted|failed) \S+ for |invalid user|session (opened|closed)|(new|removed) session|session \d+ (of user|logged out)|authenticati|"
+                   r"(connection|disconnected|disconnect|postponed|maximum).* (from|by|for) |user=")
+
+
+def without_logins(log) -> str:
+    """A log without the lines about who logged in from where."""
+    return "\n".join(line for line in str(log or "").splitlines() if not LOGIN.search(line))
 
 
 def gather(items: list[Item]) -> list[tuple[str, str]]:

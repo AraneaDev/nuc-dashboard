@@ -156,7 +156,8 @@ def told(world, key, at=None) -> tuple[causes.Case, str]:
 
 class TestFile:
     @pytest.mark.parametrize("key, there, choices", [
-        ('cpu', ["ffmpeg: 340%", "jellyfin: processor 200%", "97%"], []), ('ram', ["most memory", "ffmpeg", "1.0 GB"], []), ('temp', ["81°", "ffmpeg"], []),
+        ('cpu', ["ffmpeg: 340%", "jellyfin: processor 200%", "97%", "HIGH CPU LOAD: 99.0%, 2 times"], []),
+        ('ram', ["most memory", "ffmpeg", "1.0 GB"], []), ('temp', ["81°", "ffmpeg"], []),
         ('disk:/mnt/nas', ["10.0 GB left", "/mnt/nas/Backups: +300", "couldn't be read"], []), ('disk', ["Images: 40"], ['cleanup']),
         ('container:jellyfin', ["out of memory", "HIGH CPU LOAD", "2 times"], ['restart']), ('container:paperless', ["out of memory", "stopped"], ['start']),
         ('restarts:jellyfin', ["out of memory"], ['restart']), ('memory:jellyfin', ["209.7 MB", "1.0 GB", "out of memory"], ['restart']),
@@ -193,6 +194,23 @@ class TestFile:
             case = causes.case(key, time.time(), world)
             everything = repr(causes.gather(case.first + case.more)).lower() + case.problem + case.facts
             assert "zz" not in everything and "blog.example" not in everything
+
+    def test_who_logged_in_stays_here(self, world):
+        world.net.service_log.return_value = "\n".join([
+            "2027-01-01T14:00:00+0100 host sshd[1]: Accepted publickey for zzbob from 10.0.0.9 port 5 ssh2",
+            "host sshd[1]: Failed password for invalid user zzeve from 10.0.0.9",
+            "host sshd-session[1]: pam_unix(sshd:session): session opened for user zzbob(uid=1000) by zzbob(uid=0)",
+            "host sshd[1]: Invalid user zzeve from 10.0.0.9 port 1",
+            "host sshd[1]: Connection closed by authenticating user zzbob 10.0.0.9 port 2 [preauth]", "host sshd[1]: Disconnected from user zzbob 10.0.0.9 port 3",
+            "host sshd[1]: Received disconnect from 10.0.0.9 port 3:11: disconnected by user",
+            "host systemd-logind[1]: New session 5 of user zzbob.", "host sshd[1]: error: Bind to port 22 failed"])
+        file = told(world, 'service:ssh')[1]
+        assert "Bind to port 22 failed" in file and "zz" not in file and "10.0.0.9" not in file
+
+    def test_a_short_peak(self, db, world):
+        fill(db, 'process_history', "process_name, cpu_percent, memory_percent", (60, "burst", 500, 1), (60, "burst", 300, 1),
+             *((60 + m, "quiet", 2, 1) for m in range(1, 9)))
+        assert "burst: 89% processor, at most 800%" in told(world, 'cpu', time.time() - 3600)[1]
 
     def test_more_to_choose_from(self, world):
         case = causes.case('cpu', time.time(), world)
@@ -307,7 +325,7 @@ class TestLooking:
         app.asked[0][1](cause("ffmpeg converts a film."))
         found = finder.state('cpu')
         assert (found.busy, found.cause, found.sure, found.does) == (False, "ffmpeg converts a film.", True, ())
-        assert found.sent == app.asked[0][0] and len(found.looked_at) == 3
+        assert found.sent == app.asked[0][0] and len(found.looked_at) == 4
         assert finder.look('cpu') and len(app.asked) == 1        # Shown again for ten minutes
         finder._clock = lambda: time.time() + 601
         assert finder.look('cpu') and len(app.asked) == 2

@@ -332,15 +332,16 @@ class DatabaseManager:
         self._write('ping_history', "success, latency_ms", [(int(success), latency_ms)])
 
     # -- looking back at one moment ----------------------------------------------------------------
-    def busiest(self, at: float, minutes: int = 30) -> list[tuple[str, float, float]]:
-        """The programs in the time around it, busiest first: name, and on average percent of one core and of the memory."""
+    def busiest(self, at: float, minutes: int = 10) -> list[tuple[str, float, float, float]]:
+        """The programs in the time around it, busiest first: name, on average percent of one core and of the memory, and the most of one core."""
         span = _at(at - minutes * 60), _at(at + minutes * 60)
-        rows = self._read("""SELECT process_name AS name, SUM(cpu_percent) AS cpu, SUM(memory_percent) AS ram,
+        rows = self._read("""SELECT name, SUM(cpu) AS cpu, SUM(ram) AS ram, MAX(cpu) AS peak,
             (SELECT COUNT(DISTINCT timestamp) FROM process_history WHERE timestamp BETWEEN ? AND ?) AS looks
-            FROM process_history WHERE timestamp BETWEEN ? AND ? GROUP BY name ORDER BY cpu DESC""", *span, *span)
-        return [(row['name'], row['cpu'] / row['looks'], row['ram'] / row['looks']) for row in rows]
+            FROM (SELECT process_name AS name, SUM(cpu_percent) AS cpu, SUM(memory_percent) AS ram FROM process_history
+                  WHERE timestamp BETWEEN ? AND ? GROUP BY name, timestamp) GROUP BY name ORDER BY cpu DESC""", *span, *span)
+        return [(row['name'], row['cpu'] / row['looks'], row['ram'] / row['looks'], row['peak']) for row in rows]
 
-    def containers_around(self, at: float, minutes: int = 30) -> list[tuple[str, float, float]]:
+    def containers_around(self, at: float, minutes: int = 10) -> list[tuple[str, float, float]]:
         """The containers that ran, busiest first: name, percent of one core, and memory in MB."""
         return [(row['name'], row['cpu'], row['mb']) for row in self._read("""SELECT container_name AS name, AVG(cpu_percent) AS cpu, AVG(mem_usage_mb) AS mb
             FROM container_stats WHERE timestamp BETWEEN ? AND ? AND status = 'running' GROUP BY name ORDER BY cpu DESC""",
@@ -352,10 +353,11 @@ class DatabaseManager:
             AVG(cpu_percent) AS cpu FROM container_stats WHERE container_name = ? AND status = 'running' GROUP BY day ORDER BY day""", name)]
 
     def figures_around(self, at: float, hours: int = 5) -> list[dict[str, Any]]:
-        """Averages of half an hour, up to an hour after it: at, cpu, ram, temp, up and down."""
+        """Averages of half an hour, up to an hour after it: at, cpu and its peak, ram, temp, up and down."""
         return [dict(row) for row in self._read("""SELECT CAST(strftime('%s', timestamp) AS INTEGER) / 1800 * 1800 AS at, AVG(cpu_percent) AS cpu,
-            AVG(ram_percent) AS ram, AVG((SELECT MAX(value) FROM json_each(temp_cores))) AS temp, AVG(upload_speed) AS up, AVG(download_speed) AS down
-            FROM system_metrics WHERE timestamp BETWEEN ? AND ? GROUP BY 1 ORDER BY 1""", _at(at - hours * 3600), _at(at + 3600))]
+            MAX(cpu_percent) AS peak, AVG(ram_percent) AS ram, AVG((SELECT MAX(value) FROM json_each(temp_cores))) AS temp,
+            AVG(upload_speed) AS up, AVG(download_speed) AS down FROM system_metrics
+            WHERE timestamp BETWEEN ? AND ? GROUP BY 1 ORDER BY 1""", _at(at - hours * 3600), _at(at + 3600))]
 
     def pings_around(self, at: float, hours: int = 5) -> list[dict[str, Any]]:
         """As figures_around: how often the internet was asked, how often it gave no answer, and how long the others took."""
