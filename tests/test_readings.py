@@ -101,6 +101,7 @@ class Machine:
 def machine(monkeypatch):
     machine = Machine()
     monkeypatch.setattr(probes, 'run', machine)
+    monkeypatch.setattr('permissions._ask_sudo', lambda: "" if 'sudo' in machine.missing else "    (ALL) NOPASSWD: ALL\n")
     return machine
 
 

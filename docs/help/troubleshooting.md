@@ -17,7 +17,7 @@ tail -n 50 ~/.nuc-dashboard/dashboard.log
 
 **It closed and came back.** systemd starts it again whenever it stops. `systemctl --user stop dashboard.service` keeps it closed.
 
-**The Containers page is empty.** Docker isn't installed, or your user [may not use it](permissions.md#containers).
+**The Containers page is empty.** Docker isn't installed, or your user [may not use it](permissions.md#on-the-screen).
 
 **No TVs or speakers.** They have to be on the same network, and the firewall has to let UDP port 5353 in.
 

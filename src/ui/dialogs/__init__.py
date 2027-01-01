@@ -19,6 +19,7 @@ from .news import NewsDetailDialog
 from .orders import OrderDialog, OrdersDialog
 from .own import OwnPageDialog, UsageDialog, WidgetDialog
 from .pairing import PairingDialog
+from .permissions import PermissionsDialog
 from .photo import PhotoDialog
 from .process import ProcessDetailDialog
 from .reminders import LaterDialog, ReminderDialog, RemindersDialog
@@ -57,6 +58,7 @@ __all__ = [
     'OrdersDialog',
     'OwnPageDialog',
     'PairingDialog',
+    'PermissionsDialog',
     'PhotoDialog',
     'PlaceDialog',
     'ProcessDetailDialog',

@@ -499,14 +499,14 @@ class TestSystemControl(unittest.TestCase):
         for action, command in ((self.sc.reboot, 'reboot'), (self.sc.shutdown, 'shutdown now')):
             self.run.reset_mock()
             self.assertTrue(action()[0])
-            self.assertEqual(self.commands(), [['sudo', *command.split()]])
+            self.assertEqual(self.commands(), [['sudo', '-n', *command.split()]])
 
     def test_the_network_goes_by_another_name_on_each_system(self):
         for active, name in (('NetworkManager', 'NetworkManager'), ('systemd-networkd', 'systemd-networkd'), ('', 'networking')):
             self.run.side_effect = lambda command, active=active, **_: MagicMock(
                 returncode=0 if command[0] == 'sudo' or command[-1] == active else 3)
             self.assertTrue(self.sc.restart_networking()[0])
-            self.assertEqual(self.commands()[-1], ['sudo', 'systemctl', 'restart', name])
+            self.assertEqual(self.commands()[-1], ['sudo', '-n', 'systemctl', 'restart', name])
 
     @patch('shutil.which', return_value=None)
     def test_no_updates_without_apt(self, _which):
@@ -516,7 +516,7 @@ class TestSystemControl(unittest.TestCase):
     @patch('shutil.which', return_value='/usr/bin/apt-get')
     def test_update_fetches_the_lists_first(self, _which):
         self.assertEqual(self.sc.update_system(), (True, "Updates installed"))
-        self.assertEqual(self.commands(), [['sudo', 'apt-get', 'update'], ['sudo', 'apt-get', 'upgrade', '-y']])
+        self.assertEqual(self.commands(), [['sudo', '-n', 'apt-get', 'update'], ['sudo', '-n', 'apt-get', 'upgrade', '-y']])
 
     def test_what_went_wrong(self):
         for error, text in ((subprocess.TimeoutExpired('reboot', 10), "Reboot timed out"),
@@ -524,12 +524,14 @@ class TestSystemControl(unittest.TestCase):
             self.run.side_effect = error
             self.assertEqual(self.sc.reboot(), (False, text))
 
-    def test_nothing_runs_without_sudo(self):
-        self.run.return_value.returncode = 1
-        control = SystemControl()
-        self.run.reset_mock()
-        self.assertFalse(control.reboot()[0])
-        self.run.assert_not_called()
+    def test_nothing_runs_that_is_not_allowed(self):
+        """Nor half of it: the lists are only fetched when installing may follow."""
+        with patch('permissions._ask_sudo', return_value="    (root) NOPASSWD: /usr/bin/apt-get update\n"), patch('shutil.which', return_value="x"):
+            for action in (self.sc.reboot, self.sc.update_system):
+                worked, said = action()
+                self.assertFalse(worked)
+                self.assertIn("isn't allowed yet", said)
+        self.assertEqual(self.commands(), [])
 
 
 class TestSpeedtest(unittest.TestCase):
@@ -641,7 +643,7 @@ class TestNetworkMonitor(unittest.TestCase):
     def test_restart_service(self, mock_run):
         mock_run.return_value = MagicMock(returncode=0)
         self.assertTrue(self.nm.restart_service('docker'))
-        self.assertEqual(mock_run.call_args.args[0], ['sudo', 'systemctl', 'restart', 'docker'])
+        self.assertEqual(mock_run.call_args.args[0], ['sudo', '-n', 'systemctl', 'restart', 'docker'])
         mock_run.return_value = MagicMock(returncode=1, stderr="no")
         self.assertFalse(self.nm.restart_service('docker'))
         mock_run.side_effect = subprocess.TimeoutExpired('systemctl', 30)

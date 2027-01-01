@@ -188,7 +188,7 @@ class TestSteps:
         offers.containers = list
         offers.checks = lambda: checkup(False, False, [], which=lambda name: name, exists=lambda _: True)
         sheet = at(offers, SERVER)
-        assert "usermod -aG docker" in texts(sheet.step) and "permissions.md" in texts(sheet.step) and sheet.next.text() == "Next"
+        assert "What it may do" in texts(sheet.step) and sheet.step.allow is not None and sheet.next.text() == "Next"
 
     def test_pages(self, qapp, offers):
         sheet = at(offers, PAGES)

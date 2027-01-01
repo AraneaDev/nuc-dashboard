@@ -16,12 +16,14 @@ import time
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 
+from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 
 import agents
 import lines
+import permissions
 from agents import installed as installed_agents
 from approved import Approvals, Ask
 from assistant import Assistant
@@ -41,6 +43,7 @@ from desk import Desk
 from files import FOLDER, kept
 from hearing import Hearing
 from lock import PinStore
+from logic import probes
 from logic.coins import coins
 from logic.docker import DockerManager
 from logic.external import InfoManager, find_places, place_of
@@ -108,6 +111,7 @@ from ui.dialogs import (
     NoteDialog,
     Offers,
     OwnPageDialog,
+    PermissionsDialog,
     PhotoDialog,
     PlaceDialog,
     ProcessDetailDialog,
@@ -197,6 +201,7 @@ class DashboardApp(QMainWindow):
         self.net_mon = NetworkMonitor()
         self.info_mgr = InfoManager()
         self.sys_control = SystemControl()
+        self.rights: permissions.State | None = None        # What it may do as root, once that was looked up
         self.db = DatabaseManager()
         self.pin = PinStore()
         self.away = Away()
@@ -386,6 +391,7 @@ class DashboardApp(QMainWindow):
         self.logs_page.entry_requested.connect(lambda title, text: LogDialog(title, text, self).exec())
 
         self.controls_page = ControlsPage()
+        self.controls_page.allowed = self.allowed
         self.controls_page.restart_docker_requested.connect(self.restart_docker)
         self.controls_page.update_requested.connect(self.start_system_update)
         self.controls_page.settings_requested.connect(self.show_settings)
@@ -976,7 +982,68 @@ class DashboardApp(QMainWindow):
 
     def checkup(self) -> list[Check]:
         """What this machine offers."""
-        return checkup(self.docker_mgr.available, self.sys_control.available, [agent.name for agent in self.chat.agents.values()])
+        return checkup(self.docker_mgr.available, bool(self.rights and self.rights.may('power')), [agent.name for agent in self.chat.agents.values()])
+
+    # ------------------------------------------------------------------ what it may do as root
+    def _needs(self) -> permissions.Needs:
+        """The names that go in the file for sudo. Asks programs, so not on the screen's thread."""
+        watched = self.config.get_nested('services', 'check_list') or \
+            [name for name in (self._last_data or {}).get('services') or {} if name != 'database']
+        names = [name for name in dict.fromkeys([*watched, 'docker', self.sys_control.network_service()]) if self.net_mon.is_installed(name)]
+        try:
+            return permissions.Needs(names, probes.disks())
+        except probes.Failed:
+            return permissions.Needs(names)
+
+    def _look_at_rights(self, then=None):
+        """See what is allowed now. then: gets the State."""
+        def got(state):
+            self._got_rights(state)
+            if then:
+                then(state)
+        self._load(lambda: permissions.look(self._needs()), got)
+
+    def _got_rights(self, state: permissions.State):
+        self.rights = state
+        self.controls_page.show_rights(state.may)
+
+    def allowed(self, kind: str) -> bool:
+        """Whether this may be done. Opens the sheet to allow it when it may not; until it was looked up, trying is fine."""
+        if self.rights and not self.rights.may(kind):
+            self.show_permissions(kind)
+        return self.rights is None or self.rights.may(kind)
+
+    def show_permissions(self, wanted: str | None = None):
+        """The sheet with what the dashboard may do as root. wanted: one of permissions.KINDS."""
+        sheet = PermissionsDialog(self.rights or permissions.State(), self.change_rights, self, wanted)
+
+        def fresh(state):       # Someone may have changed the file by hand. Not under somebody's finger
+            if not sip.isdeleted(sheet) and not sheet.touched:
+                sheet.show_state(state)
+        self._look_at_rights(fresh)
+        sheet.exec()
+
+    def change_rights(self, kinds: set[str], password: str, replace: bool, then):
+        """Allow exactly these kinds. then: gets the new State, or the NotAllowed that says why not."""
+        before = self.rights or permissions.State()
+
+        def change():
+            try:
+                needs = self._needs()
+                permissions.allow(kinds, needs, password, before, replace)
+                return permissions.look(needs)
+            except permissions.NotAllowed as e:
+                return e
+            except Exception as e:      # Its text may hold what was typed
+                logger.error(f"Changing what the dashboard may do failed: {type(e).__name__}")
+                return permissions.NotAllowed("That went wrong. Nothing was changed.")
+
+        def done(answer):
+            if isinstance(answer, permissions.State):
+                self._got_rights(answer)
+                self.tell("Reboot this machine, then the containers show" if answer.waiting else "Changed what the dashboard may do")
+            then(answer)
+        self._load(change, done)
 
     def _welcome(self):
         """The first start, and going on with it. Someone who already chose a place without it knows their way around."""
@@ -1003,7 +1070,7 @@ class DashboardApp(QMainWindow):
             config=self.config, book=self.book, pairing=self.bridge.pairing, pin=self.pin, checks=self.checkup,
             containers=lambda: (self._last_data or {}).get('containers') or [], choose_place=self.choose_place, address=home_address,
             phones_ready=lambda: os.path.exists(kept("certs", "cert.pem")), make_certificate=self.make_certificate,
-            making=lambda: self.making_certificate), self, at)
+            allow=self.show_permissions, making=lambda: self.making_certificate), self, at)
         sheet.moved.connect(self.config.save)
         sheet.changed.connect(self._keep_setup)
         self.data_shown.connect(sheet.refresh)
@@ -1103,6 +1170,7 @@ class DashboardApp(QMainWindow):
         dialog.voice_wanted.connect(self.show_voice)
         dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
+        dialog.rights_wanted.connect(self.show_permissions)
         dialog.setup_wanted.connect(lambda: QTimer.singleShot(0, self.set_up_again))
         dialog.settings_saved.connect(self.on_settings_saved)
         dialog.exec()
@@ -1237,6 +1305,7 @@ class DashboardApp(QMainWindow):
             self.tell("Your internet address changed. Phones need a new code to connect from outside.", alarm=True)
         if first:
             self.boot.finish()
+            self._look_at_rights()
             QTimer.singleShot(600, self._welcome)
             self._cold = list(self.stack.order)
             self.warm_timer.start(1500)

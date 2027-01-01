@@ -5,6 +5,7 @@ import pytest
 
 import permissions
 from permissions import Needs, NotAllowed, SomebodysOwn, State, allow, commands, listed, look, text_of
+from permissions import _sudo as real_sudo
 
 NEEDS = Needs(["ssh", "docker"], ["sda"])
 PASSWORD = "correct horse"
@@ -78,6 +79,9 @@ class TestReading:
         assert state(groups=(True, False)).waiting and not state(groups=(True, False)).may('docker')
         assert state(groups=(True, True)).may('docker')
 
+    def test_and_so_does_taking_it_back(self):
+        assert state(groups=(False, True)) == State(leaving=True)
+
 
 class TestAsking:
     def ask(self, code=0, **more):
@@ -92,7 +96,7 @@ class TestAsking:
     def test_it_only_goes_to_the_input_of_sudo(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(permissions.subprocess, 'run', lambda command, **more: seen.update(more, command=command) or subprocess.CompletedProcess(command, 0))
-        assert permissions._sudo(["text", "", "", "you"], PASSWORD) == 0
+        assert real_sudo(["text", "", "", "you"], PASSWORD) == 0
         assert seen['input'] == f"{PASSWORD}\n".encode() and seen['stdout'] == seen['stderr'] == subprocess.DEVNULL
         assert PASSWORD not in str(seen['command']) + str(seen['env']) and seen['command'][:2] == ['sudo', '-k']
 

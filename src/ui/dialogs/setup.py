@@ -51,6 +51,7 @@ class Offers:
     address: Callable[[], str]              # Of this machine, for phones
     phones_ready: Callable[[], bool]        # Whether there is a certificate
     make_certificate: Callable[[Callable[[bool], None]], None]      # Says afterwards whether it worked; while one is made it waits along
+    allow: Callable[[], None] = lambda: None                        # Opens the sheet with what it may do as root
     making: Callable[[], bool] = lambda: False                      # Whether one is being made
     picked: list | None = None              # Containers chosen on this sheet, in order
     rest: list = field(default_factory=list)        # The others that had a place already
@@ -308,13 +309,21 @@ class ServerStep(Step):
             self._right.addWidget(lbl(check.name, "text", "paper"))
             self._right.addWidget(_wrapped(check.words))
             self._right.addSpacing(10)
-        if docker and not docker.there:
-            self._right.addWidget(_wrapped("More about each is in docs/help/permissions.md."))
+        self.allow = None
+        if any(c and not c.there for c in (docker, checks.get('sudo'))):
+            self.allow = button("Choose what it may do")
+            self.allow.clicked.connect(self._allow)
+            self._right.addWidget(self.allow)
         self._right.addStretch()
 
     @property
     def chosen(self) -> bool:
         return not self.chips or any(c.isChecked() for c in self.chips.values())
+
+    def _allow(self):
+        self.offers.allow()
+        if not sip.isdeleted(self):
+            self.refresh()
 
     def _pick(self, name: str):
         picked = [n for n in self.offers.picked if n != name] + [name] * self.chips[name].isChecked()

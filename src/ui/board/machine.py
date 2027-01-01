@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 from .controls import Tile
 from .kit import SIDE, lbl, set_tone, updates_text
 
+KIND = {'update': 'updates', 'docker': 'services', 'reboot': 'power', 'shutdown': 'power'}     # What each tile needs
+
 
 class ControlsPage(QWidget):
     """Six tiles under one large line about the updates."""
@@ -22,6 +24,7 @@ class ControlsPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._updates = {}
+        self.allowed = lambda kind: True        # The window asks to allow it first, and says whether that happened
         root = QVBoxLayout(self)
         root.setContentsMargins(SIDE, 22, SIDE, 40)
         root.setSpacing(26)
@@ -41,12 +44,22 @@ class ControlsPage(QWidget):
             tile = self.tiles[key] = Tile(sign, text, detail=detail, tone=tone, height=190)
             tile.clicked.connect(lambda _=False, do=press: do())
             grid.addWidget(tile, i // 3, i % 3)
+        self._details = {key: tile.detail for key, tile in self.tiles.items()}
         root.addLayout(grid)
         root.addStretch()
 
     # -- questions -----------------------------------------------------------
-    def _ask(self, wanted, title, body, action, destructive=False):
-        """Emits the signal `wanted` after a yes."""
+    def show_rights(self, may):
+        """may(kind): whether that is allowed now."""
+        for key, kind in KIND.items():
+            tile = self.tiles[key]
+            tile.detail = self._details[key] if may(kind) else "Not allowed yet"
+            tile.update()
+
+    def _ask(self, wanted, title, body, action, destructive=False, kind=None):
+        """Emits the signal `wanted` after a yes. kind: what has to be allowed for it."""
+        if kind and not self.allowed(kind):
+            return
         from ui.dialogs.confirm import ask  # The dialogs are built from this package
         if ask(title, body, action, self.window(), destructive):
             wanted.emit()
@@ -54,13 +67,13 @@ class ControlsPage(QWidget):
     def _confirm_docker(self):
         self._ask(self.restart_docker_requested, "Restart Docker?",
                   "Every container stops and starts again. Sites and services "
-                  "are unavailable for a minute or so.", "Restart Docker")
+                  "are unavailable for a minute or so.", "Restart Docker", kind='services')
 
     def _confirm_update(self):
         count = self._updates.get('count')
         what = f"Installs {count} update{'s' if count != 1 else ''}" if count else "Runs apt upgrade"
         self._ask(self.update_requested, "Install system updates?",
-                  f"{what} in the background. The dashboard keeps running while it works.", "Install updates")
+                  f"{what} in the background. The dashboard keeps running while it works.", "Install updates", kind='updates')
 
     def _confirm_restart(self):
         self._ask(self.restart_app_requested, "Restart the dashboard?",
@@ -68,11 +81,11 @@ class ControlsPage(QWidget):
 
     def _confirm_reboot(self):
         self._ask(self.reboot_requested, "Reboot the server?",
-                  "Everything on this machine goes offline for a few minutes, including all containers.", "Reboot now", True)
+                  "Everything on this machine goes offline for a few minutes, including all containers.", "Reboot now", True, 'power')
 
     def _confirm_shutdown(self):
         self._ask(self.shutdown_requested, "Shut down the server?",
-                  "It stays off until someone presses its power button.", "Shut down", True)
+                  "It stays off until someone presses its power button.", "Shut down", True, 'power')
 
     # -- data ----------------------------------------------------------------
     def update_data(self, data: dict):

@@ -205,7 +205,7 @@ class TestOtherMachines:
         assert not any(c.there for c in found.values())
         assert "isn't installed" in found['docker'].words and "make-certs" in found['phone'].words
         found = {c.key: c for c in checkup(False, True, ["Claude"], which=lambda name: f"/bin/{name}", exists=lambda _: True)}
-        assert "usermod" in found['docker'].words and found['agents'].words == "Claude"
+        assert "What it may do" in found['docker'].words and found['agents'].words == "Claude"
         assert found['sudo'].there and found['phone'].there and found['apt'].there
 
     @pytest.mark.parametrize("size, scale", [((1280, 720), 1), ((1920, 1080), 1.5), ((1024, 600), 0.8), ((1280, 800), 1), ((3840, 2160), 3)])

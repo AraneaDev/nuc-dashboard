@@ -51,6 +51,11 @@ class SystemControlDialog(TouchDialog):
         gate = getattr(self.parent(), 'pin_given', None)
         return gate() if gate else True
 
+    def _may(self, kind: str) -> bool:
+        """Whether it is allowed, after asking to allow it when it isn't."""
+        gate = getattr(self.parent(), 'allowed', None)
+        return gate(kind) if gate else True
+
     def _run(self, func, message):
         """Do it in the background when the dashboard can, so the screen doesn't freeze."""
         self.accept()
@@ -62,13 +67,13 @@ class SystemControlDialog(TouchDialog):
 
     def reboot(self):
         """After a yes, and the PIN when there is one."""
-        if ask("Reboot the server?", "Everything on this machine goes offline for a few minutes, "
+        if self._may('power') and ask("Reboot the server?", "Everything on this machine goes offline for a few minutes, "
                "including all containers.", "Reboot now", self) and self._allowed():
             self._run(self.sc.reboot, "Rebooting…")
 
     def shutdown(self):
         """After a yes, and the PIN when there is one."""
-        if ask("Shut down the server?", "It stays off until someone presses its power button.", "Shut down", self) and self._allowed():
+        if self._may('power') and ask("Shut down the server?", "It stays off until someone presses its power button.", "Shut down", self) and self._allowed():
             self._run(self.sc.shutdown, "Shutting down…")
 
     def restart_net(self):

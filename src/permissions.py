@@ -16,6 +16,7 @@ MARK = "# Written by NUC Dashboard. Change it in Settings, Lock, What it may do.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9@_.-]{0,99}")       # Of a service or a drive: nothing that means something to sudo
 DIRS = ('/usr/sbin', '/usr/bin', '/sbin', '/bin')
 WAIT_S = 60
+NOT_YET = "isn't allowed yet. Settings, Lock, What it may do."
 KINDS = ('power', 'updates', 'services', 'drives', 'docker')
 
 # Runs as root: $1 is what the file should say (empty: no file), $2 whether one of somebody's own may go, $3 and $4 the group change
@@ -66,7 +67,9 @@ class State:
     everything: bool = False                # Full sudo without a password: nothing to give or take
     kinds: frozenset = frozenset()          # Allowed as a whole
     partly: frozenset = frozenset()         # Something was added since: a service to watch, a drive
+    missing: frozenset = frozenset()        # This system has no such thing
     waiting: bool = False                   # In the group for Docker, but only after a restart of the machine
+    leaving: bool = False                   # Taken out of that group, which counts after a restart too
 
     def may(self, kind: str) -> bool:
         """Whether a button of this kind works."""
@@ -147,30 +150,40 @@ def _ask_sudo() -> str:
         return ""
 
 
-def _groups() -> tuple[bool, bool]:
-    """Whether this user is in the group for Docker, and whether this program is already."""
+def _groups() -> tuple[bool, bool] | None:
+    """Whether this user is in the group for Docker, and whether this program is already. None without such a group."""
     import grp
     try:
         group = grp.getgrnam('docker')
     except KeyError:
-        return False, False
+        return None
     return pwd.getpwuid(os.getuid()).pw_name in group.gr_mem, group.gr_gid in os.getgroups()
 
 
-def look(needs: Needs, ask: Callable[[], str] = _ask_sudo, groups: Callable[[], tuple[bool, bool]] = _groups,
+def look(needs: Needs, ask: Callable[[], str] = _ask_sudo, groups: Callable[[], tuple[bool, bool] | None] = _groups,
          find: Callable[[str], str | None] = where) -> State:
     """What is allowed now. Asks sudo, so not on the screen's thread."""
     everything, allowed = listed(ask())
-    member, active = groups()
-    kinds, partly = {'docker'} if active else set(), set()
+    group = groups()
+    member, active = group or (False, False)
+    kinds, partly, missing = {'docker'} if member and active else set(), set(), set() if group else {'docker'}
     for kind in KINDS[:-1]:
         wanted = commands(kind, needs, find)
         there = [covers(allowed, c) for c in wanted]
-        if wanted and all(there):
+        if not wanted:
+            missing.add(kind)
+        elif all(there):
             kinds.add(kind)
         elif any(there):
             partly.add(kind)
-    return State(everything, frozenset(kinds), frozenset(partly), member and not active)
+    return State(everything, frozenset(kinds), frozenset(partly), frozenset(missing), member and not active, active and not member)
+
+
+def allowed(command: list[str]) -> bool:
+    """Whether this may run as root now, without a password. Asks sudo each time, as somebody may have changed it by hand."""
+    path = where(command[0]) or command[0]
+    everything, found = listed(_ask_sudo())
+    return everything or covers(found, " ".join([path, *(command[1:] or ['""'])]))
 
 
 def _sudo(arguments: list[str], password: str) -> int:
@@ -181,7 +194,7 @@ def _sudo(arguments: list[str], password: str) -> int:
 
 
 def allow(kinds: Iterable[str], needs: Needs, password: str, before: State, replace: bool = False,
-          run: Callable[[list[str], str], int] = _sudo, find: Callable[[str], str | None] = where):
+          run: Callable[[list[str], str], int] | None = None, find: Callable[[str], str | None] = where):
     """Make exactly these kinds allowed. Raises NotAllowed, and then everything is as it was."""
     if before.everything:
         raise NotAllowed("This user may do everything already. There is nothing to change here.")
@@ -193,7 +206,7 @@ def allow(kinds: Iterable[str], needs: Needs, password: str, before: State, repl
     member = 'docker' in before.kinds or before.waiting
     group = 'add' if 'docker' in kinds and not member else 'drop' if member and 'docker' not in kinds else ""
     try:
-        code = run([text_of(kinds, needs, user.pw_uid, find), 'replace' if replace else "", group, user.pw_name], password)
+        code = (run or _sudo)([text_of(kinds, needs, user.pw_uid, find), 'replace' if replace else "", group, user.pw_name], password)
     except subprocess.TimeoutExpired:
         raise NotAllowed("That took too long. Try it again.") from None        # The exception itself holds what was sent
     except OSError as e:

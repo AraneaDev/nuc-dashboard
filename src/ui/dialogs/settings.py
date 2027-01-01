@@ -44,6 +44,7 @@ class SettingsDialog(TouchDialog):
     voice_wanted = pyqtSignal()         # What it says aloud, and how
     music_wanted = pyqtSignal()         # People's own music and its folders
     away_wanted = pyqtSignal()          # Phones away from home
+    rights_wanted = pyqtSignal()        # What it may do as root
     setup_wanted = pyqtSignal()         # The steps of the first start; this sheet has closed then
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
 
@@ -320,6 +321,15 @@ class SettingsDialog(TouchDialog):
             row.addWidget(b)
         row.addStretch()
         v.addLayout(row)
+        v.addSpacing(20)
+        v.addWidget(lbl("What it may do", "title"))
+        note = lbl("Reboot, install updates, restart services, ask drives how they are, and use Docker. Allow each by itself.", "meta")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        self.rights = button("Choose")
+        self.rights.setMinimumWidth(200)
+        self.rights.clicked.connect(self.rights_wanted.emit)
+        v.addWidget(self.rights, 0, Qt.AlignmentFlag.AlignLeft)
         v.addStretch()
         self._show_pin()
         return page

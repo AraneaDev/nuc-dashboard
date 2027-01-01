@@ -12,6 +12,8 @@ from typing import Any
 import psutil
 import requests
 
+import permissions
+
 logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = 3
@@ -204,10 +206,13 @@ class NetworkMonitor:
             logger.error(f"No journal of {service_name}: {type(e).__name__}")
             return ""
 
-    def restart_service(self, service_name: str) -> bool:
-        """Needs sudo without a password."""
+    def restart_service(self, service_name: str) -> bool | tuple[bool, str]:
+        """Whether it worked; with what to say when it isn't allowed."""
+        command = ['systemctl', 'restart', service_name]
+        if not permissions.allowed(command):
+            return False, f"Restarting {service_name} {permissions.NOT_YET}"
         try:
-            result = subprocess.run(['sudo', 'systemctl', 'restart', service_name], capture_output=True, text=True, timeout=30)
+            result = subprocess.run(['sudo', '-n', *command], capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as e:
             logger.error(f"Error restarting service {service_name}: {e}")
             return False

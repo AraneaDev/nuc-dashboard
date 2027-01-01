@@ -57,6 +57,7 @@ src/
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
 ├── views.py             # Views: checking a page described in JSON, giving its blocks a place
 ├── sandbox.py           # A closed box for one line of shell
+├── permissions.py       # What may run as root: the file for sudo, asking for it with a password, and reading what is allowed
 ├── approved.py          # Which commands a person said yes to, and which folders one may never read
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
 ├── orders.py            # Standing orders: the rule, judging it on a snapshot, and what went off
@@ -141,6 +142,7 @@ scripts/
 ├── listen.py            # Sound to text, in a process of its own (hearing.py starts it)
 ├── screenshots.py       # The pictures in docs/images/, of the screen and the phone, with made-up data
 ├── check-doc-kit.mjs    # From the doc-kit: is the README whole, and do the texts follow its rules
+├── try-permissions.sh   # Tries permissions.py with the real sudo, in throwaway containers
 ├── compact-db.py        # Back up and thin out the database (dashboard stopped)
 └── make-certs.sh        # Local CA and certificate for the phone app
 ```
@@ -381,6 +383,13 @@ Between `night.start` and `night.end` the screen goes dark after `night.idle_min
 Home, due reminders and what went wrong and is over. Urgent alerts and reminders light it up for a moment (`flare`). A touch wakes it
 and opens the page of what is wrong. Over the lock screen it shows nothing personal.
 
+### What may run as root
+`permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
+user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
+`/etc/sudoers.d/nuc-dashboard` and has `visudo` check it. No wildcards, and a name only when `NAME` fits it. Something new that runs as root needs a place in `commands()`, asks
+`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `DashboardApp.allowed(kind)`. What is allowed comes from the list of `sudo -n -l`: with a command behind it,
+it also says yes to what still asks for a password. Tests never run `sudo`; `scripts/try-permissions.sh` tries the real one in containers, also Ubuntu's own (`sudo-rs`). Away from home needs full sudo.
+
 ### Other people's machines
 Nothing may be taken for granted: `SystemControl.available`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
 find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
@@ -539,6 +548,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_views.py`: Descriptions, places, drawing, the commands and what a button may do
 - `test_causes.py`: Folders that grow, the file about a problem, its answer, looking by itself, the sheet and the commands
 - `test_orders.py`: Standing orders, from the rule to the sheet, and that an agent doesn't learn what is private
+- `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
 - `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API
@@ -567,7 +577,6 @@ no brochure words. This tool has no page on aranea.dev, on purpose. A change of 
 release-please writes `CHANGELOG.md`, the tag and `src/version.py` from those titles, so none of them are changed by hand. `CONTRIBUTING.md` has the rest.
 
 ## Important Notes
-- Requires passwordless sudo for reboot/shutdown/update operations
 - Database uses WAL mode for concurrent access
 - All times are local timezone
 - Network speeds calculated from byte deltas between samples
