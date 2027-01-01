@@ -51,6 +51,11 @@ class SystemControlDialog(TouchDialog):
         gate = getattr(self.parent(), 'pin_given', None)
         return gate() if gate else True
 
+    def _may(self, kind: str, command: str = "") -> bool:
+        """Whether it is allowed, after asking to allow it when it isn't."""
+        gate = getattr(self.parent(), 'allowed', None)
+        return gate(kind, command) if gate else True
+
     def _run(self, func, message):
         """Do it in the background when the dashboard can, so the screen doesn't freeze."""
         self.accept()
@@ -62,23 +67,26 @@ class SystemControlDialog(TouchDialog):
 
     def reboot(self):
         """After a yes, and the PIN when there is one."""
-        if ask("Reboot the server?", "Everything on this machine goes offline for a few minutes, "
+        if self._may('power', "reboot") and ask("Reboot the server?", "Everything on this machine goes offline for a few minutes, "
                "including all containers.", "Reboot now", self) and self._allowed():
             self._run(self.sc.reboot, "Rebooting…")
 
     def shutdown(self):
         """After a yes, and the PIN when there is one."""
-        if ask("Shut down the server?", "It stays off until someone presses its power button.", "Shut down", self) and self._allowed():
+        if self._may('power', "shutdown now") and ask("Shut down the server?", "It stays off until someone presses its power button.",
+                                                             "Shut down", self) and self._allowed():
             self._run(self.sc.shutdown, "Shutting down…")
 
     def restart_net(self):
         """After a yes. Doesn't ask for the PIN."""
-        if ask("Restart networking?", "Connections to this machine drop for a few seconds.",
+        if self._may('services') and ask("Restart networking?", "Connections to this machine drop for a few seconds.",
                "Restart networking", self, destructive=False):
             self._run(self.sc.restart_networking, "Restarting networking…")
 
     def update_sys(self):
-        """Asks nothing: it runs in the background and says when it is done."""
+        """Asks nothing more once it is allowed: it runs in the background and says when it is done."""
+        if not self._may('updates'):
+            return
         self.accept()
         if hasattr(self.parent(), 'start_system_update'):
             self.parent().start_system_update()

@@ -19,13 +19,15 @@ ROWS = 4
 HEIGHT = ROWS * ROW + (ROWS - 1) * GAP + 2 * PAD
 
 # Keys with a name instead of a character, and their width in ordinary keys
-WIDE = {'shift': 1.5, 'erase': 1.5, 'signs': 1.5, 'letters': 1.5, 'space': 4.0, 'enter': 1.5, 'done': 1.6}
-NAMES = {'shift': "⇧", 'erase': "⌫", 'signs': "123", 'letters': "abc", 'space': "", 'enter': "↵", 'done': "Done",
+WIDE = {'shift': 1.5, 'erase': 1.5, 'signs': 1.5, 'letters': 1.5, 'more': 1.5, 'space': 4.0, 'enter': 1.5, 'done': 1.6}
+NAMES = {'shift': "⇧", 'erase': "⌫", 'signs': "123", 'letters': "abc", 'more': "[ $", 'space': "", 'enter': "↵", 'done': "Done",
          'left': "‹", 'right': "›"}
 LETTERS = [list("qwertyuiop"), list("asdfghjkl"), ['shift', *"zxcvbnm", 'erase'],
            ['signs', '/', 'left', 'space', 'right', '.', 'enter', 'done']]
 SIGNS = [list("1234567890"), list("-_/:;()&@\""), ['=', '+', '?', '!', '%', '#', "'", ',', '*', '~', 'erase'],
-         ['letters', '/', 'left', 'space', 'right', '.', 'enter', 'done']]
+         ['letters', 'more', 'left', 'space', 'right', '.', 'enter', 'done']]
+MORE = [list("1234567890"), list("[]{}<>^|\\`"), ['$', '€', '£', '§', '°', '•', '´', '¨', '…', '±', 'erase'],
+        ['letters', 'signs', 'left', 'space', 'right', '.', 'enter', 'done']]
 NUMBERS = [['1', '2', '3', 'erase'], ['4', '5', '6', 'left'], ['7', '8', '9', 'right'], ['-', '0', '.', 'done']]
 SPECIAL = {'erase': Qt.Key.Key_Backspace, 'enter': Qt.Key.Key_Return, 'left': Qt.Key.Key_Left, 'right': Qt.Key.Key_Right}
 REPEATS = ('erase', 'left', 'right')
@@ -169,8 +171,8 @@ class Keyboard(QWidget):
             self.close_keys()
         elif key == 'shift':
             self._shift = not self._shift
-        elif key in ('signs', 'letters'):
-            self._layout = SIGNS if key == 'signs' else LETTERS
+        elif key in ('signs', 'letters', 'more'):
+            self._layout = {'signs': SIGNS, 'letters': LETTERS, 'more': MORE}[key]
             self._lay_out()
         elif key == 'enter' and isinstance(self.field, QLineEdit):
             field = self.field

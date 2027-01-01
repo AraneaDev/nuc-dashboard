@@ -8,10 +8,15 @@ import json
 import re
 import subprocess
 
+import permissions
+
 from .network import ON_DEMAND
 
 COLDEST = -50        # Degrees; a sensor that says less isn't connected
 LOGINS = 8
+
+
+ASK_DRIVE = ('-H', '-A', '-j')
 
 
 class Failed(Exception):
@@ -82,17 +87,24 @@ def sensors() -> dict[str, float]:
     return found
 
 
-def drives() -> list[str]:
-    """The disks in this machine, if it may ask them how they are."""
-    run(['sudo', '-n', 'smartctl', '--version'])
+def disks() -> list[str]:
+    """The disks in this machine."""
     listed = _parsed(run(['lsblk', '-d', '-J', '-o', 'NAME,TYPE'])).get('blockdevices') or []
     return sorted(d['name'] for d in listed if d.get('type') == 'disk')
+
+
+def drives() -> list[str]:
+    """The ones it may ask how they are."""
+    found = [name for name in disks() if permissions.allowed(['smartctl', *ASK_DRIVE, f'/dev/{name}'])]
+    if not found:
+        raise Failed("smartctl")
+    return found
 
 
 def drive(name: str) -> tuple[bool, int | None]:
     """Whether a drive calls itself healthy, and how much of it is worn, if it says so."""
     # It ends with an error for the smallest remark, so only its answer counts
-    found = _parsed(run(['sudo', '-n', 'smartctl', '-H', '-A', '-j', f'/dev/{name}'], strict=False))
+    found = _parsed(run(['sudo', '-n', 'smartctl', *ASK_DRIVE, f'/dev/{name}'], strict=False))
     passed = (found.get('smart_status') or {}).get('passed')
     if passed is None:
         raise Failed("smartctl")

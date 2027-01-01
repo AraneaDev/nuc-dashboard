@@ -6,7 +6,7 @@ The first start asks six things, one at a time. You can skip each of them, and w
 
 1. **Getting around.** Try the gestures on the field at the right. Nothing happens there.
 2. **Your place,** for the weather, and Celsius or Fahrenheit.
-3. **Your server.** Tap the containers that should come first. Beside them stands what this machine still misses; [Allow it more](../help/permissions.md) says how to add it.
+3. **Your server.** Tap the containers that should come first. Beside them stands what this machine still misses; **Choose what it may do** lets it reboot, install updates and use Docker, [each by itself](../help/permissions.md).
 4. **The pages** you want to see. What you turn off leaves the bar.
 5. **Your phone.** Scan the code and [pair it](../use/phone.md#pair-a-phone).
 6. **A PIN,** when others can reach the screen.

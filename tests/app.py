@@ -29,7 +29,7 @@ class Worker(QObject):
 
     def __init__(self, *_args, parent=None, **_kwargs):
         super().__init__(parent)
-        self.running = True
+        self.running, self.probes = True, MagicMock()
 
     def start(self): pass
     def wait(self, _ms): return True
@@ -125,7 +125,9 @@ def make_app(tmp_path):
     OPEN.append(app)
     app.night.is_dark = lambda: app.night._asked      # Whatever the clock says while the tests run
     app.remote_page._logos.get = app.remote_page._covers.get = app.news_page._pictures.get = lambda url: None
+    app._welcome = lambda: None                        # It waits a moment, and would open over the test that comes after this one
     app.update_ui(snapshot())
+    del app._welcome
     app.boot.hide()
     QApplication.processEvents()
     return app

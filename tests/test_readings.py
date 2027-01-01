@@ -101,6 +101,8 @@ class Machine:
 def machine(monkeypatch):
     machine = Machine()
     monkeypatch.setattr(probes, 'run', machine)
+    monkeypatch.setattr('permissions.where', lambda name: f"/usr/sbin/{name}")         # Also on a machine that has none of them
+    monkeypatch.setattr('permissions._ask_sudo', lambda: "" if 'sudo' in machine.missing else "    (ALL) NOPASSWD: ALL\n")
     return machine
 
 
@@ -135,6 +137,22 @@ def test_services_sensors_and_drives(machine):
     there = offered(data)
     assert there['service'][1] == ['backup', 'db', 'ssh'] and there['sensor'][1] == ["coretemp-isa-0000 Core 0"]
     assert there['drive'][1] == ['nvme0n1'] and problem("logins", data) is None and problem("logins ada", data)
+
+
+def test_something_allowed_later_is_found(machine):
+    machine.missing = {'sudo'}
+    found = Probes(now=lambda: clock[0])
+    clock = [0.0]
+    for at in range(0, 2000, 100):
+        clock[0] = at
+        found.refresh(set())
+        time.sleep(0.005)
+    wait_for(lambda: found.there is not None and not found._began)
+    assert 'drive' not in found.there and 'drive' not in found._kinds
+    machine.missing = set()
+    found.look_again()
+    found.refresh(set())
+    wait_for(lambda: 'drive' in found.there)
 
 
 def test_a_drive_that_fails(machine):

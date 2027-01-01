@@ -14,6 +14,8 @@ from typing import Any
 
 import psutil
 
+import permissions
+
 logger = logging.getLogger(__name__)
 
 REBOOT_FLAG = '/var/run/reboot-required'  # Written by Ubuntu's packages
@@ -262,32 +264,15 @@ def _journal_text(value) -> str:
 
 
 class SystemControl:
-    """What needs sudo without a password. Every method gives (it worked, what to tell the person)."""
-
-    def __init__(self):
-        self._sudo_available = self._check_sudo()
-        if not self._sudo_available:
-            logger.warning("Passwordless sudo not available - system commands may fail")
-
-    @property
-    def available(self) -> bool:
-        """Whether sudo works without a password."""
-        return self._sudo_available
-
-    @staticmethod
-    def _check_sudo() -> bool:
-        try:
-            return subprocess.run(['sudo', '-n', 'true'], capture_output=True, timeout=5).returncode == 0
-        except (subprocess.SubprocessError, OSError):
-            return False
+    """What runs as root. Every method gives (it worked, what to tell the person)."""
 
     def _run(self, what: str, done: str, *steps: tuple[list[str], int]) -> tuple[bool, str]:
         """Run commands one after the other. steps: each command without sudo, and the seconds it may take."""
-        if not self._sudo_available:
-            return False, f"{what} needs sudo without a password. docs/help/permissions.md says how."
+        if not all(permissions.allowed(command) for command, _ in steps):
+            return False, f"{what} {permissions.NOT_YET}"
         try:
             for command, seconds in steps:
-                subprocess.run(['sudo', *command], check=True, timeout=seconds, capture_output=True)
+                subprocess.run(['sudo', '-n', *command], check=True, timeout=seconds, capture_output=True)
         except subprocess.TimeoutExpired:
             logger.error(f"{what} timed out")
             return False, f"{what} timed out"
@@ -316,10 +301,10 @@ class SystemControl:
 
     def restart_networking(self) -> tuple[bool, str]:
         """Connections drop for a few seconds."""
-        return self._run("Network restart", "Network restarted", (['systemctl', 'restart', self._network_service()], 30))
+        return self._run("Network restart", "Network restarted", (['systemctl', 'restart', self.network_service()], 30))
 
     @staticmethod
-    def _network_service() -> str:
+    def network_service() -> str:
         """Which one this system uses: Ubuntu Desktop, Ubuntu Server and Debian each have their own."""
         for name in ('NetworkManager', 'systemd-networkd'):
             try:

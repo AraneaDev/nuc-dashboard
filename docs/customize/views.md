@@ -62,7 +62,7 @@ A reading is the name of something to show, such as `cpu`, `disk /` or `containe
 
 - The processor, memory, temperature, network, updates and disks
 - Containers, busy programs and system services
-- Temperature sensors, and how healthy your drives are. Sensors need `lm-sensors`, drives need `smartmontools` and [sudo without a password](../help/permissions.md)
+- Temperature sensors, and how healthy your drives are. Sensors need `lm-sensors`, drives need `smartmontools` and [your permission](../help/permissions.md#on-the-screen)
 - Prices of the coins you follow, the limits of your AI agents, and the websites you watch
 
 A chart over a day or a week begins empty for most readings: the dashboard starts to keep them when you put them on a chart. The processor, memory, temperature and network are there from the start.

@@ -41,7 +41,7 @@ Undo = namedtuple('Undo', "number what changes back asks", defaults=(None, False
 MOST_UNDO = 30
 LONGEST_LOGGED = 200        # Characters of a command
 # Settings an agent can't change by itself, as they send or tell things to others
-ASKS = ('voice.server', 'voice.appointments', 'assistant.logins')
+ASKS = ('voice.server', 'voice.appointments', 'assistant.logins', 'services.check_list')
 # What a button on a view may do. The ones that act on the server ask first, whoever made the button
 BUTTONS = ('page open', 'remote', 'music play', 'music shuffle', 'timer', 'dark', 'speedtest', 'briefing', 'container', 'service', 'cleanup')
 CONTAINER_ACTIONS, REMOTE_ACTIONS = ('start', 'stop', 'restart'), ('play-pause', 'next', 'previous', 'stop', 'volume', 'station')

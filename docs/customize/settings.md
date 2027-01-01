@@ -13,7 +13,7 @@ Pull down the shade and tap **Settings**. Nothing changes until you tap **Save c
 | **Data** | The place for the weather, Celsius or Fahrenheit, the coins, and the news feeds |
 | **Music** | The radio [stations](../use/media.md#choose-your-stations), and the folders with [your own music](../use/media.md#play-your-own-music) |
 | **Phones** | Paired phones, and use [away from home](../use/away.md) |
-| **Lock** | The PIN |
+| **Lock** | The PIN, and [what the dashboard may do](../help/permissions.md) on this machine |
 
 ## When you get an alert
 

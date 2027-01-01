@@ -64,6 +64,11 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr('attention.SETTLE_S', 0)        # A container that stops counts at once
     import folders  # Nor walk through its disks
     monkeypatch.setattr(folders, 'run', lambda command: (_ for _ in ()).throw(FileNotFoundError(command[0])))
+    import permissions  # Nor ask sudo, or change what it allows
+    full = permissions.State(everything=True)
+    monkeypatch.setattr(permissions, '_ask_sudo', lambda: "    (ALL : ALL) NOPASSWD: ALL\n")
+    monkeypatch.setattr(permissions, 'look', lambda *_, **_more: full)
+    monkeypatch.setattr(permissions, '_sudo', lambda *_: (_ for _ in ()).throw(FileNotFoundError('sudo')))
     import sandbox  # Nor run anything in the box, which test_sandbox.py does
     monkeypatch.setattr(sandbox, 'run', no_box)
     monkeypatch.setattr(sandbox, 'missing', lambda: "Not in tests.")

@@ -32,7 +32,7 @@ Stopped containers stand first. Tap one to restart it, stop it or read its logs:
 
 ![A container: its state, processor and memory, with buttons to restart it, stop it and read its logs](../images/container.webp)
 
-This page needs [access to Docker](../help/permissions.md#containers).
+This page needs [access to Docker](../help/permissions.md#on-the-screen).
 
 ## Network
 

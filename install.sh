@@ -104,7 +104,7 @@ if [ "$START" = yes ]; then
 else
     echo "Start it with ./run.sh, or in a window with ./run.sh --window"
 fi
-id -nG | tr ' ' '\n' | grep -qx docker || ! command -v docker >/dev/null \
-    || echo "To see your containers: sudo usermod -aG docker $USER, then restart the machine."
-sudo -n true 2>/dev/null \
-    || echo "Rebooting and installing updates from the screen need sudo without a password. docs/help/permissions.md says how, and what it means."
+# Docker, rebooting and the like: each is allowed by itself, on the screen
+if ! sudo -n true 2>/dev/null || { command -v docker >/dev/null && ! id -nG | tr ' ' '\n' | grep -qx docker; }; then
+    echo "What it may do on this machine (containers, reboot, updates): Settings, Lock, or docs/help/permissions.md"
+fi

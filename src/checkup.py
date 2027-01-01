@@ -21,12 +21,12 @@ class Check:
 
 
 def checkup(docker: bool, sudo: bool, agents: list[str], which=shutil.which, exists=os.path.exists) -> list[Check]:
-    """docker and sudo: whether they answered. agents: the names of the AI agents that were found."""
+    """docker and sudo: whether it answered, and whether it may reboot. agents: the names of the AI agents that were found."""
     phone = exists(kept("certs", "cert.pem"))
     if docker:
         containers = "Status, logs, start and stop"
     elif which('docker'):
-        containers = "Run “sudo usermod -aG docker $USER” and restart the machine."
+        containers = "Allow it in Settings, Lock, What it may do. Then reboot."
     else:
         containers = "Docker isn't installed, so that page stays empty."
     return [
@@ -34,7 +34,7 @@ def checkup(docker: bool, sudo: bool, agents: list[str], which=shutil.which, exi
         Check('phone', "Phone app", phone, "Ready to pair a phone" if phone else
               "Run scripts/make-certs.sh and restart the dashboard."),
         Check('sudo', "Reboot and updates", sudo, "Shut down, reboot, restart services" if sudo else
-              "Need sudo without a password; see docs/help/permissions.md."),
+              "Allow it in Settings, Lock, What it may do."),
         Check('apt', "Waiting updates", bool(which('apt-get')), "Counted every hour" if which('apt-get') else
               "Only counted on Ubuntu, Debian and others with apt."),
         Check('agents', "Assistant", bool(agents), ", ".join(agents) if agents else
