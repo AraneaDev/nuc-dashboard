@@ -210,6 +210,7 @@ class DashboardApp(QMainWindow):
         self.reminders = Reminders(before=lambda: value_of(self.config, 'reminders.before'), parent=self)
         self.boot.step(0.4, "Building the pages")
 
+        self._certificate_waits = []
         self.bridge = RemoteBridge()     # Pages and workers report to it, for the phones
         self.bridge.away, self.bridge.pin = self.away, self.pin
         self.bridge.pairing.removed = self._phone_removed
@@ -985,8 +986,8 @@ class DashboardApp(QMainWindow):
         went_on = isinstance(at, int)
         sheet = self.setup_sheet(at if went_on else 0)
         sheet.exec()
-        # Who closes it twice at the same step doesn't want it
-        if sheet.all_done or went_on and sheet.at == at:
+        # Who closes it twice at the same step doesn't want it. Still open means that the dashboard stops
+        if sheet.all_done or went_on and sheet.at == at and not sheet.is_open:
             self.config.set_nested('ui', 'welcomed', value=True)
         self.config.save()
 
@@ -1001,7 +1002,8 @@ class DashboardApp(QMainWindow):
         sheet = SetupDialog(Offers(
             config=self.config, book=self.book, pairing=self.bridge.pairing, pin=self.pin, checks=self.checkup,
             containers=lambda: (self._last_data or {}).get('containers') or [], choose_place=self.choose_place, address=home_address,
-            phones_ready=lambda: os.path.exists(kept("certs", "cert.pem")), make_certificate=self.make_certificate), self, at)
+            phones_ready=lambda: os.path.exists(kept("certs", "cert.pem")), make_certificate=self.make_certificate,
+            making=lambda: self.making_certificate), self, at)
         sheet.moved.connect(self.config.save)
         sheet.changed.connect(self._keep_setup)
         self.data_shown.connect(sheet.refresh)
@@ -1012,16 +1014,30 @@ class DashboardApp(QMainWindow):
         self.apply_settings()
 
     def make_certificate(self, then):
-        """For the phone app, which starts right after it. then: hears whether it worked."""
-        def made(_):
-            if not self.api_thread.isRunning():
-                self.api_thread.start()
-            then(True)
+        """For the phone app, which starts right after it. then: hears whether it worked. One at a time: two would mix their files."""
+        self._certificate_waits.append(then)
+        if len(self._certificate_waits) > 1:
+            return
 
-        def failed(error):
-            logger.error(f"No certificate: {error}")
-            then(False)
-        self._load(lambda: subprocess.run([CERTIFICATE_SCRIPT], check=True, capture_output=True, timeout=60), made, failed)
+        def over(worked: bool):
+            waiting, self._certificate_waits = self._certificate_waits, []
+            if worked and not self.api_thread.isRunning():
+                self.api_thread.start()
+            for tell in waiting:
+                tell(worked)
+
+        def run():
+            try:
+                subprocess.run([CERTIFICATE_SCRIPT], check=True, capture_output=True, timeout=60)
+            except subprocess.CalledProcessError as e:
+                logger.error(f"No certificate: {(e.stderr or b'').decode(errors='replace').strip()[-500:]}")
+                raise
+        self._load(run, lambda _: over(True), lambda _error: over(False))
+
+    @property
+    def making_certificate(self) -> bool:
+        """Whether that is going on now."""
+        return bool(self._certificate_waits)
 
     def show_system_detail(self, system_data):
         """system_data: what the System page shows; the rest comes from the last snapshot."""

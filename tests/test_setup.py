@@ -3,9 +3,9 @@ import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLabel, QPushButton
 
 import main
 import theme
@@ -117,12 +117,55 @@ class TestSteps:
         sheet.step.chips["web"].click()
         assert offers.config.get_nested('ui', 'containers') == ["db"]
 
-    def test_names_that_are_gone_stay_where_they_were(self, qapp, offers):
+    def test_names_that_are_gone_are_kept(self, qapp, offers):
         offers.config.set_nested('ui', 'containers', value=["old", "db"])
         sheet = at(offers, SERVER)
         assert sheet.step.chips["db"].isChecked()
         sheet.step.chips["web"].click()
-        assert offers.config.get_nested('ui', 'containers') == ["old", "db", "web"]
+        assert offers.config.get_nested('ui', 'containers') == ["db", "web", "old"]
+
+    def test_someone_who_ordered_them_all_by_hand_can_still_put_one_first(self, qapp, offers):
+        offers.containers = lambda: containers("a", "b", "c")
+        offers.config.set_nested('ui', 'containers', value=["a", "b", "c"])
+        sheet = at(offers, SERVER)
+        assert not any(c.isChecked() for c in sheet.step.chips.values())
+        sheet.step.chips["c"].click()
+        assert offers.config.get_nested('ui', 'containers') == ["c", "a", "b"]
+        sheet.step.chips["c"].click()
+        assert offers.config.get_nested('ui', 'containers') == ["a", "b", "c"]
+
+    def test_choosing_all_of_them_still_shows_after_going_back(self, qapp, offers):
+        sheet = at(offers, SERVER)
+        for name in ("web", "db"):
+            sheet.step.chips[name].click()
+        sheet.go(PLACE)
+        sheet.go(SERVER)
+        assert all(c.isChecked() for c in sheet.step.chips.values())
+
+    def test_what_the_chat_changes_underneath_shows(self, qapp, offers):
+        sheet = at(offers, PAGES)
+        offers.book.set_hidden('news', True)
+        offers.book.set_main('calendar')
+        sheet.follow()
+        assert not sheet.step.switches['news'].isChecked() and not sheet.step.switches['calendar'].isEnabled()
+
+    def test_its_own_change_does_not_build_it_again(self, qapp, offers):
+        sheet = at(offers, PAGES)
+        sheet.changed.connect(sheet.follow)     # As the window does
+        step = sheet.step
+        step.switches['news'].click()
+        assert sheet.step is step
+
+    def test_pulling_it_down_is_trying_that_and_not_closing(self, qapp, offers):
+        sheet = at(offers, GESTURES)
+        sheet.show()
+        sheet.dismiss()
+        assert sheet.is_open and 'pull' in sheet.step.tried
+        sheet.go(PLACE)
+        sheet.dismiss()
+        assert sheet.is_open            # A touch beside it shouldn't end the first start
+        sheet.close_button.click()
+        assert not sheet.is_open
 
     def test_docker_that_answers_later_fills_the_list(self, qapp, offers):
         offers.containers = list
@@ -164,6 +207,7 @@ class TestSteps:
         offers.pairing.names.append("Pixel")
         sheet.refresh()
         assert "Pixel" in texts(sheet.step) and sheet.next.text() == "Next"
+        assert "No phone" not in texts(sheet.step) and texts(sheet.step).count("Scan this") == 1       # The old words are gone
 
     def test_without_a_certificate_it_can_make_one(self, qapp, offers):
         ready, waiting = [False], []
@@ -174,22 +218,40 @@ class TestSteps:
         assert not sheet.step.make.isEnabled()
         waiting[0](False)
         assert sheet.step.make.isEnabled() and "log" in texts(sheet.step)
+        assert len([b for b in sheet.step.findChildren(QPushButton) if b.isVisibleTo(sheet.step)]) == 1
         sheet.step.make.click()
         ready[0] = True
         waiting[1](True)
         assert "192.168.1.50:8081" in texts(sheet.step)
 
-    def test_a_certificate_that_comes_after_closing_does_no_harm(self, qapp, offers):
+    def test_a_certificate_that_comes_after_leaving_the_step_does_no_harm(self, qapp, offers):
         waiting = []
         offers.phones_ready, offers.make_certificate = lambda: False, waiting.append
         sheet = at(offers, PHONE)
         sheet.step.make.click()
         sheet.go(PIN)
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)     # As the event loop does a moment later
         waiting[0](True)
+
+    def test_coming_back_while_it_is_made_waits_along(self, qapp, offers):
+        ready, waiting = [False], []
+        offers.phones_ready, offers.making, offers.make_certificate = lambda: ready[0], lambda: bool(waiting), waiting.append
+        sheet = at(offers, PHONE)
+        sheet.step.make.click()
+        sheet.go(PIN)
+        sheet.go(PHONE)
+        assert not sheet.step.make.isEnabled() and len(waiting) == 2
+        ready[0], told = True, waiting[1]
+        waiting.clear()
+        told(True)
+        assert "8081" in texts(sheet.step)
 
     def test_without_a_network_there_is_no_code(self, qapp, offers):
         offers.address = lambda: ""
-        assert "no network" in texts(at(offers, PHONE).step).lower()
+        for ready in (True, False):         # Nor a certificate to make, which needs the address
+            offers.phones_ready = lambda ready=ready: ready
+            sheet = at(offers, PHONE)
+            assert "no network" in texts(sheet.step).lower() and sheet.step.make is None
 
     def test_a_pin(self, qapp, offers):
         sheet = at(offers, PIN)
@@ -248,6 +310,8 @@ class TestSteps:
 class TestWindow:
     """When it opens, and what the window does with it."""
 
+    cut_off = False         # The dashboard stopped with the sheet open
+
     def opened(self, app, closes_at=None):
         """Let it open and close again: at a step, or finished. Gives the step it opened at, or None."""
         seen = []
@@ -258,6 +322,7 @@ class TestWindow:
                 sheet.all_done = True
             else:
                 sheet.go(closes_at)
+            sheet.is_open = self.cut_off
 
         with patch.object(SetupDialog, 'exec', run):
             app._welcome()
@@ -290,6 +355,13 @@ class TestWindow:
         assert self.opened(app, closes_at=GESTURES) == GESTURES
         assert self.opened(app) is None
 
+    def test_a_restart_is_not_closing_it(self, app):
+        self.fresh(app)
+        self.cut_off = True
+        for _ in range(3):
+            self.opened(app, closes_at=SERVER)
+        assert self.opened(app, closes_at=SERVER) == SERVER
+
     def test_a_step_that_makes_no_sense(self, app):
         self.fresh(app).config.set_nested('ui', 'setup', value="x")
         assert self.opened(app) == GESTURES
@@ -306,6 +378,12 @@ class TestWindow:
             app.set_up_again()
         assert shown == [GESTURES]
 
+    def test_a_phone_can_close_it(self, app):
+        sheet = app.setup_sheet(PLACE)
+        sheet.show()
+        app.phones.screen.do('close')
+        assert not sheet.is_open
+
     def test_a_certificate_starts_the_phone_app(self, app, monkeypatch):
         app._load = lambda fetch, then=None, failed=None: then(fetch())
         app.api_thread = MagicMock(isRunning=lambda: False)
@@ -314,7 +392,7 @@ class TestWindow:
         app.make_certificate(told.append)
         assert ran[0][0].endswith("make-certs.sh") and told == [True] and app.api_thread.start.called
 
-    def test_one_that_fails_is_told(self, app, monkeypatch):
+    def test_one_that_fails_is_told(self, app, monkeypatch, caplog):
         def load(fetch, then=None, failed=None):
             try:
                 then(fetch())
@@ -322,9 +400,18 @@ class TestWindow:
                 failed(str(e))
         app._load, told = load, []
         app.api_thread = MagicMock()
-        monkeypatch.setattr(main.subprocess, 'run', MagicMock(side_effect=subprocess.CalledProcessError(1, "x")))
+        monkeypatch.setattr(main.subprocess, 'run', MagicMock(side_effect=subprocess.CalledProcessError(1, "x", stderr=b"openssl: no room")))
         app.make_certificate(told.append)
-        assert told == [False] and not app.api_thread.start.called
+        assert told == [False] and not app.api_thread.start.called and "no room" in caplog.text and not app.making_certificate
+
+    def test_only_one_is_made_at_a_time(self, app):
+        started, told = [], []
+        app._load = lambda fetch, then=None, failed=None: started.append(then)
+        app.api_thread = MagicMock()
+        app.make_certificate(told.append)
+        app.make_certificate(told.append)
+        started[0](None)
+        assert len(started) == 1 and told == [True, True]
 
     def test_the_button_in_settings_closes_that_sheet_first(self, app, qtbot):
         from ui.dialogs import SettingsDialog

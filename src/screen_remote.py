@@ -192,7 +192,7 @@ class ScreenRemote(QObject):
         if sheet is None:
             return
         if action == 'close':       # Also a private one: it gives nothing away, and otherwise a phone could lock itself out
-            sheet.dismiss()
+            getattr(sheet, 'leave', sheet.dismiss)()
         elif self._closed_off:
             raise Refused("That one can only be used on the dashboard itself.")
         elif getattr(sheet, 'turner', None):

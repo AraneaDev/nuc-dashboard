@@ -3,9 +3,10 @@ The first start: one question at a time, and every one can be skipped. What some
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
+from PyQt6 import sip
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
@@ -49,7 +50,10 @@ class Offers:
     choose_place: Callable[[], str]         # Asks and keeps it; gives the name, or nothing
     address: Callable[[], str]              # Of this machine, for phones
     phones_ready: Callable[[], bool]        # Whether there is a certificate
-    make_certificate: Callable[[Callable[[bool], None]], None]      # Says afterwards whether it worked
+    make_certificate: Callable[[Callable[[bool], None]], None]      # Says afterwards whether it worked; while one is made it waits along
+    making: Callable[[], bool] = lambda: False                      # Whether one is being made
+    picked: list | None = None              # Containers chosen on this sheet, in order
+    rest: list = field(default_factory=list)        # The others that had a place already
 
 
 def _wrapped(text: str, role: str = "meta", tone: str | None = None):
@@ -255,9 +259,18 @@ class ServerStep(Step):
         self.rows.addLayout(across, 1)
         self.refresh()
 
-    def _first(self) -> list[str]:
+    def _kept(self) -> list[str]:
         kept = self.offers.config.get_nested('ui', 'containers')
         return [n for n in kept if isinstance(n, str)] if isinstance(kept, list) else []
+
+    def _first(self, names: list[str]) -> list[str]:
+        """The ones that were chosen. An order with all of them in it was made by hand on their page: then none stands out."""
+        if self.offers.picked is None and names:
+            kept = self._kept()
+            by_hand = set(names) <= set(kept)
+            self.offers.picked = [] if by_hand else [n for n in kept if n in names]
+            self.offers.rest = [n for n in kept if n not in self.offers.picked]
+        return self.offers.picked or []
 
     def refresh(self):
         """The list, when it is another one than before."""
@@ -270,7 +283,7 @@ class ServerStep(Step):
     def _fill(self, names: list[str], checks: dict):
         clear_layout(self._grid)
         self.chips = {}
-        first = self._first()
+        first = self._first(names)
         names = [n for n in first if n in names] + [n for n in names if n not in first]
         for i, name in enumerate(names[:MOST]):
             c = self.chips[name] = chip(name)
@@ -304,8 +317,9 @@ class ServerStep(Step):
         return not self.chips or any(c.isChecked() for c in self.chips.values())
 
     def _pick(self, name: str):
-        first = [n for n in self._first() if n != name]
-        self._keep('ui', 'containers', value=first + [name] * self.chips[name].isChecked())
+        picked = [n for n in self.offers.picked if n != name] + [name] * self.chips[name].isChecked()
+        self.offers.picked = picked
+        self._keep('ui', 'containers', value=picked + [n for n in self.offers.rest if n not in picked])
 
 
 class PagesStep(Step):
@@ -354,12 +368,14 @@ class PhoneStep(Step):
 
     def __init__(self, offers: Offers):
         super().__init__(offers)
-        self._shown, self._busy, self._failed = None, False, False
+        self._shown, self._busy, self._failed = None, offers.making(), False
         self.make = None
         self._body = QHBoxLayout()
         self._body.setSpacing(48)
         self.rows.addLayout(self._body, 1)
         self.refresh()
+        if self._busy:
+            offers.make_certificate(self._made)
 
     @property
     def chosen(self) -> bool:
@@ -376,7 +392,9 @@ class PhoneStep(Step):
     def _fill(self, ready: bool, address: str, phones: tuple, busy: bool, failed: bool):
         clear_layout(self._body)
         self.make = None
-        words = QVBoxLayout()
+        side = QWidget()        # One thing to take away again
+        words = QVBoxLayout(side)
+        words.setContentsMargins(0, 0, 0, 0)
         words.setSpacing(10)
         if ready and address:
             self._body.addWidget(CodeToScan(f"https://{address}:8081", 330), 0, Qt.AlignmentFlag.AlignTop)
@@ -388,8 +406,8 @@ class PhoneStep(Step):
             words.addSpacing(10)
             paired = " and ".join(filter(None, [", ".join(f"“{n}”" for n in phones[:2]), f"{len(phones) - 2} more" if len(phones) > 2 else ""]))
             words.addWidget(_wrapped(f"Paired: {paired}", "title", 'live') if phones else lbl("No phone is paired yet", "title"))
-        elif ready:
-            words.addWidget(_wrapped("This machine has no network now. Once it has, the code to scan shows here.", "text"))
+        elif not address:
+            words.addWidget(_wrapped("This machine has no network now. Once it has, this shows how to connect a phone.", "text"))
         else:
             words.addWidget(_wrapped("The phone app needs a certificate of its own, so nobody in your network can read along. This makes one, "
                                      "on this machine.", "text"))
@@ -402,7 +420,7 @@ class PhoneStep(Step):
             if failed:
                 words.addWidget(_wrapped("That didn't work. The dashboard's log says why.", "note", 'warn'))
         words.addStretch()
-        self._body.addLayout(words, 1)
+        self._body.addWidget(side, 1)
 
     def _make(self):
         self._busy, self._failed = True, False
@@ -410,6 +428,8 @@ class PhoneStep(Step):
         self.offers.make_certificate(self._made)
 
     def _made(self, worked: bool):
+        if sip.isdeleted(self):         # Someone went on meanwhile
+            return
         self._busy, self._failed = False, not worked
         self.refresh()
 
@@ -458,8 +478,10 @@ class SetupDialog(Readable, TouchDialog):
     def __init__(self, offers: Offers, parent=None, at: int = 0):
         super().__init__(parent, 1200, self.TALLEST, title="Set up", area="Dashboard")
         self._offers = offers
-        self.all_done = False
+        self.all_done, self._mine = False, False
         self.step = None
+        self.close_button.clicked.disconnect()
+        self.close_button.clicked.connect(lambda: self.reject())
         self.count = self.add_header_widget(lbl("", "meta"))
         self.back = self.add_footer_button("Back", lambda: self.go(self.at - 1))
         self.next = self.add_footer_button("", self._go_on, 'signal')
@@ -473,7 +495,7 @@ class SetupDialog(Readable, TouchDialog):
             self.step.hide()
             self.step.deleteLater()
         self.step = STEPS[self.at](self._offers)
-        self.step.changed.connect(self.changed.emit)
+        self.step.changed.connect(self._tell)
         self.step.answered.connect(self._label)
         self.body_layout.addWidget(self.step, 1)
         self.count.setText(f"{self.at + 1} of {len(STEPS)}")
@@ -492,6 +514,27 @@ class SetupDialog(Readable, TouchDialog):
         else:
             self.all_done = True
             self.accept()
+
+    def _tell(self):
+        self._mine = True
+        self.changed.emit()
+        self._mine = False
+
+    def follow(self):
+        """Something else changed the settings, such as the assistant beside it."""
+        if not self._mine and not isinstance(self.step, GestureStep):
+            self._offers.picked = None
+            self.go(self.at)
+
+    def dismiss(self):
+        """A pull or a touch beside it doesn't close this one: those are what people try out here."""
+        self._settle_back()
+        if isinstance(self.step, GestureStep):
+            self.step.try_out('pull')
+
+    def leave(self):
+        """Closed on purpose, by a phone."""
+        self.reject()
 
     def refresh(self, *_):
         """New figures came in."""
