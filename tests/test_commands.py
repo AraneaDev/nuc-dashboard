@@ -1,6 +1,8 @@
 """Pages by id, the settings with their limits, and the commands: on a whole window and through the command line."""
+import gc
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -476,6 +478,22 @@ class TestCommandLine:
     def test_no_dashboard(self, qapp):
         result = self.call(qapp, "status")
         assert result.returncode == 2 and "isn't running" in result.stderr
+
+    def test_python_tidying_up_does_not_lose_a_command(self, qapp, tmp_path):
+        """Between letting someone in and hearing what they ask."""
+        door = ControlServer(lambda words: {'ok': True, 'text': " ".join(words), 'data': None}, path=str(tmp_path / "door.sock"))
+        assert door.start()
+        with socket.socket(socket.AF_UNIX) as visitor:
+            visitor.connect(str(tmp_path / "door.sock"))
+            QTest.qWait(50)
+            gc.collect()
+            visitor.sendall(b'{"command": ["status"]}\n')
+            QTest.qWait(200)
+            visitor.settimeout(1)
+            assert json.loads(visitor.recv(4096))['text'] == "status"
+        QTest.qWait(50)
+        assert not door._visitors
+        door.stop()
 
     def test_a_second_dashboard_leaves_the_first_one_its_socket(self, app):
         assert not ControlServer(lambda words: {}).start()
