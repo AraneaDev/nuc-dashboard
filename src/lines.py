@@ -4,7 +4,7 @@ What the voice is going to say in the same words each time. The voice makes thes
 Whoever says one of them takes the words from here, or it would be made on the spot after all.
 """
 
-from ui.alerts import ALERT_WORDING, is_urgent
+from ui.alerts import ALERT_WORDING, is_urgent, low_disk
 from ui.board.status import SERVICE_NAMES
 
 # Each has some ways to say it, and the voice takes another one than last time. One with {name} only counts when the voice has a name.
@@ -62,6 +62,8 @@ def alert(message: str) -> str:
     about = about.strip()
     if head == "SERVICE DOWN":
         return f"{SERVICE_NAMES.get(about.lower(), about.capitalize())} has stopped."
+    if head == "DISK LOW":
+        return f"{low_disk(about)} is nearly full."
     return f"{ALERT_WORDING.get(head, head.capitalize())}."
 
 

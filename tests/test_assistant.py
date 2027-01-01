@@ -11,12 +11,15 @@ from PyQt6.QtWidgets import QApplication
 
 import agents
 import briefing
+from assistant import still_wrong
 from attention import (
     Attention,
     Facts,
     Remark,
     filling_disk,
+    full_in,
     growing_memory,
+    little_room,
     loose_ends,
     question,
     read_answer,
@@ -28,6 +31,7 @@ from memory import MOST, Memory
 from pagebook import Refused
 from phone_state import build_state
 from tests.app import make_app, snapshot
+from ui.board.status import assess
 from ui.layers import open_slabs
 
 DAY = 86400
@@ -49,6 +53,15 @@ def days(*full):
     return [(str((datetime(2026, 12, 1) + timedelta(days=i)).date()), f) for i, f in enumerate(full)]
 
 
+def nas(free, total=44000):
+    return {'mountpoint': '/mnt/nas', 'device': '//nas/Media', 'fstype': 'cifs', 'total': total * 1e9, 'free': free * 1e9,
+            'percent': 100 - 100 * free / total if total else 0}
+
+
+def room(*free):
+    return [(day, f * 1e9, 44e12) for day, f in days(*free)]
+
+
 def stopped(data, name, code=1):
     for c in data['containers']:
         if c['name'] == name:
@@ -66,6 +79,55 @@ class TestRules:
         assert bool(found) is says
         if says:
             assert "full in about 11 days" in found.text and found.does == ('cleanup',)
+
+    @pytest.mark.parametrize("free, total, tone", [
+        (2600, 44000, None),        # 95% full, and room for months
+        (499, 44000, 'warn'), (501, 44000, None), (99, 44000, 'fault'), (101, 44000, 'warn'),
+        (99, 1000, 'warn'), (49, 1000, 'fault'), (120, 1000, None), (0, 1000, 'fault'), (0, 0, None),
+    ])
+    def test_little_room(self, free, total, tone):
+        """It takes both: little in itself, and little of the whole."""
+        found = little_room([nas(free, total)], None, {})
+        assert [r.tone for r in found] == ([tone] if tone else [])
+        if tone:
+            assert found[0].key == "disk:/mnt/nas" and found[0].text.startswith("NAS is ") and "left of" in found[0].why
+
+    def test_the_limits_can_be_changed(self):
+        assert little_room([nas(2600)], None, {'room_gb': 3000})[0].tone == 'warn'
+        assert little_room([nas(499)], None, {'room_gb': 100, 'low_room_gb': 500})[0].tone == 'fault'
+
+    def test_disks_that_do_not_count(self):
+        """The system disk has its own limit, a film disc is always full, and two folders of one NAS are one disk."""
+        system = {**nas(1), 'mountpoint': '/', 'device': '/dev/sda1', 'fstype': 'ext4'}
+        disc = {**nas(0, 50), 'mountpoint': '/media/film', 'device': '/dev/sr0', 'fstype': 'udf'}
+        assert little_room([system, disc], None, {}) == []
+        assert len(little_room([nas(40), {**nas(40), 'mountpoint': '/mnt/backup', 'device': '//nas/Backup'}], None, {})) == 1
+        assert little_room([], {'/mnt/nas': room(9, 8, 7, 6)}, {}) == []          # It is off
+
+    def test_full_at_this_pace(self):
+        found = little_room([nas(2600)], {'/mnt/nas': room(3000, 2900, 2800, 2700, 2600)}, {})
+        assert len(found) == 1 and found[0].text == "NAS will be full in about 4 weeks"
+        assert found[0].why == "400 GB was added in 4 days. 2.6 TB is left of 44 TB." and found[0].tone == 'warn'
+        both = little_room([nas(400)], {'/mnt/nas': room(800, 700, 600, 500, 400)}, {})
+        assert len(both) == 1 and "full in about 4 days" in both[0].text
+
+    @pytest.mark.parametrize("days_free, now, expected", [
+        ((3000, 2900, 2800), 2800, None),               # Too short to tell
+        ((3000, 3000, 3000, 2000), 2000, None),         # One large copy is no pace
+        ((2000, 2100, 2200, 2300), 2300, None),         # It is being cleared
+        ((3000, 2999, 2998, 2997), 2997, None),         # Years away
+        ((3000, 2900, 2800, 2700), 5000, None),         # Cleared today
+        ((3000, 2900, 2800, 2700), 2700, 27),
+    ])
+    def test_the_pace(self, days_free, now, expected):
+        found = full_in(room(*days_free), now * 1e9)
+        assert (found and round(found[0])) == expected
+
+    def test_a_larger_disk_starts_anew(self):
+        """Another size is another disk, and figures of long ago say nothing about now."""
+        before = [(day, free, 20e12) for day, free, _ in room(900, 600, 300)]
+        assert full_in([*before, ("2026-12-04", 30000e9, 44e12)], 30000e9) is None
+        assert full_in([*room(3000, 2900, 2800, 2700)[:3], ("2026-12-31", 2700e9, 44e12)], 2700e9) is None
 
     def test_growing_memory(self):
         found = growing_memory({'leak': [300, 400, 550, 700], 'steady': [900, 910, 905, 915], 'wave': [300, 900, 400, 800], 'small': [10, 20, 30, 40]})
@@ -107,6 +169,36 @@ class TestAttention:
         box.clock.now += DAY
         self.leaks(box, *"abcde")
         assert len(box.all()) == 5
+
+    def test_a_full_disk_comes_first_and_always(self, box):
+        """Also on a day that had its remarks. The alert comes once a day, and not after a restart."""
+        said = []
+        box.low.connect(said.append)
+        self.leaks(box, *"abcd")
+        for _ in range(3):
+            box.clock.now += 120
+            box.look({'disk_detailed': [nas(40)]})
+        assert box.current.key == "disk:/mnt/nas" and len(box.all()) == 4 and said == ["DISK LOW: NAS, 40 GB left"]
+        again = Attention(box.path, clock=lambda: box.clock.now)
+        again.low.connect(said.append)
+        again.look({'disk_detailed': [nas(40)]})
+        assert len(said) == 1
+        box.clock.now += DAY
+        box.look({'disk_detailed': [nas(39)]})
+        assert len(said) == 2
+
+    def test_a_disk_nobody_wants_to_hear_about(self, box):
+        said, other = [], {**nas(30), 'mountpoint': '/mnt/old', 'device': '/dev/sdb1', 'fstype': 'ext4'}
+        box.low.connect(said.append)
+        box.mute("disk:/mnt/nas")
+        box.look({'disk_detailed': [nas(40), other]})
+        assert [r.key for r in box.all()] == ["disk:/mnt/old"] and len(said) == 1
+
+    def test_the_alert_also_comes_with_remarks_off(self, qapp, tmp_path):
+        box, said = Attention(str(tmp_path / "b.json"), enabled=lambda: False), []
+        box.low.connect(said.append)
+        box.look({'disk_detailed': [nas(40)]})
+        assert len(said) == 1 and not box.all()
 
     def test_put_away_and_never_again(self, box):
         self.leaks(box, 'a', 'b')
@@ -400,3 +492,24 @@ class TestDarkScreen:
         app._night_screen.flare()
         assert not app._night_screen.grab().isNull()
         QApplication.processEvents()
+
+
+class TestFullNas:
+    """From the worker's figures to Home, the briefing and the voice."""
+
+    def test_on_the_screen(self, app, qapp):
+        app.voice.say = lambda text, *_: spoken.append(text)
+        spoken = []
+        app.assistant.attention._last_look = 0
+        app.update_ui(snapshot(disk_detailed=[*snapshot()['disk_detailed'], nas(40)]))
+        qapp.processEvents()
+        assert app._last_data['remark']['text'] == "NAS is nearly full"
+        assert [f.text for f in assess(app._last_data)] == ["NAS is nearly full"]
+        assert app.db.save_alert.call_args.args == ('disk', "DISK LOW: NAS, 40 GB left") and spoken == ["NAS is nearly full."]
+        assert app.notices.all()[0].text == "NAS is nearly full: 40 GB left"
+        brief = app.assistant._brief()
+        assert "NAS is nearly full" in brief['server']
+
+    def test_whether_it_is_over(self):
+        message = "DISK LOW: NAS, 40 GB left"
+        assert still_wrong(message, {'disk_detailed': [nas(40)]}, {}) and not still_wrong(message, {'disk_detailed': [nas(900)]}, {})

@@ -201,7 +201,7 @@ class DashboardApp(QMainWindow):
         self.photos = Photos()
         self.approvals = Approvals()
         self.memory = Memory()
-        self.attention = Attention(enabled=lambda: value_of(self.config, 'assistant.remarks'), parent=self)
+        self.attention = Attention(enabled=lambda: value_of(self.config, 'assistant.remarks'), parent=self, limits=self.thresholds)
         self.reminders = Reminders(before=lambda: value_of(self.config, 'reminders.before'), parent=self)
         self.boot.step(0.4, "Building the pages")
 

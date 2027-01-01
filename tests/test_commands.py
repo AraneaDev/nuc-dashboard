@@ -139,6 +139,7 @@ class TestOptions:
         for key, widget in (
             ('alerts.cpu_threshold', sheet.cpu_slider), ('alerts.ram_threshold', sheet.ram_slider),
             ('alerts.disk_threshold', sheet.disk_slider), ('alerts.temp_threshold', sheet.temp_slider),
+            ('alerts.room_gb', sheet.room_spin), ('alerts.low_room_gb', sheet.low_room_spin),
             ('alerts.cooldown_seconds', sheet.cooldown_spin), ('display.rotation_interval', sheet.rotation_spin),
             ('display.story_seconds', sheet.story_spin), ('display.hold_minutes', sheet.hold_spin),
             ('night.start', sheet.night_start_spin), ('night.end', sheet.night_end_spin),

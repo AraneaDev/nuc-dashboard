@@ -14,12 +14,12 @@ from PyQt6.QtCore import QObject, Qt, QTimer
 
 import briefing
 import lines
-from attention import Attention, Facts, Remark, certificate_end, certificate_file, question, read_answer, redact
+from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
 from errands import Errands
 from options import value_of
 from pagebook import Refused
 from reminders import Reminders, when_words
-from ui.alerts import friendly_alert, is_urgent
+from ui.alerts import friendly_alert, is_urgent, low_disk
 from ui.board.home import figure_values
 from ui.board.night import NightNews
 from ui.board.status import SERVICE_NAMES, assess, verdict
@@ -51,6 +51,8 @@ def still_wrong(message: str, data: dict, thresholds: dict) -> bool:
     head, _, about = message.partition(":")
     if head == "SERVICE DOWN":
         return (data.get('services') or {}).get(service_of(about, data)) is False
+    if head == "DISK LOW":
+        return any(d['name'] == low_disk(about) and room_tone(d, thresholds) == 'fault' for d in other_disks(data.get('disk_detailed')))
     figures = {"HIGH CPU LOAD": 'cpu', "HIGH MEMORY": 'ram', "DISK FULL": 'disk', "HIGH CPU TEMP": 'heat'}
     shown = figure_values(data, thresholds).get(figures.get(head, ""))
     return bool(shown and shown[1])
@@ -82,6 +84,7 @@ class Assistant(QObject):
         self.attention.changed.connect(self._refresh)
         # Once the snapshot that says so is the one that shows
         self.attention.crashed.connect(self._container_stopped, Qt.ConnectionType.QueuedConnection)
+        self.attention.low.connect(self._disk_low, Qt.ConnectionType.QueuedConnection)
         app.home_page.remark_wanted.connect(self.open_remark)
         app.home_page.agenda_wanted.connect(self.open_next)
         app.touch.touched.connect(self._touched)
@@ -139,7 +142,7 @@ class Assistant(QObject):
     def _gather(self) -> Facts:
         """On a side thread."""
         db = self._app.db
-        return Facts(db.get_disk_days(), db.get_container_memory(), certificate_end(certificate_file()))
+        return Facts(db.get_disk_days(), db.get_container_memory(), certificate_end(certificate_file()), db.get_disk_room())
 
     def _next(self, data: dict) -> tuple[str, bool] | None:
         """The first appointment or reminder of the coming day, and whether it is an appointment."""
@@ -240,10 +243,15 @@ class Assistant(QObject):
             head, _, about = message.partition(":")
             if not still_wrong(message, data, limits):
                 said = f"{SERVICE_NAMES.get(about.strip().lower(), about.strip().capitalize())} had stopped" if head == "SERVICE DOWN" \
-                    else WERE.get(head, friendly_alert(message))
+                    else f"{low_disk(about)} was nearly full" if head == "DISK LOW" else WERE.get(head, friendly_alert(message))
                 found.setdefault(said, f"{datetime.fromtimestamp(at):%H:%M}  {said}")
         lines = list(found.values())
         return tuple(lines[:MOST_MISSED] + ([f"and {len(lines) - MOST_MISSED} more"] if len(lines) > MOST_MISSED else []))
+
+    def _disk_low(self, message: str):
+        """An alert like those of the worker, which doesn't know what people put away."""
+        self._app.db.save_alert('disk', message)
+        self._app.handle_alert(message, datetime.now())
 
     def hear(self, message: str):
         """An alert from the worker."""

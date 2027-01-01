@@ -105,7 +105,7 @@ def make_app(tmp_path):
     db = MagicMock()
     db.get_speedtest_history.return_value = []
     db.get_alerts_history.return_value = []
-    db.get_metrics_buckets.return_value = {}
+    db.get_metrics_buckets.return_value = db.get_disk_room.return_value = {}
     with patch.object(main, 'DataWorker', Worker), patch.object(main, 'DatabaseManager', lambda: db), \
             patch.object(main, 'DockerManager', MagicMock()), patch.object(main, 'NetworkMonitor', MagicMock()), \
             patch.object(main, 'SystemMonitor', MagicMock()), patch.object(main, 'SystemControl', MagicMock()), \

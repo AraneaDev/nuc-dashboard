@@ -119,3 +119,16 @@ def test_readings_on_a_chart(db):
     assert db.get_reading_buckets('nothing', 24, points=4) == [None] * 4
     db.cleanup_old_data()
     assert rows(db, "SELECT COUNT(*) FROM readings") == [(4,)]
+
+
+def test_room_on_disks_for_years(db):
+    """One line a day for each disk, with the last figures of that day."""
+    db.save_disk_room([{'mountpoint': '/', 'free': 50, 'total': 100}, {'mountpoint': '/mnt/nas', 'free': 9, 'total': 10}])
+    db.save_disk_room([{'mountpoint': '/mnt/nas', 'free': 8, 'total': 10}])
+    with sqlite3.connect(db.path) as raw:
+        raw.execute("INSERT INTO disk_room (day, disk, free, total) VALUES (date('now', '-3 days'), '/mnt/nas', 9, 10), "
+                    "(date('now', '-900 days'), '/mnt/nas', 10, 10), (date('now', '-5000 days'), '/mnt/nas', 10, 10)")
+    db.cleanup_old_data()
+    assert rows(db, "SELECT COUNT(*) FROM disk_room") == [(4,)]
+    found = db.get_disk_room()
+    assert [f[1:] for f in found['/mnt/nas']] == [(9, 10), (8, 10)] and len(found['/']) == 1

@@ -130,6 +130,14 @@ class TestWorker:
         assert said == ["SERVICE DOWN: NGINX"]
         worker.db.save_alert.assert_called_once_with('service', "SERVICE DOWN: NGINX")
 
+    def test_the_room_on_disks_is_kept_twice_an_hour(self, worker):
+        nas = {'mountpoint': '/mnt/nas', 'device': '//nas/Media', 'fstype': 'cifs', 'total': 44e12, 'free': 2e12, 'percent': 95}
+        worker.sys_mon.get_detailed_disk_usage.return_value = [nas, {**nas, 'mountpoint': '/boot/efi', 'total': 1e9}]
+        worker.check_updates = lambda: None
+        self.cycles(worker, 901)
+        kept = [call.args[0] for call in worker.db.save_disk_room.call_args_list]
+        assert len(kept) == 2 and [d['mountpoint'] for d in kept[0]] == ['/mnt/nas']
+
     def test_the_ping_is_kept_with_its_time(self, worker):
         worker.net_mon.check_ping.return_value, worker.net_mon.get_ping_latency.return_value = True, 12.5
         worker.check_updates = lambda: None

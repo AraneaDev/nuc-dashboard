@@ -23,12 +23,19 @@ ALERT_WORDING = {
 SAY_MS, ALARM_MS = 3500, 7000
 
 
+def low_disk(about: str) -> str:
+    """The name of the disk in what follows "DISK LOW:"."""
+    return about.strip().rpartition(", ")[0]
+
+
 def friendly_alert(message: str) -> str:
     """Rewrite the alert service's shouted messages as plain sentences."""
     head, _, value = message.partition(":")
     value = value.strip()
     if head == "SERVICE DOWN":
         return f"{value[:1].upper()}{value[1:]} has stopped"
+    if head == "DISK LOW":
+        return f"{low_disk(value)} is nearly full: {value.rpartition(', ')[2]}"
     if head in ALERT_WORDING:
         value = value.replace("C", " °C") if head == "HIGH CPU TEMP" else value
         return f"{ALERT_WORDING[head]}: {value}"
@@ -37,7 +44,7 @@ def friendly_alert(message: str) -> str:
 
 def is_urgent(message: str) -> bool:
     """Worth lighting up a dark bedroom for: a stopped service, a full disk or overheating."""
-    return message.partition(":")[0] in ("SERVICE DOWN", "DISK FULL", "HIGH CPU TEMP")
+    return message.partition(":")[0] in ("SERVICE DOWN", "DISK FULL", "DISK LOW", "HIGH CPU TEMP")
 
 
 @dataclass(frozen=True)

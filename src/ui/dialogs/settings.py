@@ -145,7 +145,12 @@ class SettingsDialog(TouchDialog):
             grid.addWidget(box, i // 2, i % 2)
         box, self.cooldown_spin = self._stepper("Wait before repeating the same alert", 60, 1800, 30, "s")
         grid.addWidget(box, 2, 0)
+        box, self.room_spin = self._stepper("Other disks: a remark under", 10, 5000, 50, "GB")
+        grid.addWidget(box, 3, 0)
+        box, self.low_room_spin = self._stepper("Other disks: an alert under", 5, 1000, 25, "GB")
+        grid.addWidget(box, 3, 1)
         v.addLayout(grid)
+        v.addWidget(lbl("It also takes less than 10% free, and less than 5% for the alert.", "meta"))
         v.addStretch()
         return page
 
@@ -157,6 +162,8 @@ class SettingsDialog(TouchDialog):
             (self.disk_slider, 'alerts', 'disk_threshold', 90),
             (self.temp_slider, 'alerts', 'temp_threshold', 85),
             (self.cooldown_spin, 'alerts', 'cooldown_seconds', 300),
+            (self.room_spin, 'alerts', 'room_gb', 500),
+            (self.low_room_spin, 'alerts', 'low_room_gb', 100),
             (self.rotation_spin, 'display', 'rotation_interval', 60),
             (self.story_spin, 'display', 'story_seconds', 30),
             (self.hold_spin, 'display', 'hold_minutes', 60),

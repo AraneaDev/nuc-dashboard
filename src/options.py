@@ -102,6 +102,8 @@ OPTIONS = {
     'alerts.cpu_threshold': Option("Processor busier than this gives an alert (%)", 90, 50, 100),
     'alerts.ram_threshold': Option("Memory fuller than this gives an alert (%)", 95, 50, 100),
     'alerts.disk_threshold': Option("System disk fuller than this gives an alert (%)", 90, 50, 100),
+    'alerts.room_gb': Option("Another disk with less room than this, and under 10% free, gives a remark (GB)", 500, 10, 5000),
+    'alerts.low_room_gb': Option("Another disk with less room than this, and under 5% free, gives an alert (GB)", 100, 5, 1000),
     'alerts.temp_threshold': Option("Processor hotter than this gives an alert (°C)", 85, 60, 100),
     'alerts.cooldown_seconds': Option("Wait before repeating the same alert", 300, 60, 1800),
     'display.rotation_interval': Option("Seconds a page stays when it has no time of its own", USUAL_SECONDS, 10, 300),
