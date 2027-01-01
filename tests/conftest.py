@@ -60,6 +60,8 @@ def reset_config(tmp_path, monkeypatch):
     monkeypatch.setattr(approved, 'FILE', str(tmp_path / 'approved.json'))
     import orders  # Nor what they went off for
     monkeypatch.setattr(orders, 'FILE', str(tmp_path / 'orders.json'))
+    import folders  # Nor walk through its disks
+    monkeypatch.setattr(folders, 'run', lambda command: (_ for _ in ()).throw(FileNotFoundError(command[0])))
     import sandbox  # Nor run anything in the box, which test_sandbox.py does
     monkeypatch.setattr(sandbox, 'run', no_box)
     monkeypatch.setattr(sandbox, 'missing', lambda: "Not in tests.")

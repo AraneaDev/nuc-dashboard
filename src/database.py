@@ -17,6 +17,7 @@ from typing import Any
 
 from config import ConfigManager
 from files import kept
+from folders import Measured
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,9 @@ CREATE INDEX IF NOT EXISTS idx_ping_history_ts ON ping_history(timestamp);
 CREATE TABLE IF NOT EXISTS disk_room (
     day TEXT NOT NULL, disk TEXT NOT NULL, free REAL NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, disk));
 
+CREATE TABLE IF NOT EXISTS folder_room (
+    day TEXT NOT NULL, disk TEXT NOT NULL, sizes TEXT NOT NULL, partly INTEGER NOT NULL, cut INTEGER NOT NULL, PRIMARY KEY (day, disk));
+
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, name TEXT NOT NULL, value REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_readings_name ON readings(name, timestamp);
@@ -99,6 +103,7 @@ RETENTION = (
     ('ping_history', 'timestamp', 'ping_retention_days', 7),
     ('readings', 'timestamp', 'readings_retention_days', 7),
     ('disk_room', 'day', 'disk_room_retention_days', 3650),
+    ('folder_room', 'day', 'folder_room_retention_days', 30),
 )
 
 
@@ -224,6 +229,21 @@ class DatabaseManager:
         found: dict[str, list] = {}
         for row in self._read("SELECT day, disk, free, total FROM disk_room WHERE day >= ? ORDER BY day", str(date.today() - timedelta(days=days))):
             found.setdefault(row['disk'], []).append((row['day'], row['free'], row['total']))
+        return found
+
+    def save_folders(self, disk: str, found: Measured):
+        """How large its folders are today."""
+        self._write('folder_room', "day, disk, sizes, partly, cut", [(str(date.today()), disk, json.dumps(found.sizes), found.partly, found.cut)],
+                    how="INSERT OR REPLACE")
+
+    def get_folders(self, disk: str, days: int = 14) -> list[tuple[str, Measured]]:
+        """The days on which its folders were measured, oldest first."""
+        found = []
+        for row in self._read("SELECT * FROM folder_room WHERE disk = ? AND day >= ? ORDER BY day", disk, str(date.today() - timedelta(days=days))):
+            try:
+                found.append((row['day'], Measured(json.loads(row['sizes']), bool(row['partly']), bool(row['cut']))))
+            except ValueError:
+                logger.error("Could not read what the folders of a disk were")
         return found
 
     def get_container_memory(self, hours: int = 24, parts: int = 6) -> dict[str, list[float]]:
