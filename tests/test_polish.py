@@ -27,7 +27,7 @@ from ui.board.draw import EmptyState, typeset
 from ui.board.kit import HighLow, lbl
 from ui.board.logs import LogsPage, _LogRow
 from ui.board.network import NetworkPage
-from ui.board.wording import group_logs, plain_log
+from ui.board.wording import day_temps, degrees, group_logs, plain_log
 from ui.dialogs.calendar import CalendarDialog, DayDialog
 from ui.dialogs.network import NetworkInfoDetailDialog
 from ui.dialogs.pairing import PairingDialog
@@ -160,6 +160,20 @@ def test_high_and_low_are_told_apart(qapp):
     label.resize(200, 40)
     picture = label.grab().toImage()
     assert picture.width() == 200 and label.text() == "10° 6°"
+
+
+@pytest.mark.parametrize("words", ["10° 6°", "-6° -10°", "-22° -31°", "102° 88°"])
+def test_high_and_low_fit_beside_the_next_day(qapp, tmp_path, large_text, words):
+    """In freezing weather they ran into the day after it."""
+    app = make_app(tmp_path)
+    app.show()
+    temps = app.home_page._days[0].temps
+    temps.setText(words)
+    assert sum(temps.widths()) <= temps.width()
+
+
+def test_just_under_zero_is_zero():
+    assert day_temps({'temperature_2m_max': [-0.3], 'temperature_2m_min': [-4.6]}, 0) == "0° -5°" and degrees(-0.4) == "0°"
 
 
 DENIED = ('audit: type=1400 audit(1798550063.7:{n}): apparmor="DENIED" operation="open" class="file" profile="who" '

@@ -381,7 +381,7 @@ class TestWindow:
     def test_a_phone_can_close_it(self, app):
         sheet = app.setup_sheet(PLACE)
         sheet.show()
-        app.phones.screen.do('close')
+        app.phone.screen.do('close')
         assert not sheet.is_open
 
     def test_a_certificate_starts_the_phone_app(self, app, monkeypatch):

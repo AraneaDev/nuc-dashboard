@@ -8,7 +8,7 @@ import os
 from typing import ClassVar
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QButtonGroup,
@@ -34,6 +34,7 @@ from .wording import (  # noqa: F401
     compass,
     context_line,
     day_temps,
+    degrees,
     disk_tone,
     fmt_ago,
     fmt_bytes,
@@ -91,6 +92,9 @@ class ElidedLabel(Words):
         p.drawText(rect, int(self.alignment()), text)
 
 
+SMALLEST = 14           # px, for two long temperatures beside each other
+
+
 class HighLow(ElidedLabel):
     """ "10° 6°": the high in the colour of the label, the low softer."""
 
@@ -101,21 +105,37 @@ class HighLow(ElidedLabel):
         self.setProperty("tone", "paper")
         self.setFont(tabular(self.font()))
 
+    def _set(self) -> tuple[str, str, QFont]:
+        """Both as they are painted: a narrow minus, and smaller type when two long ones don't fit otherwise."""
+        high, _, low = self.text().replace("-", "\u2010").partition(" ")
+        font = QFont(self.font())
+        while font.pixelSize() > SMALLEST and sum(self._widths(high, low, font)) > self.contentsRect().width():
+            font.setPixelSize(font.pixelSize() - 1)
+        return high, low, font
+
+    def _widths(self, high: str, low: str, font: QFont) -> tuple[int, int]:
+        metrics = QFontMetrics(font)
+        return metrics.horizontalAdvance(high) + self._gap, metrics.horizontalAdvance(low)
+
+    def widths(self) -> tuple[int, int]:
+        """How much room the high, with the gap after it, and the low take."""
+        return self._widths(*self._set())
+
     def paintEvent(self, event):
         """Both on one line, at the side the label is aligned to."""
         p = QPainter(self)
         p.setFont(self.font())
-        metrics, area = self.fontMetrics(), self.contentsRect()
-        high, _, low = self.text().partition(" ")
-        wide = metrics.horizontalAdvance(high)
+        high, low, font = self._set()
+        p.setFont(font)
+        area, (wide, rest) = self.contentsRect(), self.widths()
         x = area.left()
         if self.alignment() & Qt.AlignmentFlag.AlignRight:
-            x = area.right() + 1 - wide - self._gap - metrics.horizontalAdvance(low)
+            x = area.right() + 1 - wide - rest
         middle = Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip
         for text, ink in ((high, self.palette().color(self.foregroundRole())), (low, QColor(MUTED))):
             p.setPen(ink)
-            p.drawText(QRectF(x, area.top(), wide + self._gap, area.height()), int(middle), text)
-            x += wide + self._gap
+            p.drawText(QRectF(x, area.top(), wide, area.height()), int(middle), text)
+            x += wide
 
 
 def lbl(text: str = "", role: str = "body", tone: str | None = None, elided: bool = False) -> QLabel:

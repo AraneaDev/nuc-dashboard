@@ -183,7 +183,10 @@ class TestOnTheScreen:
     def page(self, app, *widgets):
         assert app.commands.run(['page', 'add', 'Desk', 'large-two', *widgets])['ok']
         app.show_page('desk')
-        QTest.qWait(450)
+        for _ in range(100):        # A busy machine takes longer to slide the page in
+            QTest.qWait(50)
+            if hasattr(app.stack.currentWidget(), 'parts') and not app.stack.moving:
+                break
         return app.stack.currentWidget().parts
 
     def test_widgets_follow_at_once(self, app):

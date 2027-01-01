@@ -12,7 +12,7 @@ from context import fenced
 from lines import alert
 from ui.board.home import rain_outlook
 from ui.board.status import assess
-from ui.board.wording import day_temps, updates_text, weather_icon, weather_text
+from ui.board.wording import day_temps, degrees, updates_text, weather_icon, weather_text
 
 LATEST_HOUR = 12        # A first touch after this isn't the morning any more
 MOST_LINES = 6
@@ -78,7 +78,7 @@ def _weather(weather: dict, here: datetime) -> dict | None:
         return None
     rain = (hourly.get('precipitation_probability') or [])[here.hour:24]
     temps = day_temps(daily, 0).split() if daily.get('temperature_2m_max') else []
-    return {'icon': weather_icon(now.get('weathercode')), 'temp': f"{now.get('temperature', 0):.0f}°",
+    return {'icon': weather_icon(now.get('weathercode')), 'temp': degrees(now.get('temperature', 0)),
             'text': weather_text(now.get('weathercode')), 'rain': rain_outlook(rain, here.hour, now.get('weathercode')) if rain else "",
             'range': f"{temps[1]} to {temps[0]}" if len(temps) == 2 else ""}
 

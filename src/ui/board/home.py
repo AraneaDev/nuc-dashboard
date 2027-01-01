@@ -20,6 +20,7 @@ from .kit import (
     HighLow,
     WeatherIcon,
     day_temps,
+    degrees,
     disk_tone,
     lbl,
     max_temp,
@@ -308,7 +309,7 @@ class HomePage(QWidget):
             return
         self._weather = weather
         cur = weather['current_weather']
-        self.temp.setText(f"{cur.get('temperature', 0):.0f}°")
+        self.temp.setText(degrees(cur.get('temperature', 0)))
         self.icon.set_icon(weather_icon(cur.get('weathercode'), night=cur.get('is_day') == 0))
         self.condition.setText(weather_text(cur.get('weathercode')))
 
@@ -318,7 +319,7 @@ class HomePage(QWidget):
         feels = next(iter((hourly.get('apparent_temperature') or [])[hour:hour + 1]), None)
         wind = wind_text(weather, alone=feels is None)
         self.feels.setText(stale_note(data, 'weather')
-                           or (f"Feels like {feels:.0f}°, {wind}" if feels is not None else wind))
+                           or (f"Feels like {degrees(feels)}, {wind}" if feels is not None else wind))
 
         dates, codes = daily.get('time') or [], daily.get('weathercode') or []
         for i, day in enumerate(self._days, 1):  # Tomorrow onwards

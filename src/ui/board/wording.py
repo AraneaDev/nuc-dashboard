@@ -172,10 +172,15 @@ def weather_text(code) -> str:
         return "–"
 
 
+def degrees(value: float) -> str:
+    """A temperature, in whole degrees. Just under zero is 0°, not -0°."""
+    return f"{round(value)}°"
+
+
 def day_temps(daily: dict, day: int) -> str:
     """The high and low of a day in the forecast, with a dash where the forecast leaves one out."""
     values = [(daily.get(key) or [])[day:day + 1] for key in ('temperature_2m_max', 'temperature_2m_min')]
-    return " ".join(f"{v[0]:.0f}°" if v and v[0] is not None else "–" for v in values)
+    return " ".join(degrees(v[0]) if v and v[0] is not None else "–" for v in values)
 
 
 def wind_text(weather: dict, alone: bool = True) -> str:
