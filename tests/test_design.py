@@ -399,7 +399,7 @@ class TestMainWindow:
             window.stack.currentIndex.return_value = current
             window.rotation.turn()
         assert not {LOGS, REMOTE, CONTROLS} & set(seen)
-        assert seen == [5, 5, 3, 4, 8, 6, 2, 8, 9, 0, 3]
+        assert seen == [5, 5, 9, 9, 9, 6, 2, 9, 9, 0, 9]
 
     def test_rotation_follows_your_order_and_can_be_paused(self, window):
         window.book.set_order(['logs', 'news'])

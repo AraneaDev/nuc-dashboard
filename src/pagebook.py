@@ -556,7 +556,19 @@ class PageBook:
         return min(LONGEST, max(SHORTEST, seconds)) if seconds else 0
 
     def usual_seconds(self, page: str) -> int:
-        """How long it stays when nobody chose a time."""
+        """How long it stays when nobody chose a time. A group gets one turn, for its first page that has a time."""
+        group = self.group_of(page)
+        if group:
+            def seconds(p):
+                return self._seconds_alone(p) if (own := self.own_seconds(p)) is None else own
+
+            hidden = self.hidden
+            first = self.main if self.main in group.pages else next((p for p in group.pages if p not in hidden and seconds(p)), page)
+            if page != first:
+                return 0
+        return self._seconds_alone(page)
+
+    def _seconds_alone(self, page: str) -> int:
         if page == 'news':         # It has a whole list to go through
             return (self._config.get_nested('display', 'news_minutes') or NEWS_MINUTES) * 60
         if self.pages[page].seconds is not None and page != self.main:

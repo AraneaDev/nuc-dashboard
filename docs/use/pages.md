@@ -1,6 +1,6 @@
 # The pages
 
-Ten pages turn by themselves, each for a minute. A page you touch stays for an hour. [Your own pages](../customize/own-pages.md) says how to change the order and the times.
+The pages turn by themselves, each for a minute and News for ten. Of the pages under **Server** only System turns up; tap the name for the others. A page you touch stays for an hour. [Your own pages](../customize/own-pages.md) says how to change the order and the times.
 
 ## Home
 

@@ -1109,7 +1109,7 @@ class DashboardApp(QMainWindow):
 
     def _on_slide_changed(self, index):
         """Update the newly visible slide with latest data."""
-        self.rail.set_current(index)
+        self.rail.set_current(index, by_itself=not self.rotation.held)
         self.bridge.kiosk_page = index
         # A page that goes while it slides in is no longer in the book
         self.worker.open_page = self.book.ids[index] if index < len(self.book.ids) else ""

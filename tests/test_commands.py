@@ -107,7 +107,7 @@ class TestPageBook:
 
     def test_turning(self, book):
         assert book.following('home') == 'markets'            # Remote only shows when opened
-        assert book.following('news') == 'system' and book.following('ai') == 'calendar' and book.following('calendar') == 'home'
+        assert book.following('news') == 'system' and book.following('system') == 'calendar' == book.following('ai') and book.following('calendar') == 'home'
         assert book.following('news', touched=True) == 'home' and book.following('containers', touched=True) == 'home'
         book.set_main('news')
         assert book.following('home', touched=True) == 'news'
@@ -118,7 +118,23 @@ class TestPageBook:
                 before = page
             page = book.following(page, before)
             seen.append(page)
-        assert seen[::2] == ['system', 'containers', 'network', 'ai', 'calendar', 'home'] and set(seen[1::2]) == {'news'}
+        assert seen[::2] == ['system', 'calendar', 'home', 'markets', 'system', 'calendar'] and set(seen[1::2]) == {'news'}
+
+    def test_a_group_gets_one_turn(self, book):
+        turns = lambda: [p for p in book.shown if book.seconds(p)]
+        assert turns() == ['home', 'markets', 'news', 'system', 'calendar']
+        assert book.usual_seconds('containers') == 0 and book.usual_seconds('system') == 60
+        book.set_time('network', 90)            # Who chooses a time wants to see it
+        assert turns() == ['home', 'markets', 'news', 'system', 'network', 'calendar']
+        book.set_time('system', 0)
+        assert turns() == ['home', 'markets', 'news', 'containers', 'network', 'calendar']
+        book.set_time('network', None)
+        book.set_hidden('containers', True)
+        assert turns() == ['home', 'markets', 'news', 'network', 'calendar']
+        book.set_main('ai')
+        assert turns() == ['home', 'markets', 'news', 'ai', 'calendar'] and book.following('ai') == 'calendar'
+        book.set_group('network', None)
+        assert 'network' in turns()
 
     def test_turning_with_nothing_to_turn_to(self, book):
         for page in book.ids[1:]:

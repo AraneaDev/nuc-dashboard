@@ -41,7 +41,7 @@ class NavRail(QWidget):
         self._groups: list[tuple[str, list[int]]] = []
         self._group_tones: list[str] = []
         self._last: dict[str, int] = {}      # The page of each group that showed last
-        self._outside = False        # Someone tapped the arrow: the other pages show, though one in a group is open
+        self._outside = False        # The other pages show, though one in a group is open: someone tapped the arrow, or it turned up by itself
         self._current = 0
         self._travel = None          # From, to and how far, while a page turns
         self._progress = 0.0
@@ -71,10 +71,10 @@ class NavRail(QWidget):
         """The pages that show, in this order."""
         self._change(_order=list(order))
 
-    def set_current(self, index: int):
-        """Underline the page that shows, by its number."""
+    def set_current(self, index: int, by_itself: bool = False):
+        """Underline the page that shows, by its number. by_itself: nobody chose it, so the bar keeps to the names of the groups."""
         if index != self._current:
-            self._outside = False
+            self._outside = by_itself
         for name, pages in self._groups:
             if index in pages:
                 self._last[name] = index
