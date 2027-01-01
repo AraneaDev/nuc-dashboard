@@ -105,7 +105,7 @@ class NextStory(QWidget):
     """A small picture with the headline beside it. The first one carries the countdown."""
 
     clicked = pyqtSignal()
-    THUMB_W, H = 128, 84
+    THUMB_W, H, LINE = 128, 84, 2
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -120,8 +120,9 @@ class NextStory(QWidget):
 
     def set_progress(self, fraction: float | None):
         """How far the countdown is, 0 to 1; None hides it."""
-        self._progress = fraction
-        self.update()
+        before, self._progress = self._progress, fraction
+        if (before is None) != (fraction is None) or round((before or 0) * self.width()) != round((fraction or 0) * self.width()):
+            self.update(0, 0, self.width(), self.LINE)
 
     def mousePressEvent(self, event):
         self._down = True
@@ -139,9 +140,11 @@ class NextStory(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         w = self.width()
-        p.fillRect(QRectF(0, 0, w, 2), alpha(TEXT, 0.22))
+        p.fillRect(QRectF(0, 0, w, self.LINE), alpha(TEXT, 0.22))
         if self._progress is not None:
-            p.fillRect(QRectF(0, 0, w * self._progress, 2), QColor(MINT))
+            p.fillRect(QRectF(0, 0, w * self._progress, self.LINE), QColor(MINT))
+        if event.rect().bottom() < self.LINE:       # Only the countdown went on
+            return
         thumb = QRectF(0, 12, self.THUMB_W, self.H)
         if self._photo:
             pw, ph = self._photo.width(), self._photo.height()

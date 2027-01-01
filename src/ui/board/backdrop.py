@@ -24,6 +24,7 @@ class Backdrop(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)       # It covers the window, so that needn't paint under it
         self._source = QPixmap(os.path.abspath(IMAGE))
         self._scaled = None
         self._ready = {}        # Finished pictures, so moving things over them costs one blit

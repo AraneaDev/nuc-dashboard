@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QObject, QPoint, Qt
 from PyQt6.QtGui import QPixmap, QRegion
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLabel, QLineEdit, QSpinBox, QWidget
@@ -19,8 +19,10 @@ from logic.network import _range
 from photos import Photos
 from styles import board_theme
 from tests.app import make_app, snapshot
+from theme import MINT
 from ui import SettingsDialog
 from ui.base import TouchDialog
+from ui.board.charts import LineChart, Sparkline
 from ui.board.draw import EmptyState, typeset
 from ui.board.kit import HighLow, lbl
 from ui.board.logs import LogsPage, _LogRow
@@ -292,3 +294,78 @@ def test_no_time_ahead_says_so(qapp, tmp_path):
     spin = next(s for s in sheet.findChildren(QSpinBox) if s.maximum() == 240)
     spin.setValue(0)
     assert spin.text() == "Not"
+
+
+# ----------------------------------------------------------------------------------------------- only what changed
+class Painted(QObject):
+    """Counts how often widgets are painted, and how high the part of it was."""
+
+    def __init__(self, *widgets):
+        super().__init__()
+        self.heights = []
+        for widget in widgets:
+            widget.installEventFilter(self)
+
+    def eventFilter(self, _obj, event):
+        if event.type() == QEvent.Type.Paint:
+            self.heights.append(event.rect().height())
+        return False
+
+
+def test_a_chart_is_drawn_again_only_for_other_figures(qapp):
+    chart, spark = LineChart(), Sparkline()
+    chart.set_series([([1, 2, 3], MINT, True)])
+    spark.set_values([1, 2, 3])
+    pictures = []
+    for widget in (chart, spark):
+        widget.resize(300, 200)
+        widget.grab()
+        pictures.append(widget._picture)
+    chart.set_series([([1, 2, 3], MINT, True)])
+    chart.set_captions("", "now")
+    spark.set_values((1, 2, 3))
+    assert [chart._picture, spark._picture] == pictures and None not in pictures
+    chart.set_series([([1, 2, 4], MINT, True)])
+    spark.set_values([1, 2, 4])
+    assert chart._picture is None and spark._picture is None
+
+
+def test_rules_of_a_chart_have_decimals_only_when_they_say_something():
+    from ui.board.charts import _short
+    assert _short(["0 B/s", "2.0 MB/s", "4.0 MB/s"]) == ["0 B/s", "2 MB/s", "4 MB/s"]
+    assert _short(["0 B/s", "2.5 MB/s", "5.0 MB/s"]) == ["0 B/s", "2.5 MB/s", "5.0 MB/s"]
+    assert _short(["10.05", "€1,000.00"]) == ["10.05", "€1,000.00"]
+
+
+def test_the_time_of_a_page_paints_only_its_line(qapp, tmp_path):
+    app = make_app(tmp_path)
+    app.show()
+    QTest.qWait(50)
+    painted = Painted(app.rail)
+    for part in (0.2, 0.2001, 0.6):
+        app.rail.set_progress(part)
+        qapp.processEvents()
+    assert len(painted.heights) == 2 and max(painted.heights) <= 5
+    app.rail.set_unread(3)
+    qapp.processEvents()
+    assert painted.heights[-1] == app.rail.height()
+
+
+def test_rows_of_the_journal_are_used_again(qapp):
+    page = LogsPage()
+    page.resize(1280, 656)
+    page.show()
+    page.update_data(snapshot(system_logs=[line(f"Program {c} began", "a") for c in "abcdefghijklmnop"]))
+    rows = page.findChildren(_LogRow)
+    page.update_data(snapshot(system_logs=[line(f"Program {c} ended", "a", "ERROR") for c in "abcdefghijklmn"]))
+    qapp.processEvents()
+    assert page._rows == rows[:14] and page.list.count() == 15 and all("ended" in r.entry['message'] for r in page._rows)
+    opened = []
+    page.entry_requested.connect(lambda _title, text: opened.append(text))
+    page._rows[0].clicked.emit()
+    assert "ended" in opened[0]
+    page.resize(1280, 640)
+    qapp.processEvents()
+    room, high = page.scroll.viewport().height(), page._rows[0].height()
+    assert high >= 64 and room % high < room // high        # No half a row at the foot
+    page.close()

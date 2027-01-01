@@ -242,9 +242,11 @@ class TestPages:
         page.show()
         qapp.processEvents()
         row = page.list.itemAt(0).widget()
-        labels = sorted(row.findChildren(type(page.empty)), key=lambda w: w.x())
-        for left, right in zip(labels, labels[1:]):
-            assert left.geometry().right() < right.x()
+        for often in (0, 180):
+            places = [place for place in row.columns(often) if place.width()]
+            assert len(places) == (4 if often else 3) and places[-1].right() <= row.width()
+            for left, right in zip(places, places[1:]):
+                assert left.right() < right.left()
         page.close()
 
 

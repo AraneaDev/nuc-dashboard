@@ -123,7 +123,7 @@ from ui.dialogs import (
     WidgetDialog,
 )
 from ui.dialogs.confirm import ask
-from ui.gestures import TouchRouter
+from ui.gestures import INPUT, TouchRouter
 from ui.keyboard import Keyboard
 from ui.layers import NIGHT, TOAST, open_slabs, restack
 from ui.lock import LockScreen, ask_pin
@@ -1085,9 +1085,12 @@ class DashboardApp(QMainWindow):
     # ------------------------------------------------------------------ gestures
     def eventFilter(self, obj, event):
         """Every mouse event goes past the touch router first."""
-        if event.type() == QEvent.Type.KeyPress:
+        kind = event.type()
+        if kind not in INPUT:           # Everything the program does comes past here
+            return False
+        if kind == QEvent.Type.KeyPress:
             self._touched()
-        return self.touch.handle(obj, event) or super().eventFilter(obj, event)
+        return self.touch.handle(obj, event)
 
     def _touched(self):
         self.night.touch()

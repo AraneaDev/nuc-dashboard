@@ -234,6 +234,7 @@ Don't name anything in a subclass like one of Slab's own (`_place`, `_animate`, 
 
 Pages and slabs move as pictures of themselves (`utils.picture_of`, not `grab()`, which fills with white), which
 keeps a frame under 16 ms. Painted widgets on `charts.Drawing` cache their picture: call `redraw()`, not `update()`.
+What goes on by itself paints only its own part (`NavRail.set_progress`, `NextStory.set_progress`), and charts only draw again for other figures.
 
 ### Taps and drags
 `DashboardApp.eventFilter` hands every press to `TouchRouter`, which decides once what a drag moves: a slab, a list,
@@ -429,6 +430,7 @@ asks the worker to stop and `main()` leaves with `os._exit`.
 | Top processes | 5 | 10s |
 | Disk details | 15 | 30s |
 | Network info | 5 | 10s |
+| Connections and listening ports | 15 | 30s |
 | Service status (`services.check_list`) | 30 | 60s |
 | Ping check | 30 | 60s |
 | System logs | 15 | 30s |
@@ -474,7 +476,8 @@ DashboardApp.update_ui
 ```
 
 ### Docker Containers
-- Measuring them takes Docker a second or two, so in between `DockerManager` gives the last figures
+- Measuring them takes Docker a second or two, so in between `DockerManager` gives the last figures; everything about each container is asked only then, or when one came, went, started or stopped
+- The same goes for programs: `/proc` says for all of them how busy they are, and only the busiest are looked at closely
 - Running containers show CPU/memory, stopped show "stopped" label
 
 ### Configuration

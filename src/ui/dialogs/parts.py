@@ -276,6 +276,7 @@ def line(cells, height: int = 50) -> QWidget:
 def in_columns(rows: list, columns: int = 2, gap: int = 48) -> QGridLayout:
     """Rows side by side, read down first."""
     grid = QGridLayout()
+    grid.setContentsMargins(0, 0, 0, 0)         # In line with the name of the sheet, also as the layout of a widget
     grid.setHorizontalSpacing(gap)
     grid.setVerticalSpacing(0)
     deep = -(-len(rows) // columns)

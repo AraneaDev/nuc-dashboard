@@ -22,6 +22,7 @@ CORNER = 150          # Kept free for the clock and the state
 STATE_WORDS = {'warn': "Needs attention", 'fault': "Problem", 'dim': "Waiting"}
 GROUP, BACK = -1, -100     # In the bar in place of a page's number; the second group is GROUP - 1, and so on
 BACK_WIDE = 22
+LINE_TOP, LINE_HIGH = 48, 3       # The line under the name of the page
 PILL_MOST = 230       # Width of what plays; at its least there is only the sign
 PILL_LEAST = 60
 
@@ -120,8 +121,11 @@ class NavRail(QWidget):
     def set_progress(self, fraction: float):
         """How much of the page's time has passed, 0 to 1."""
         fraction = max(0.0, min(1.0, fraction))
-        if abs(fraction - self._progress) > 0.01 or (fraction == 0) != (self._progress == 0):
-            self._change(_progress=fraction)
+        line = self._line_of(self._current) if len(self._tab_rects) == len(self.items) else None
+        wide = line.width() if line else 100
+        if round(fraction * wide) != round(self._progress * wide):
+            self._progress = fraction
+            self.update(*([line.toAlignedRect()] if line else []))
 
     def set_clock(self, text: str, visible: bool):
         """Only what follows the last space shows: the time without the day."""
@@ -208,11 +212,15 @@ class NavRail(QWidget):
         if item is None:
             return None
         r = self._tab_rects[self.items.index(item)]
-        return QRectF(r.left() + self._pad, 48, r.width() - 2 * self._pad, 3)
+        return QRectF(r.left() + self._pad, LINE_TOP, r.width() - 2 * self._pad, LINE_HIGH)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if event.rect().top() >= LINE_TOP and event.rect().height() <= LINE_HIGH and not self._travel:      # Only the time went on
+            p.setClipRect(0, 0, self.width() - CORNER, self.height())
+            self._paint_line(p, self._line_of(self._current))
+            return
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(alpha(TEXT, 0.22))
         p.drawRect(QRectF(self.width() / 2 - 28, 5, 56, 4))  # The grip of the shade
@@ -236,15 +244,17 @@ class NavRail(QWidget):
             here, there = self._line_of(self._travel[0]), self._line_of(self._travel[1])
             if here and there:
                 t = self._travel[2]
-                line = QRectF(here.left() + (there.left() - here.left()) * t, 48,
-                              here.width() + (there.width() - here.width()) * t, 3)
+                line = QRectF(here.left() + (there.left() - here.left()) * t, LINE_TOP,
+                              here.width() + (there.width() - here.width()) * t, LINE_HIGH)
+        self._paint_line(p, line)
+        p.restore()
+        self._paint_corner(p)
+
+    def _paint_line(self, p, line: QRectF | None):
         if line:
             p.fillRect(line, alpha(TEXT, 0.25))
             if not self._travel:
-                p.fillRect(QRectF(line.left(), line.top(), line.width() * self._progress, 3), QColor(MINT))
-
-        p.restore()
-        self._paint_corner(p)
+                p.fillRect(QRectF(line.left(), line.top(), line.width() * self._progress, LINE_HIGH), QColor(MINT))
 
     def _paint_corner(self, p):
         """The time, then the state: a word only when something is wrong, a red count for unread alerts."""

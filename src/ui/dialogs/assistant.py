@@ -187,7 +187,7 @@ class BriefingDialog(Readable, TouchDialog):
             col.addLayout(self._dotted('fault', text))
             self._cause(col, brief, text)
         if not brief['night'] and not brief['server'] and not brief['orders']:
-            col.addLayout(self._dotted('rise', "Nothing happened, everything runs normally"))
+            col.addLayout(self._dotted('rise', "Nothing happened"))
         for text in brief['orders'][:2]:
             col.addLayout(self._dotted('warn', text))
             self._cause(col, brief, text)

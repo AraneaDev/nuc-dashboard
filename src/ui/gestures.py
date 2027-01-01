@@ -36,6 +36,7 @@ TOUCHES = (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd
 TOP_EDGE = 64        # The shade is pulled from the top bar
 SPEED_WINDOW_S = 0.09
 PRESSES = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+INPUT = frozenset((*TOUCHES, *PRESSES, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease, QEvent.Type.KeyPress))    # What a person does
 AWAY = QPointF(-9999, -9999)
 
 

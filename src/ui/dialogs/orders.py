@@ -6,7 +6,7 @@ Orders are given in the chat or on the command line. Nothing here tells an agent
 
 import time
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 import orders
@@ -98,6 +98,7 @@ class OrdersDialog(TouchDialog):
         words.addWidget(lbl(orders.words(order), "note", elided=True))
         h.addLayout(words, 1)
         value.setFixedWidth(VALUE_WIDTH)
+        value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(value)
         row.clicked.connect(lambda: OrderDialog(self._app, order.id, self.host).exec())
         self._labels[order.id] = dot, value
