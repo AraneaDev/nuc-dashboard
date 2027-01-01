@@ -36,6 +36,7 @@ class ControlServer(QObject):
         super().__init__(parent)
         self._path = path or socket_path()
         self._run = run
+        self._visitors = set()      # Held until they leave: else Python may tidy a visitor's handlers up before it says anything, and it waits in vain
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._server.newConnection.connect(self._welcome)
@@ -61,9 +62,14 @@ class ControlServer(QObject):
 
     def _welcome(self):
         while (visitor := self._server.nextPendingConnection()) is not None:
-            visitor.disconnected.connect(visitor.deleteLater)
+            self._visitors.add(visitor)
+            visitor.disconnected.connect(lambda v=visitor: self._goodbye(v))
             visitor.readyRead.connect(lambda v=visitor: self._read(v))
             self._read(visitor)
+
+    def _goodbye(self, visitor):
+        self._visitors.discard(visitor)
+        visitor.deleteLater()
 
     def _read(self, visitor):
         if not visitor.canReadLine():
