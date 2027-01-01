@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import venv
 from unittest.mock import MagicMock
 
 import pytest
@@ -226,7 +227,9 @@ class TestBroken:
         copy = tmp_path / "copy"
         shutil.copytree(report.SRC, copy / "src", ignore=shutil.ignore_patterns("assets", "__pycache__", "templates"))
         shutil.copytree(os.path.join(report.SRC, "..", "scripts"), copy / "scripts")
-        done = subprocess.run([sys._base_executable, str(copy / "scripts" / "nucdash"), 'report'], capture_output=True, text=True, timeout=60,
+        bare = tmp_path / "bare"
+        venv.create(bare, with_pip=False)
+        done = subprocess.run([str(bare / "bin" / "python"), str(copy / "scripts" / "nucdash"), 'report'], capture_output=True, text=True, timeout=60,
                               env={'PATH': os.environ['PATH'], 'HOME': str(home), 'NUCDASH_HOME': str(home), 'PYTHONNOUSERSITE': "1"})
         assert done.returncode == 0 and "PyQt missing" in done.stdout and "ModuleNotFoundError" in done.stdout and "Last warnings" in done.stdout, done.stderr
 
