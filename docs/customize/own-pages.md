@@ -28,6 +28,8 @@ Pull down the shade, tap **Arrange**, and add a page. Choose a layout, then a wi
 
 System, Controls, Containers, Network, Logs and AI share one name in the bar: **Server**. Tap it for their own names, and the arrow for the others. The word turns amber or red when something on one of those pages needs attention. A swipe comes past all pages, one after the other.
 
+A group gets one turn when the pages turn by themselves, for its first page that has a time. The bar keeps the name of the group then. To see another page of the group as well, give that page a time of its own in **Arrange**.
+
 ![Containers: the bar shows an arrow back and the names of the pages under Server](../images/containers.webp)
 
 You can have four groups. In **Arrange**, open **Groups** to add one, give it another name or delete it. To put a page in a group or take it out, tap that page. The pages of a deleted group go back in the bar.

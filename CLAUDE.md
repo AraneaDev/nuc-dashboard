@@ -344,7 +344,8 @@ through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
 
 ### Page turning
 Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media, Logs and
-Controls only show when opened unless someone gives them one. The dashboard starts with the main page and returns to it when a
+Controls only show when opened unless someone gives them one. A group gets one turn, for its first page with a time; the usual time of its others is 0
+(`PageBook.usual_seconds`), and the bar doesn't go into a group by itself (`NavRail.set_current(by_itself)`). The dashboard starts with the main page and returns to it when a
 hold ends, and with `between` on also between all other pages. Any touch, or a page chosen
 on the phone, holds the page for `hold_minutes`; a story someone taps is held as long. The shade can pause it for good. The kiosk never opens
 other programs: there is no way back from them.

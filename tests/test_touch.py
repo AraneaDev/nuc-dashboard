@@ -129,6 +129,24 @@ class TestPages:
             settle(app)
             assert app.stack.currentIndex() == page and (BACK in app.rail.items) == (page != CALENDAR)
 
+    def test_server_turns_up_by_itself(self, app, finger):
+        app.stack.setCurrentIndex(NEWS)
+        outside = [HOME, REMOTE, MARKETS, NEWS, GROUP, CALENDAR]
+        app.rotation.turn()
+        settle(app)
+        rail = app.rail
+        assert app.stack.currentIndex() == SYSTEM and rail.items == outside and rail._line_of(SYSTEM)
+        app.rotation.turn()
+        settle(app)
+        assert app.stack.currentIndex() == CALENDAR and rail.items == outside      # One turn for all of Server
+        app.stack.setCurrentIndex(SYSTEM)
+        self.tap(app, finger, GROUP)
+        assert app.stack.currentIndex() == SYSTEM and rail.items[0] == BACK
+        self.tap(app, finger, BACK)
+        finger.down(800, 300).to(400, 300, steps=4).up()
+        settle(app)
+        assert app.stack.currentIndex() == CONTROLS and rail.items[0] == BACK
+
     def test_trouble_under_server_shows_on_its_name(self, app):
         app.update_ui(snapshot(cpu=99))
         assert app.rail._group_tones[0] == 'warn' and GROUP in app.rail.items
