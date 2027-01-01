@@ -23,11 +23,11 @@ from .photo import PhotoDialog
 from .process import ProcessDetailDialog
 from .reminders import LaterDialog, ReminderDialog, RemindersDialog
 from .settings import SettingsDialog
+from .setup import Offers, SetupDialog
 from .storage import StorageDetailDialog
 from .system import SystemControlDialog, SystemDetailDialog
 from .voice import VoiceDialog
 from .weather import WeatherDetailDialog
-from .welcome import WelcomeDialog
 
 __all__ = [
     'KINDS',
@@ -52,6 +52,7 @@ __all__ = [
     'NetworkInfoDetailDialog',
     'NewsDetailDialog',
     'NoteDialog',
+    'Offers',
     'OrderDialog',
     'OrdersDialog',
     'OwnPageDialog',
@@ -63,6 +64,7 @@ __all__ = [
     'ReminderDialog',
     'RemindersDialog',
     'SettingsDialog',
+    'SetupDialog',
     'SharedDialog',
     'SitesDialog',
     'StationDialog',
@@ -73,7 +75,6 @@ __all__ = [
     'UsageDialog',
     'VoiceDialog',
     'WeatherDetailDialog',
-    'WelcomeDialog',
     'WidgetDialog',
     'kind_name',
 ]

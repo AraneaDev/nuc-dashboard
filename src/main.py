@@ -10,6 +10,7 @@ import contextlib
 import logging
 import os
 import signal
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime
@@ -25,7 +26,7 @@ from agents import installed as installed_agents
 from approved import Approvals, Ask
 from assistant import Assistant
 from attention import Attention
-from away import Away
+from away import Away, home_address
 from bridge import ApiServerThread, RemoteBridge
 from calendars import CalendarBook
 from cast import CastHub
@@ -105,11 +106,13 @@ from ui.dialogs import (
     NetworkInfoDetailDialog,
     NewsDetailDialog,
     NoteDialog,
+    Offers,
     OwnPageDialog,
     PhotoDialog,
     PlaceDialog,
     ProcessDetailDialog,
     SettingsDialog,
+    SetupDialog,
     SitesDialog,
     StationDialog,
     StorageDetailDialog,
@@ -119,7 +122,6 @@ from ui.dialogs import (
     UsageDialog,
     VoiceDialog,
     WeatherDetailDialog,
-    WelcomeDialog,
     WidgetDialog,
 )
 from ui.dialogs.confirm import ask
@@ -149,6 +151,7 @@ PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
 A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
+CERTIFICATE_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts', 'make-certs.sh')
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
 
@@ -445,7 +448,11 @@ class DashboardApp(QMainWindow):
             return
         if self.chat_panel.is_open:
             self.chat_panel.reject()
-        elif not any(getattr(s, 'private', False) for s in open_slabs(self)):
+            return
+        sheets = open_slabs(self)
+        if sheets and hasattr(sheets[-1], 'two_fingers') and sheets[-1].two_fingers():
+            return
+        if not any(getattr(s, 'private', False) for s in sheets):
             self.keyboard.close_keys()
             if self.shade.is_open:
                 self.shade.reject()
@@ -971,14 +978,50 @@ class DashboardApp(QMainWindow):
         return checkup(self.docker_mgr.available, self.sys_control.available, [agent.name for agent in self.chat.agents.values()])
 
     def _welcome(self):
-        """The first start, and only then. Someone who already chose a place knows their way around."""
-        if self.config.get_nested('ui', 'welcomed') or place_of(self.config):
+        """The first start, and going on with it. Someone who already chose a place without it knows their way around."""
+        at = self.config.get_nested('ui', 'setup')
+        if self.config.get_nested('ui', 'welcomed') or place_of(self.config) and at is None:
             return
-        dialog = WelcomeDialog(self.checkup(), self)
-        dialog.place_wanted.connect(lambda: (name := self.choose_place()) and dialog.show_place(name))
-        dialog.exec()
-        self.config.set_nested('ui', 'welcomed', value=True)
+        went_on = isinstance(at, int)
+        sheet = self.setup_sheet(at if went_on else 0)
+        sheet.exec()
+        # Who closes it twice at the same step doesn't want it
+        if sheet.all_done or went_on and sheet.at == at:
+            self.config.set_nested('ui', 'welcomed', value=True)
         self.config.save()
+
+    def set_up_again(self):
+        """From Settings: the same steps, with what is chosen now."""
+        self.config.set_nested('ui', 'welcomed', value=True)        # Closing it halfway is fine; it doesn't come back by itself
+        self.setup_sheet().exec()
+        self.config.save()
+
+    def setup_sheet(self, at: int = 0) -> SetupDialog:
+        """The sheet with the steps, tied to this window. at: the step to begin with."""
+        sheet = SetupDialog(Offers(
+            config=self.config, book=self.book, pairing=self.bridge.pairing, pin=self.pin, checks=self.checkup,
+            containers=lambda: (self._last_data or {}).get('containers') or [], choose_place=self.choose_place, address=home_address,
+            phones_ready=lambda: os.path.exists(kept("certs", "cert.pem")), make_certificate=self.make_certificate), self, at)
+        sheet.moved.connect(self.config.save)
+        sheet.changed.connect(self._keep_setup)
+        self.data_shown.connect(sheet.refresh)
+        return sheet
+
+    def _keep_setup(self):
+        self.config.save()
+        self.apply_settings()
+
+    def make_certificate(self, then):
+        """For the phone app, which starts right after it. then: hears whether it worked."""
+        def made(_):
+            if not self.api_thread.isRunning():
+                self.api_thread.start()
+            then(True)
+
+        def failed(error):
+            logger.error(f"No certificate: {error}")
+            then(False)
+        self._load(lambda: subprocess.run([CERTIFICATE_SCRIPT], check=True, capture_output=True, timeout=60), made, failed)
 
     def show_system_detail(self, system_data):
         """system_data: what the System page shows; the rest comes from the last snapshot."""
@@ -1044,6 +1087,7 @@ class DashboardApp(QMainWindow):
         dialog.voice_wanted.connect(self.show_voice)
         dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
+        dialog.setup_wanted.connect(lambda: QTimer.singleShot(0, self.set_up_again))
         dialog.settings_saved.connect(self.on_settings_saved)
         dialog.exec()
 

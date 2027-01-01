@@ -16,7 +16,6 @@ from agents import look
 from approved import Approvals, Ask
 from attention import Remark
 from calendars import CalendarBook
-from checkup import checkup
 from config import ConfigManager
 from database import DatabaseManager
 from finder import Found
@@ -75,7 +74,6 @@ from ui.dialogs.orders import OrderDialog, OrdersDialog
 from ui.dialogs.own import OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
-from ui.dialogs.welcome import WelcomeDialog
 
 GB = 1024 ** 3
 BIG_COIN = {'eur': 145133, 'eur_24h_change': -12.81, 'eur_24h_vol': 120.8e9, 'eur_market_cap': 908.5e9}
@@ -529,7 +527,6 @@ class TestDialogs:
         lambda: PlaceDialog(None, None),
         lambda: StationDialog(None, None),
         lambda: AgentsDialog(lambda then: then(look(where=lambda _: None))),
-        lambda: WelcomeDialog(checkup(False, False, [], which=lambda _: None, exists=lambda _: False)),
     ])
     def test_fits_the_screen_without_scrolling(self, qapp, make, size):
         from styles import board_theme

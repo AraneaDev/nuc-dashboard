@@ -2,6 +2,7 @@
 Pieces shared by the dialogs: tabs on a rail, a touch stepper, a row to add something, captioned figures and tables.
 """
 
+import segno
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QValidator
 from PyQt6.QtWidgets import (
@@ -56,6 +57,27 @@ def _scrolling(page: QWidget) -> TouchScroll:
     area.setWidget(page)
     area.setProperty("row", page.property("row"))
     return area
+
+
+class CodeToScan(QWidget):
+    """A QR code, dark on white as cameras like it."""
+
+    def __init__(self, text: str, side: int = 520):
+        """side: its width and height."""
+        super().__init__()
+        self._rows = [bytes(row) for row in segno.make(text, error='l', micro=False).matrix]
+        self.setFixedSize(side, side)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("white"))
+        count = len(self._rows) + 8         # Four empty ones around it belong to the code
+        size = self.width() // count
+        edge = (self.width() - size * (count - 8)) // 2
+        for y, row in enumerate(self._rows):
+            for x, dark in enumerate(row):
+                if dark:
+                    p.fillRect(QRectF(edge + x * size, edge + y * size, size, size), QColor("black"))
 
 
 class SideTabs(QWidget):
