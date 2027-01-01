@@ -3,7 +3,6 @@ import json
 import os
 import threading
 import time
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -79,19 +78,43 @@ class TestMaking:
 
     def test_the_empty_place_of_a_drive_that_is_off_gets_nothing(self, mine, tmp_path, qtbot, monkeypatch):
         """Else the backup lands on the disk it should be a backup of, and everyone thinks it's safe."""
-        place, real, apart = tmp_path / "nas", os.stat, [True]
+        place, apart = tmp_path / "nas", [True]
         place.mkdir()
-
-        def stat(path, **more):
-            found = real(path, **more)
-            return SimpleNamespace(st_dev=-1, st_mode=found.st_mode) if apart[0] and str(path) == str(place) else found
-        monkeypatch.setattr(backups.os, 'stat', stat)
+        monkeypatch.setattr(backups.os.path, 'ismount', lambda path: path == "/" or apart[0] and path == str(place))
         mine.set_folder(str(place))
         assert not isinstance(wait(qtbot, mine.make), Refused)
         made = os.listdir(place)
         apart[0] = False
         found = wait(qtbot, mine.make)
         assert isinstance(found, Refused) and "drive" in str(found) and os.listdir(place) == made
+
+    def test_another_folder_while_one_is_made(self, mine, home, tmp_path, qtbot, monkeypatch):
+        """What the old folder still has to say counts no more."""
+        go, real = threading.Event(), backup.make
+        monkeypatch.setattr(backup, 'make', lambda *a, **k: go.wait(5) and real(*a, **k))
+        late = []
+        mine.make(late.append)
+        other = tmp_path / "other"
+        other.mkdir()
+        mine.set_folder(str(other))
+        assert not mine.busy
+        go.set()
+        assert os.path.dirname(wait(qtbot, mine.make)[0]) == str(other) and mine.folder == str(other)
+        qtbot.wait(100)
+        assert late == []
+
+    def test_someone_who_waits_for_a_folder_that_hangs_is_told(self, mine, qtbot, monkeypatch):
+        go = threading.Event()
+        monkeypatch.setattr(backups, 'PATIENCE_MS', {'make': 50, 'look': 50})
+        monkeypatch.setattr(backup, 'there', lambda _folder: go.wait(5) and [])
+        got = []
+        mine.there(got.append)
+        qtbot.waitUntil(lambda: bool(got))
+        assert "doesn't answer" in str(got[0]) and mine.busy
+        go.set()
+        qtbot.waitUntil(lambda: not mine.busy)
+        qtbot.wait(50)
+        assert len(got) == 1
 
     def test_one_thing_at_a_time_and_a_folder_that_hangs_holds_up_nothing(self, mine, qtbot, monkeypatch):
         go = threading.Event()
@@ -188,14 +211,14 @@ class TestSheets:
         assert "none" in dialog.found.text() and "No backup" in dialog.state.text() and dialog.private
         dialog.now.click()
         qtbot.waitUntil(lambda: len(dialog.rows) == 1)
-        assert "calendars" in dialog.state.text() and "no password" in dialog.state.text()
+        assert "calendars" in dialog.state.text() and "password takes along" in dialog.state.text()
         (name, row), = dialog.rows.items()
         assert row.text() == "Sun 3 January 2027, 04:10"
         row.click()
         assert self.opened == [name]
 
     def test_of_two_machines_each_says_which(self, sheet, mine, monkeypatch):
-        monkeypatch.setattr(backup, 'there', lambda _: ["nucdash-old-box-20270103-041000.zip", "nucdash-nuc-20270102-041000.zip"])
+        monkeypatch.setattr(backup, 'there', lambda _: ["nucdash-old-box-3fa1-20270103-041000.zip", "nucdash-nuc-77b0-20270102-041000.zip"])
         assert [b.text() for b in sheet().rows.values()] == ["old-box, Sun 3 January 2027, 04:10", "nuc, Sat 2 January 2027, 04:10"]
 
     def test_a_password(self, sheet, mine, qtbot):

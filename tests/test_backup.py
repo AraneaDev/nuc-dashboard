@@ -123,7 +123,78 @@ class TestMaking:
 
     def test_a_file_that_is_broken_here_is_left_out(self, made, home):
         (home / 'reminders.json').write_text("{")
-        assert 'reminders.json' not in read(made()[0]).contents
+        path, left_out = made()
+        assert 'reminders.json' not in read(path).contents and "reminders, as they can't be read" in left_out
+
+    @pytest.mark.parametrize("broken", ["{", "[]", '{"x": "' + "y" * 2_100_000 + '"}'], ids=["cut", "list", "large"])
+    def test_without_readable_settings_none_is_made(self, made, home, tmp_path, broken):
+        """It would push out the good ones, week after week."""
+        kept = made()[0]
+        (home / 'config.json').write_text(broken)
+        with pytest.raises(Refused, match="settings"):
+            made(now=NOW + 9)
+        assert os.listdir(tmp_path / "out") == [os.path.basename(kept)]
+
+    def test_an_address_in_quotes_inside_a_command(self, made, home):
+        """In JSON that ends with a backslash and a quote, and taking out the login once took the backslash along."""
+        command = 'curl -s "https://ha.example/api?token=SECRETabc" -u me:SECRETpw -H "Authorization: Bearer SECRETkey" | jq .x'
+        config = json.loads((home / 'config.json').read_text())
+        config['assistant']['orders'][0]['command'] = command
+        (home / 'config.json').write_text(json.dumps(config))
+        path, left_out = made()
+        said = json.loads(read(path).contents['config.json'])['assistant']['orders'][0]['command']
+        assert "SECRET" not in said and said.endswith("| jq .x") and backup.LOGINS in left_out
+        sealed = made(PASSWORD, now=NOW + 1)[0]
+        assert backup.LOGINS in read(sealed).left_out and command in json.loads(read(sealed, PASSWORD).contents['config.json'])['assistant']['orders'][0].values()
+        assert backup.LOGINS not in read(sealed, PASSWORD).left_out
+
+    @pytest.mark.parametrize("address", ["https://me:SECRET@SECRET2@host/x", "https://host/?pass=SECRET", "https://host/?a=1&pw=SECRET&b=2", "https://h/?code=SECRET"])
+    def test_logins_stay_out_of_every_open_file(self, made, home, address):
+        (home / 'desk.json').write_text(json.dumps({'note': f"See {address} there"}))
+        (home / 'memory.json').write_text(json.dumps({'lines': [address]}))
+        (home / 'reminders.json').write_text(json.dumps({'reminders': [{'id': 1, 'text': address}]}))
+        path, left_out = made()
+        with zipfile.ZipFile(path) as z:
+            assert not any(b"SECRET" in z.read(n) for n in z.namelist())
+        assert backup.LOGINS in left_out
+        found = read(made(PASSWORD, now=NOW + 1)[0], PASSWORD)
+        assert all(address in found.contents[n].decode() for n in ('desk.json', 'memory.json', 'reminders.json'))
+
+    def test_a_certificate_without_its_key_costs_only_itself(self, made, home):
+        (home / 'ca/ca.key').unlink()
+        (home / 'certs/key.pem').unlink()
+        path, left_out = made(PASSWORD)
+        found = read(path, PASSWORD)
+        assert left_out == ["the phone app's certificate"] and 'calendars.json' in found.contents and 'certs/cert.pem' not in found.contents
+        assert 'ca/ca.crt' not in found.contents
+
+    def test_settings_it_does_not_know_are_named(self, made, home):
+        config = json.loads((home / 'config.json').read_text())
+        (home / 'config.json').write_text(json.dumps({**config, 'chat': {'agent': "claude"}, 'later': {'x': 1}}))
+        path, left_out = made()
+        assert "later.x" not in json.dumps(json.loads(read(path).contents['config.json'])) and "later" in " ".join(left_out)
+        assert json.loads(read(path).contents['config.json'])['chat'] == {'agent': "claude"}
+
+    def test_a_clock_that_runs_behind_does_not_cost_the_new_one(self, made, tmp_path):
+        for i in range(5):
+            made(now=NOW + i)
+        path = made(now=NOW - 10 * 365 * 86400)[0]
+        assert os.path.exists(path) and len(os.listdir(tmp_path / "out")) == 5
+
+    def test_two_machines_with_one_name_leave_each_other_alone(self, home, tmp_path):
+        out = str(tmp_path / "out")
+        first = [make(out, "1", None, str(home), NOW + i, mark="aaaa")[0] for i in range(5)]
+        for i in range(7):
+            make(out, "1", None, str(home), NOW + 50 + i, mark="bbbb")
+        assert all(map(os.path.exists, first)) and len(os.listdir(out)) == 10
+
+    def test_photos_within_what_can_be_read(self, made, home, monkeypatch):
+        monkeypatch.setattr(backup, 'MOST_PHOTOS', 3)
+        for i in range(2, 7):
+            (home / f'photos/phone-{i}.jpg').write_bytes(JPEG)
+        (home / 'photos/phone-9.jpg').write_bytes(b"no photo")
+        path, left_out = made()
+        assert sum(n.startswith("photos") for n in read(path).contents) == 3 and any("photos" in words for words in left_out)
 
 
 class TestReading:
@@ -164,8 +235,10 @@ class TestReading:
 
     def test_sealed_parts_are_looked_at_too(self, tmp_path, certificate):
         one, two = (certificate / 'one.crt').read_bytes(), (certificate / 'two.key').read_bytes()
-        for bad in ({'certs/cert.pem': one}, {'certs/cert.pem': one, 'certs/key.pem': two}, {'certs/cert.pem': b"x", 'certs/key.pem': two},
-                    {'pin.json': b'{"salt": "zz", "hash": "1"}'}, {'devices.json': b'{}'}):
+        for bad in ({'certs/cert.pem': one}, {'certs/cert.pem': one, 'certs/key.pem': two}, {'certs/cert.pem': b"x", 'certs/key.pem': two}):
+            found = read(crafted(tmp_path, {'secret': backup._seal({**bad, 'devices.json': b'[]'}, key_of(PASSWORD))}), PASSWORD)
+            assert list(found.contents) == ['devices.json'] and found.left_out == ["the phone app's certificate"]
+        for bad in ({'pin.json': b'{"salt": "zz", "hash": "1"}'}, {'devices.json': b'{}'}):
             with pytest.raises(Refused):
                 read(crafted(tmp_path, {'secret': backup._seal(bad, key_of(PASSWORD))}), PASSWORD)
         sneaky = {'../evil': b"x", 'approved.json': b"{}", 'away.json': b"{}"}
@@ -178,6 +251,11 @@ class TestReading:
         with pytest.raises(Refused):
             read(path)
 
+    def test_a_name_with_an_impossible_date_is_not_shown(self, tmp_path):
+        for name in ("nucdash-x-99999999-999999.zip", "nucdash-x-20270103-041000.zip"):
+            (tmp_path / name).touch()
+        assert there(str(tmp_path)) == ["nucdash-x-20270103-041000.zip"]
+
     def test_something_else_entirely(self, tmp_path):
         (tmp_path / "x.zip").write_bytes(b"hello")
         for path in (tmp_path / "x.zip", tmp_path / "gone.zip", tmp_path):
@@ -188,6 +266,10 @@ class TestReading:
         good = {'night': {'start': 22, 'enabled': False}, 'location': {'latitude': 59, 'name': ""}, 'sites': {'list': []},
                 'ui': {'figures': ['cpu', 'ram', 'disk', 'heat']}}
         assert settings(good) == (good, [])
+        whole, wrong = settings({'display': {'rotation_interval': 30.0}, 'voice': {'volume': 50.0}, 'ui': {'times': {'news': 60.0}, 'text_size': ""},
+                                 'database': {'metrics': 30.0}})
+        numbers = [whole['display']['rotation_interval'], whole['voice']['volume'], whole['ui']['times']['news'], whole['database']['metrics']]
+        assert [type(n) for n in numbers] == [int] * 4 and wrong == ['ui.text_size']      # A timer that gets 30.0 ends the program
         bad = {'night': {'start': 99, 'end': "x", 'enabled': 1}, 'ui': {'own': [{'widgets': [["x"]]}], 'hidden': "news", 'nonsense': 1, 'setup': 2},
                'assistant': {'orders': {}},
                'services': {'check_list': ["ssh; reboot"]}, 'x': 3, 'voice': {'server': "file:///etc/passwd"}, 'alerts': {'cpu_threshold': True}}
@@ -265,6 +347,34 @@ class TestRestoring:
             if done:
                 return
         raise AssertionError("It never finished")
+
+    def test_again_after_a_full_disk_the_first_copy_stays(self, made, tmp_path, monkeypatch):
+        new, real, count = tmp_path / "new", os.replace, iter(range(1, 1000))
+        new.mkdir()
+        (new / 'config.json').write_text('{"old": 1}')
+        (new / 'desk.json').write_text('{"note": "old"}')
+        found = read(made()[0])
+        put_ready(found, str(new))
+
+        def full(a, b):
+            if next(count) == 4:
+                raise OSError(28, "No space left on device")
+            real(a, b)
+        monkeypatch.setattr(backup.os, 'replace', full)
+        assert not bring_back(str(new))
+        monkeypatch.setattr(backup.os, 'replace', real)
+        put_ready(found, str(new))
+        assert bring_back(str(new)) and (new / 'before-restore/config.json').read_text() == '{"old": 1}'
+        assert (new / 'before-restore/desk.json').read_text() == '{"note": "old"}'
+
+    def test_everything_is_copied_before_anything_changes(self, made, tmp_path, monkeypatch):
+        new = tmp_path / "new"
+        new.mkdir()
+        for name in ('config.json', 'desk.json'):
+            (new / name).write_text('{"old": 1}')
+        put_ready(read(made()[0]), str(new))
+        monkeypatch.setattr(backup, '_copy', lambda *_: (_ for _ in ()).throw(OSError(28, "full")))
+        assert not bring_back(str(new)) and (new / 'config.json').read_text() == '{"old": 1}' and (new / 'restore/config.json').exists()
 
     def test_cut_off_while_it_was_put_ready(self, made, tmp_path):
         new = tmp_path / "new"

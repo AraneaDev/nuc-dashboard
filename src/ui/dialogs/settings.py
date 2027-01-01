@@ -382,7 +382,7 @@ class SettingsDialog(TouchDialog):
         row.addWidget(field("Weather for", self.place_button), 5)
         self.imperial_switch = Switch("Fahrenheit")
         row.addWidget(field("°F, mph", self.imperial_switch))
-        row.addWidget(field(f"Coins on Markets, at most {MOST_COINS}, with commas", self.crypto_edit), 6)
+        row.addWidget(field(f"Coins, at most {MOST_COINS}, with commas", self.crypto_edit), 6)
         self.backup = button("Backup")
         self.backup.clicked.connect(self.backup_wanted.emit)
         row.addWidget(field("Settings in one file", self.backup), 3)

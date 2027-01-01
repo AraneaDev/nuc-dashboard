@@ -127,7 +127,7 @@ def test_a_command_stands_there_as_it_is(qapp):
 
 def backup_sheet(number):
     """With this many in a long folder, or None for one that doesn't answer."""
-    found = Refused(STUCK) if number is None else [f"nucdash-nuc-202701{i + 10}-041000.zip" for i in range(number)]
+    found = Refused(STUCK) if number is None else [f"nucdash-nuc-3fa1-202701{i + 10}-041000.zip" for i in range(number)]
     kept = MagicMock(folder="/mnt/" + "a long folder/" * 8, made=1.0, weekly=True, has_password=bool(number), busy=False, there=lambda then: then(found))
     dialog = BackupDialog(kept, None, None)
     dialog._show("Made. Left out, as there is no password: calendars, paired phones, the PIN, the phone app's certificate, the pairing with TVs.")

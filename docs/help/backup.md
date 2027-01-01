@@ -6,7 +6,7 @@ One file brings your dashboard back, on the same machine or a new one.
 
 Open Settings, Data and tap **Backup**.
 
-- **Make one now** writes a file such as `nucdash-nuc-20270103-041000.zip`.
+- **Make one now** writes a file such as `nucdash-nuc-3fa1-20270103-041000.zip`, with the name of the machine, four signs of its own, and when.
 - **One every week** does it by itself. When that fails, the screen says why and it tries again a day later.
 - **Folder** is where the files go. Without a choice that is `~/.nuc-dashboard/backups`, which is lost along with the disk. A folder on a NAS or another drive is better. When that drive is off, no backup is made and the screen says so.
 
@@ -23,7 +23,7 @@ The last five of this machine stay. Older ones are removed, and nothing else in 
 | What the assistant remembers | The certificate of the phone app | The history behind the charts |
 | Photos from your phones | The pairing with TVs | Your music and downloaded voices |
 
-An address in your settings can hold a login, such as `https://me:password@radio.example`. Without a password the login is left out, and the sheet says so.
+An address can hold a login, such as `https://me:password@radio.example`. Without a password such logins are left out, also in a note or a command, and the sheet says so. Anything else you wrote down in a note, a reminder or a command can be read by whoever has the file. So can a web address that is secret by itself, such as one of a webhook.
 
 Use at least 8 characters for the password and write it down somewhere else. The dashboard only keeps a key made from it. Without the password nobody can open that part, you neither.
 
@@ -36,7 +36,7 @@ On a new machine, [install the dashboard](../get-started/install.md) and tap **I
 3. Type its password if it has one and tap **Open**.
 4. Tap **Bring back and restart the dashboard**.
 
-What isn't in the backup stays as it is. What you had before goes to `~/.nuc-dashboard/before-restore`.
+Your settings become those of the backup. Of the rest, what isn't in it stays as it is. What you had before goes to `~/.nuc-dashboard/before-restore`.
 
 Then check these:
 

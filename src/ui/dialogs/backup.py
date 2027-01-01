@@ -41,9 +41,13 @@ def when_of(name: str) -> str:
     return f"{at:%a} {at.day} {at:%B %Y, %H:%M}"
 
 
+def _few(words: list[str]) -> str:
+    return ", ".join(words[:6]) + (f" and {len(words) - 6} more" if len(words) > 6 else "")
+
+
 def machine_of(name: str) -> str:
     """Which machine made it, out of the name."""
-    return name.removeprefix("nucdash-")[:-20]
+    return name.removeprefix("nucdash-")[:-25]
 
 
 class BackupDialog(TouchDialog):
@@ -144,7 +148,8 @@ class BackupDialog(TouchDialog):
                 self._show(str(found), True)
                 return
             left_out = found[1]
-            self._show("Made." + (f" Left out, as there is no password: {', '.join(left_out)}." if left_out else " Everything is in it."))
+            self._show("Made. " + (f"Not in it: {_few(left_out)}." if left_out else "Everything is in it.")
+                       + ("" if self._backups.has_password else " A password takes along what is secret."))
             self._look()
         self._try(self._backups.make, made)
 
@@ -243,8 +248,9 @@ class RestoreDialog(TouchDialog):
         self.inside.setText("  ·  ".join(inside))
         self.without.setText(" ".join([
             *(["There is more behind a password: calendars, paired phones, the PIN and certificates."] if found.locked else []),
-            *([f"Not in it: {', '.join(found.left_out)}."] if found.left_out else []),
-            "What isn't in it stays as it is here. Commands on a page wait for your yes again. What you have now goes to the folder before-restore."]))
+            *([f"Not in it: {_few(found.left_out)}."] if found.left_out else []),
+            "Your settings become those of the backup. Of the rest, what isn't in it stays as it is.", "Commands on a page wait for your yes again.",
+            "What you have now goes to the folder before-restore."]))
         self._lock.setVisible(found.locked)
         self.go.setEnabled(bool(inside))
         self.refit()

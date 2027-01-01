@@ -390,8 +390,8 @@ and opens the page of what is wrong. Over the lock screen it shows nothing perso
 settings count as secret. A new file in `~/.nuc-dashboard` needs a decision: a name in one of those lists with a shape in `_shaped`, or staying out (keys for the tunnel, approvals, what the
 assistant said). A new setting that isn't in `OPTIONS` needs a line in `SHAPES`, or a restore drops it. Reading trusts nothing in the file. Restoring is put ready in `restore/` and `bring_back()`
 moves it in place at the next start, before anything is loaded; what was there goes to `before-restore/`. `Backups` keeps the folder, the weekly switch and the key that comes out of the password
-in `backup.json`, outside the settings, as a restore replaces those. The folder may be on a machine that is off: never touch it on the screen's thread, never make it, and refuse the empty
-place of a drive that isn't there. An agent can't make a backup or restore one, not even with a yes (`Chat.from_agent`).
+in `backup.json`, outside the settings, as a restore replaces those, and four signs that tell this machine's files from those of another with the same name. The folder may be on a machine that is off: never touch it on the screen's thread, never make it, and refuse the empty
+place of a drive that isn't there (`mount`). An agent can't make a backup or restore one, not even with a yes (`Chat.from_agent`).
 
 ### What may run as root
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
