@@ -126,9 +126,10 @@ class AlertOverlay(QWidget):
         self.hide()
 
     # -- what others say ------------------------------------------------------------
-    def say(self, text: str, alarm: bool = False, ms: int | None = None):
-        """ms: how long it shows; 0 stays until it is touched. A message that is already up or waiting isn't repeated."""
-        toast = (friendly_alert(str(text)), alarm, (ALARM_MS if alarm else SAY_MS) if ms is None else ms)
+    def say(self, text: str, alarm: bool = False, ms: int | None = None, instead: str = ""):
+        """ms: how long it shows; 0 stays until it is touched. instead: what shows when the text itself only goes with the notices.
+        A message that is already up or waiting isn't repeated."""
+        toast = (instead or friendly_alert(str(text)), alarm, (ALARM_MS if alarm else SAY_MS) if ms is None else ms)
         if self.notices is not None:
             self.notices.add(str(text), alarm)
         if toast[0] in [t[0] for t in (self._now, *self._waiting) if t]:

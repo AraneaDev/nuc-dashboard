@@ -24,6 +24,7 @@ from views import LONGEST_COMMAND, MOST_FOLDERS, first_number, read_ask
 logger = logging.getLogger(__name__)
 
 FILE = kept("orders.json")
+HIDDEN = "Something you asked me to watch"        # In place of its name while the screen is locked
 MOST_ORDERS, LONGEST_NAME, LONGEST_TEXT, LONGEST_SHOWN = 10, 60, 60, 60
 LATEST_S, CALM_S = 86400, 300       # How long something may have to be so, and how long it is quiet at least before it is over
 LOOK_S, BLIND_S, SURE_S = 30, 86400, 600        # Between two looks; without an answer before that is said, also since the start
@@ -319,7 +320,7 @@ class Orders:
         if so is None:
             self._turning.pop(order.id, None)
             if waits(order, data):
-                state['blind'] = None
+                state['off'] = state['blind'] = None        # Nobody looks any more
                 self._unseen.pop(order.id, None)
             else:
                 state['blind'] = now if state['blind'] is None else state['blind']

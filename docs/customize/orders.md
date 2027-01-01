@@ -18,7 +18,7 @@ Find them in Settings, **Assistant**, **What it remembers**, **What I watch**. T
 
 ## When one goes off
 
-Its name shows on Home and in the briefing until it is over. An order that you asked to hear aloud also gives a message, lights up the dark screen and uses the [voice](../use/voice.md), if that is on. It says so once, not every minute.
+Its name shows on Home and in the briefing until it is over. An order that you asked to hear aloud also gives a message, lights up the dark screen and uses the [voice](../use/voice.md), if that is on. It says so once, not every minute. While the screen is locked you only hear that something needs a look.
 
 - **Not now** keeps it quiet for three days
 - **Stop watching** pauses it

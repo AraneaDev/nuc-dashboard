@@ -50,7 +50,7 @@ from memory import Memory
 from music import Library
 from night import NightWatch
 from options import value_of
-from orders import Order, Orders
+from orders import HIDDEN, Order, Orders
 from orders import read as read_orders
 from pagebook import PageBook, Refused
 from phone_link import PhoneLink
@@ -1066,7 +1066,8 @@ class DashboardApp(QMainWindow):
         if self._night_screen:
             self.notices.add(message, alarm=alarm)
         else:
-            self.alert_overlay.say(message, alarm=alarm)
+            private = message.startswith("ORDER:") and self.lock_screen.is_open
+            self.alert_overlay.say(message, alarm=alarm, instead=HIDDEN if private else "")
 
     def restart_app(self):
         """Leave with the exit code that makes run.sh start again."""

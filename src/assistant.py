@@ -17,7 +17,7 @@ import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
 from errands import Errands
 from options import value_of
-from orders import reason
+from orders import HIDDEN, reason
 from pagebook import Refused
 from reminders import Reminders, when_words
 from ui.alerts import friendly_alert, is_urgent, low_disk
@@ -145,7 +145,7 @@ class Assistant(QObject):
         app = self._app
         orders = app.standing_orders()
         for order in app.orders.look(orders, data):
-            if order.loud:          # Once the snapshot that says so is the one that shows
+            if order.loud and not self.attention.silent(f"order:{order.id}"):          # Once the snapshot that says so is the one that shows
                 QTimer.singleShot(0, lambda name=order.name: app.handle_alert(f"ORDER: {name}", datetime.now()))
         found = []
         for order in orders:
@@ -243,8 +243,11 @@ class Assistant(QObject):
         text, tone, under = verdict(findings, data)
         if self._app.lock_screen.is_open:       # The dark screen lies over the lock
             reminders = ("A reminder",) if self.reminders.due() else ()
-            private = not findings and (data.get('remark') or {}).get('private')
-            text, under = ("Everything is running normally", "") if private else (text, under)
+            remark = {} if findings else data.get('remark') or {}
+            if str(remark.get('key')).startswith('order:'):
+                text, under = HIDDEN, ""
+            elif remark.get('private'):
+                text, under = "Everything is running normally", ""
         else:
             reminders = tuple(r['text'] for r in self.reminders.due()[:2])
         figures = figure_values(data, limits)
@@ -259,7 +262,8 @@ class Assistant(QObject):
             head, _, about = message.partition(":")
             if head == "ORDER":
                 if about.strip() not in [r.text for r in self.attention.all()]:
-                    found.setdefault(about, f"{datetime.fromtimestamp(at):%H:%M}  {about.strip()}")
+                    name = HIDDEN if self._app.lock_screen.is_open else about.strip()
+                    found.setdefault(about, f"{datetime.fromtimestamp(at):%H:%M}  {name}")
             elif not still_wrong(message, data, limits):
                 said = f"{SERVICE_NAMES.get(about.strip().lower(), about.strip().capitalize())} had stopped" if head == "SERVICE DOWN" \
                     else f"{low_disk(about)} was nearly full" if head == "DISK LOW" else WERE.get(head, friendly_alert(message))
@@ -279,7 +283,7 @@ class Assistant(QObject):
         if head == "SERVICE DOWN":
             self._service_stopped(service_of(about, self._data))
         if is_urgent(message):
-            self._say_alert(lines.alert(message))
+            self._say_alert(lines.AN_ORDER[0] if head == "ORDER" and self._app.lock_screen.is_open else lines.alert(message))
         if not screen:
             return
         self._missed.append((message, now))

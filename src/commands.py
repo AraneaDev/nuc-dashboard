@@ -202,8 +202,20 @@ class Commands:
             return False       # run() will say what is wrong
         # What is remembered speaks to every agent from then on, and silence can hide something
         asks_for = (self._remember, self._mute, self._order_change, self._order_pause, self._order_loud, self._order_remove)
-        return command.level == 'act' or command.run in asks_for or command.run == self._set and bool(rest) and rest[0] in OPTIONS \
+        if command.level == 'act' or command.run in asks_for or self._silences(command, rest):
+            return True
+        return command.run == self._set and bool(rest) and rest[0] in OPTIONS \
             and (OPTIONS[rest[0]].line is not None or rest[0] in ASKS)
+
+    def _silences(self, command: Command, rest: list[str]) -> list[str]:
+        """The orders that stop along with the commands on this page, as they share a yes."""
+        if command.run != self._view_forbid or len(rest) != 1:
+            return []
+        try:
+            there = asks(read_view(self._view(rest[0]).blocks))
+        except Refused:
+            return []
+        return [o.name for o in self._app.standing_orders() if o.ask and o.ask in there]
 
     def undo_needs_person(self, words: list[str]) -> bool:
         """Whether this is an undo that would do what an agent needs a yes for."""
@@ -253,6 +265,9 @@ class Commands:
         if words[0].lower() == 'order' and '<number>' in command.usage and rest:
             order = self._order(rest[0])
             return f"{command.about}: “{order.name}” ({orders.words(order)})"
+        stops = self._silences(command, rest)
+        if stops:
+            return f"{command.about}. This also stops what I watch: {', '.join(stops)}"
         return command.about
 
     @staticmethod
@@ -622,6 +637,8 @@ class Commands:
     def _order_change(self, number, text):
         old = self._order(number)
         entry = {'id': old.id, **self._checked_order(text, old.id), **({'paused': True} if old.paused else {})}
+        if orders.read([entry])[0].print != old.print:
+            self._app.attention.welcome(f"order:{old.id}")
         what, data = self._keep_orders(f"The order is changed: {entry['name']}", self._instead(old.id, entry))
         return f"{what}\n{orders.words(self._order(number))}{self._order_waits(old.id)}", data
 

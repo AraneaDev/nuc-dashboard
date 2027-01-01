@@ -576,3 +576,63 @@ class TestSheets:
         memory.orders_wanted.connect(app.assistant.open_orders)
         memory.orders.click()
         assert opened == [1, "all"]
+
+
+class TestFromTheReview:
+    def test_forbidding_it_on_a_page_needs_a_yes_too(self, app):
+        """The same command on a page shares its yes: without it the order would be silent."""
+        add(app, BACKUP)
+        app.approvals.allow(BACKUP_ASK, Ask("id"))
+        for name, command in (("Mine", BACKUP), ("Other", {"command": "id"})):
+            block = {"type": "text", **{k: v for k, v in command.items() if k in ("command", "folders", "every")}}
+            assert run(app, "view", "make", {"name": name, "blocks": [block]})['ok']
+        assert app.commands.needs_yes(["VIEW", "forbid", "mine"]) and not app.commands.needs_yes(["view", "forbid", "other"])
+        assert "No new backup" in app.commands.about(["view", "forbid", "mine"])
+
+    def test_another_rule_is_not_put_away(self, app):
+        add(app, BUSY)
+        now(app, cpu=70)
+        app.attention.put_away("order:1")
+        now(app, cpu=70)
+        assert not app.attention.all()
+        run(app, "order", "loud", "1")
+        now(app, cpu=70)
+        assert not app.attention.all()                       # Still the same rule
+        run(app, "order", "change", "1", {**BUSY, "name": "Busier", "when": "over 65"})
+        now(app, cpu=70)
+        assert [r.text for r in app.attention.all()] == ["Busier"]
+
+    def test_nothing_of_it_over_the_lock(self, app):
+        app.lock_screen.open()
+        add(app, {**BUSY, "loud": True})
+        now(app, cpu=70)
+        assert app.spoken and "busy" not in app.spoken[0] and "busy" not in app.alert_overlay._now[0]
+        assert [n.text for n in app.notices.all()] == ["The processor is busy"]
+        app.darken()
+        app.assistant.hear("ORDER: The processor is busy")
+        app.assistant.show_night()
+        news = app._night_screen.news
+        assert news.tone == 'warn' and "busy" not in str(news) and "70" not in news.under
+        for _ in range(6):
+            now(app)
+        app.assistant.show_night()
+        assert app._night_screen.news.missed and "busy" not in str(app._night_screen.news.missed)
+
+    def test_no_yes_any_more(self, app):
+        app.approvals.allow(BACKUP_ASK)
+        add(app, BACKUP)
+        now(app, outputs={BACKUP_ASK: Value(lines=("0",))})
+        assert app.attention.all()
+        now(app, outputs={BACKUP_ASK: Value(state='asks')})
+        assert not app.attention.all()
+
+    def test_not_now_also_holds_for_the_voice(self, app):
+        add(app, {**BUSY, "loud": True})
+        now(app, cpu=70)
+        app.attention.put_away("order:1")
+        for _ in range(6):
+            now(app)
+        app.spoken.clear()
+        app.assistant._spoken.clear()
+        now(app, cpu=70)
+        assert app.orders.off(1) and not app.spoken and len(app.notices.all()) == 1
