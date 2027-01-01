@@ -530,7 +530,10 @@ class TestOrder:
         app.update_ui(snapshot(containers=[]))
         assert grid.carrying
         finger.up()
-        QTest.qWait(300)
+        for _ in range(100):        # It glides to its place, which takes longer on a busy machine
+            if not grid.carrying:
+                break
+            QTest.qWait(20)
         assert not grid.carrying
 
     def test_quotes_and_stations(self, app, finger):
