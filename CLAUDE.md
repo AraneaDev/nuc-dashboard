@@ -397,7 +397,7 @@ place of a drive that isn't there (`mount`). An agent can't make a backup or res
 ### Reporting a problem
 `report.py` only lets in what it knows: it reads the texts of every `logger.*` call out of the source with `ast`, and a line of the log counts when it fits one. What was filled in becomes `‹1›`, apart
 from small numbers, known exceptions and the system's own words for an error. Never add a text there that comes from outside; anything new comes out of a fixed set. So keep names out of the fixed part
-of a log message, and give a message fixed words (`logger.info(text)` can't be known). It imports nothing heavy at the top, as it also has to work with a broken installation, and each part may fail by
+of a log message, and give a message fixed words (`logger.info(text)`, `logger.log` and texts joined with `+` can't be known). It imports nothing heavy at the top, as it also has to work with a broken installation, and each part may fail by
 itself. `scripts/nucdash report` runs that file and never the socket. `main.stay_up` tells the window about a mistake (`WHO_TELLS`), once an hour. Nothing is ever sent.
 
 ### What may run as root

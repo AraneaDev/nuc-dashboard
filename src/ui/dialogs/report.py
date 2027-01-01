@@ -20,8 +20,8 @@ class ReportDialog(TouchDialog):
         """phones: whether any is paired, as those can copy the text."""
         super().__init__(parent, *self.FULL, title="Report a problem", area="Dashboard")
         self._save, self.text = save, ""
-        self.keep = self.add_header_button("Save", self._keep, 'signal')
-        self.keep.setEnabled(False)
+        self.save_button = self.add_header_button("Save", self._keep, 'signal')
+        self.save_button.setEnabled(False)
         across = QHBoxLayout()
         across.setSpacing(32)
         self.scroll = TouchScroll()
@@ -59,7 +59,7 @@ class ReportDialog(TouchDialog):
     def _show(self, text: str | None):
         self.text = text or ""
         self.shown.setText(self.text or "The report couldn't be made. In a terminal, scripts/nucdash report may still work.")
-        self.keep.setEnabled(bool(text))
+        self.save_button.setEnabled(bool(text))
 
     def _keep(self):
         try:

@@ -12,6 +12,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
@@ -224,7 +225,7 @@ class DashboardApp(QMainWindow):
         self.boot.step(0.4, "Building the pages")
 
         self._certificate_waits = []
-        self._told_wrong = None
+        self._told_wrong, self._wrong_waits = None, False
         self.went_wrong.connect(self._tell_wrong)
         self.backups = Backups(self)
         self.backups.failed.connect(lambda why: self.tell(why, alarm=True))
@@ -683,6 +684,7 @@ class DashboardApp(QMainWindow):
 
     def show_report(self):
         """The sheet with a report. A phone can copy what stands there."""
+        self.bridge.report = ""
         size = self.screen().size() * self.screen().devicePixelRatio()
         screen = (size.width(), size.height(), scale_for(size.width(), size.height()))
         checks = [(check.name, check.there) for check in self.checkup()]
@@ -696,14 +698,11 @@ class DashboardApp(QMainWindow):
 
     def _tell_wrong(self):
         """A mistake behind a button: say so once an hour at most, as the same one may come back every second."""
+        self._wrong_waits = bool(self._night_screen or self.lock_screen.is_open)       # Nobody would see it, or could tap it
         now = time.monotonic()
-        if self._told_wrong is None or now - self._told_wrong > WRONG_S:
+        if not self._wrong_waits and (self._told_wrong is None or now - self._told_wrong > WRONG_S):
             self._told_wrong = now
-            self.alert_overlay.say("Something went wrong here. Tap to make a report", alarm=True, tap=self._report_wrong)
-
-    def _report_wrong(self):
-        if not self.lock_screen.is_open:
-            self.show_report()
+            self.alert_overlay.say("Something went wrong here. Tap to make a report", alarm=True, tap=self.show_report)
 
     def show_backup(self):
         """The sheet with backups."""
@@ -1359,6 +1358,8 @@ class DashboardApp(QMainWindow):
 
     def update_ui(self, data):
         """Update UI widgets - only visible slide gets full updates."""
+        if self._wrong_waits:
+            self._tell_wrong()
         data = {**data, 'desk': self.desk.snapshot(),
                 'photos': {'files': self.photos.all(), 'seconds': value_of(self.config, 'photos.seconds')}}
         data.update(self.assistant.extras(data))
@@ -1560,11 +1561,17 @@ def stay_up(kind, error, trace):
             tell()
 
 
+def stay_up_aside(wrong):
+    """The same for a thread of Python's own, which goes past the other one."""
+    if wrong.exc_type is not SystemExit:
+        stay_up(wrong.exc_type, wrong.exc_value, wrong.exc_traceback)
+
+
 def main():
     """Run the dashboard until someone closes it."""
     chosen = options()
     start_logging()
-    sys.excepthook = stay_up
+    sys.excepthook, threading.excepthook = stay_up, stay_up_aside
     bring_back()
     bring_along()
     app = QApplication(sys.argv[:1])

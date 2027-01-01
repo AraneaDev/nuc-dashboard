@@ -9,6 +9,7 @@ running program is needed, so this also works when that doesn't start: python sr
 import ast
 import builtins
 import errno
+import glob
 import importlib.metadata
 import json
 import os
@@ -17,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 from collections.abc import Callable
 from functools import lru_cache
 
@@ -34,6 +36,8 @@ FRAME = re.compile(r'  File "([^"]+)", line (\d{1,6}), in (<?[A-Za-z_]\w{0,60}>?
 KIND = re.compile(r"(?:[A-Za-z_]\w*\.)*([A-Z][A-Za-z]{2,40})(?=$|:)")
 KINDS = {name for name, what in vars(builtins).items() if isinstance(what, type) and issubclass(what, BaseException)}
 SYSTEM_WORDS = sorted({os.strerror(number) for number in errno.errorcode}, key=len, reverse=True)
+UNNAMED = ('<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>')
+STARTED = re.compile(r"Dashboard \S{1,20} started")
 DESKTOPS = ("GNOME", "KDE", "XFCE", "LXQt", "LXDE", "MATE", "Cinnamon", "sway", "Hyprland", "labwc", "Unity", "Budgie", "i3")
 GONE = "couldn't be read"
 
@@ -64,16 +68,34 @@ def kinds() -> set[str]:
 
 
 @lru_cache(maxsize=1)
-def messages() -> list[tuple[re.Pattern, list[str]]]:
-    """Every message the source can log: what it looks like, and its own words around what gets filled in. The longest first."""
-    found = {}
+def messages() -> list[tuple[str, ...]]:
+    """Every message the source can log, as its own words around what gets filled in. The longest first."""
+    found = set()
     for node in (n for tree in _trees() for n in ast.walk(tree)):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in LEVELS and node.args \
                 and isinstance(node.func.value, ast.Name) and node.func.value.id in ('logger', 'logging'):
             words = _words(node.args[0], bool(node.args[1:]))
             if sum(c.isalpha() for c in "".join(words)) >= 4:
-                found[tuple(words)] = re.compile("(.*?)".join(map(re.escape, words)))
-    return sorted(((pattern, list(words)) for words, pattern in found.items()), key=lambda m: -len("".join(m[1])))
+                found.add(tuple(words))
+    return sorted(found, key=lambda words: (-len("".join(words)), words))
+
+
+def _filled(message: str, words: tuple[str, ...]) -> list[str] | None:
+    """What stands between these words, or None when it is another message. Looks for them one by one: a regular expression with as many gaps
+    can take minutes on a line made for that, and holds up the whole program meanwhile."""
+    if len(words) == 1:
+        return [] if message == words[0] else None
+    at, end = len(words[0]), len(message) - len(words[-1])
+    if not message.startswith(words[0]) or not message.endswith(words[-1]) or at > end:
+        return None
+    values = []
+    for word in words[1:-1]:
+        found = message.find(word, at, end)
+        if found < 0:
+            return None
+        values.append(message[at:found])
+        at = found + len(word)
+    return [*values, message[at:end]]
 
 
 def _words(node: ast.AST, filled: bool) -> list[str]:
@@ -106,15 +128,22 @@ class _StandIns:
         return f"‹{number}›" + (f" ({system})" if system else "")
 
 
+@lru_cache(maxsize=1)
+def _packages() -> list[str]:
+    """Where our own packages are. Those of another program may have names that say something."""
+    return [*{os.path.realpath(sysconfig.get_path(kind)) for kind in ('purelib', 'platlib')},
+            *glob.glob(os.path.join(os.path.dirname(SRC), "venv", "lib*", "python3*", "site-packages"))]
+
+
 def _place(path: str) -> str:
     """Which file, when it's one of ours or of a package. Never where it stands on this machine."""
     path = os.path.normpath(path)
     if path.startswith(SRC + os.sep):
         ours = os.path.relpath(path, SRC)
         return ours if os.path.exists(os.path.join(SRC, ours)) else "another file"
-    package = re.search(r"/(?:site|dist)-packages/((?:[A-Za-z_]\w*/)*[A-Za-z_]\w*\.py)$", path)
-    if package:
-        return package[1]
+    for folder in _packages():
+        if path.startswith(folder + os.sep) and os.path.exists(path):
+            return os.path.relpath(path, folder)
     name = os.path.basename(path)
     return f"python/{name}" if path.startswith(os.path.dirname(os.__file__) + os.sep) and re.fullmatch(r"\w+\.py", name) else "another file"
 
@@ -140,31 +169,31 @@ def log_lines(home: str) -> list[str]:
             entries.append((start[1], start[2], start[3], []))
         elif entries:
             entries[-1][3].append(line)
-    started = max((i for i, entry in enumerate(entries) if entry[2].startswith("Starting the dashboard")), default=-1)
-    rows = []           # When, level with words, trace, how often
-    for when, level, message, more in [e for e in entries if e[1] not in ('DEBUG', 'INFO')][-MOST_LINES * 5:]:
-        words = [f"{level} {_known(message, stand_in)}", *_trace(more)]
-        same = next((row for row in rows if row[1] == words), None)
-        if same:
-            rows.remove(same)
-        rows.append([when, words, same[2] + 1 if same else 1])
+    started = max((i for i, entry in enumerate(entries) if STARTED.fullmatch(entry[2])), default=-1)
+    known, rows = {}, {}           # By message, what shows; by what shows, when it was last and how often
+    for when, level, message, more in entries:
+        if level not in ('DEBUG', 'INFO'):
+            if message not in known:
+                known[message] = _known(message, stand_in)
+            words = (f"{level} {known[message]}", *_trace(more))
+            rows[words] = (when, rows.pop(words, ("", 0))[1] + 1)
     lines = []
-    for when, words, often in rows[-MOST_LINES:]:
+    for words, (when, often) in list(rows.items())[-MOST_LINES:]:
         lines += [f"{when} {words[0]}" + (f" ({often} times)" if often > 1 else ""), *words[1:]]
     return ([f"Last start: {entries[started][0]}"] if started >= 0 else []) + (lines or ["No warnings or errors"])
 
 
 def _known(message: str, stand_in: Callable[[str], str]) -> str:
-    for pattern, words in messages():
-        fits = pattern.fullmatch(message)
-        if fits:
-            return "".join(word + (stand_in(fits[i]) if i <= len(fits.groups()) else "") for i, word in enumerate(words, 1))
+    for words in messages():
+        values = _filled(message, words)
+        if values is not None:
+            return words[0] + "".join(stand_in(value) + word for value, word in zip(values, words[1:], strict=True))
     return "(something the dashboard didn't write itself)"
 
 
 def _trace(lines: list[str]) -> list[str]:
     """Where it went wrong, and the kind of mistake. Its text may hold anything, so that stays out."""
-    frames = [f"  {_place(m[1])}:{m[2]} {m[3] if m[3].startswith('<') or _place(m[1]) != 'another file' else ''}".rstrip()
+    frames = [f"  {_place(m[1])}:{m[2]} {m[3] if m[3] in UNNAMED or m[3][0] != '<' and _place(m[1]) != 'another file' else ''}".rstrip()
               for m in map(FRAME.match, lines) if m]
     wrong = []
     for line in lines:
@@ -248,7 +277,7 @@ def settings(home: str) -> list[str]:
     for key, option in OPTIONS.items():
         section, name = key.split(".", 1)
         values = config.get(section)
-        if isinstance(values, dict) and name in values and values[name] != option.usual:
+        if isinstance(values, dict) and name in values and values[name] not in (option.usual, None, []):
             value = values[name]
             lines.append(f"{key}: {'on' if value else 'off'}" if isinstance(value, bool) else f"{key}: changed")
     ui, assistant = (config.get(s) if isinstance(config.get(s), dict) else {} for s in ('ui', 'assistant'))
@@ -266,12 +295,23 @@ def _try(get: Callable[[], object]):
         return f"{GONE} ({type(e).__name__ if type(e).__name__ in KINDS else 'another mistake'})"
 
 
-def make(screen: tuple[int, int, float] | None = None, checks: list[tuple[str, bool]] | None = None, home: str | None = None) -> str:
-    """The report. screen: width, height and scale, and checks: what was found, when the dashboard runs. Takes a moment: not for the screen's thread."""
+def starting() -> str:
+    """Whether the program loads at all, in a process of its own. What goes wrong there is never in the log: that begins later."""
+    done = subprocess.run([sys.executable, '-c', "import main"], cwd=SRC, env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
+                          capture_output=True, text=True, errors='replace', timeout=60)
+    return "nothing in the way" if done.returncode == 0 else "\n".join(["goes wrong", *_trace(done.stderr.splitlines())])
+
+
+def make(screen: tuple[int, int, float] | None = None, checks: list[tuple[str, bool]] | None = None, home: str | None = None,
+         try_start: bool = False) -> str:
+    """The report. try_start: also see whether the program loads. screen: width, height and scale, and checks: what was found, when
+    the dashboard runs. Takes a moment: not for the screen's thread."""
     home = home or FOLDER
     found = _try(lambda: _checks(home)) if checks is None else checks
     facts = [("System", _try(_system)), ("Programs", _try(_programs)), ("Desktop", _try(_desktop)), ("Machine", _try(_room)),
-             ("Screen", "the dashboard wasn't running" if screen is None else f"{screen[0]:d} by {screen[1]:d}, scale {screen[2]:.2f}"), ("Service", _try(_service))]
+             ("Screen", "the dashboard wasn't running" if screen is None else f"{screen[0]:d} by {screen[1]:d}, scale {screen[2]:.2f}"),
+             ("Service", _try(_service)),
+             *([("Starting it", _try(starting))] if try_start else [])]
     parts = [f"## NUC Dashboard {VERSION}", "\n".join(f"- {name}: {words}" for name, words in facts),
              "### What it can use", found if isinstance(found, str) else "\n".join(f"- {name}: {'yes' if there else 'no'}" for name, there in found),
              "### Settings that differ"]
@@ -293,7 +333,7 @@ def save(text: str, home: str | None = None) -> str:
 
 def main() -> int:
     """Print it, and keep the same text in a file."""
-    text = make()
+    text = make(try_start=True)
     print(text, end="")
     try:
         where = f"This is also in {save(text)}."

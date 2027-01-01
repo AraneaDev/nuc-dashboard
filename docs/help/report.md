@@ -18,7 +18,7 @@ cd ~/nuc-dashboard
 scripts/nucdash report
 ```
 
-It prints the report and saves it in the same file.
+It prints the report and saves it in the same file. It also tries whether the program loads, as what goes wrong there isn't in the log. Does it still not say why? Then look at what systemd kept, and take out what is private yourself: `journalctl --user -u dashboard.service -n 50`.
 
 ## What is in it
 
@@ -29,6 +29,6 @@ It prints the report and saves it in the same file.
 
 ## What stays out
 
-The report only takes what it knows. A line of the log counts when it is a message of the dashboard itself, and everything filled in there becomes a number such as ‹1›. The same value gets the same number. What another program wrote is left out as a whole.
+The report only takes what it knows. A line of the log counts when it is a message of the dashboard itself, and what was filled in there becomes a number such as ‹1›. The same value gets the same number. Only three things stay as they are: numbers up to 999, the kind of a mistake such as `ConnectionError`, and the system's own words for one, such as "Permission denied". What another program wrote is left out as a whole.
 
 So names of people, machines, containers and places stay out, as do addresses, links, keys and logins. Read it all the same before you post it, because an issue is public.

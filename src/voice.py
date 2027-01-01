@@ -320,7 +320,8 @@ class Voice(QObject):
                 self._engine.make(one, text, path)
         except Exception as e:
             # Not what a request holds: that would put the text in the log
-            logger.warning(f"The voice couldn't speak: {type(e).__name__}" + (f": {e}" if isinstance(e, RuntimeError) else ""))
+            why = f"{type(e).__name__}: {e}" if isinstance(e, RuntimeError) else type(e).__name__
+            logger.warning(f"The voice couldn't speak: {why}")
             problem = "The other machine didn't answer" if one.engine == 'server' else "The voice didn't work. The log says more."
         if not self._closed:
             self._made.emit(path, problem)

@@ -34,7 +34,10 @@ class DockerManager:
         try:
             self.client = docker.from_env()
         except Exception as e:      # Not installed, not running or not allowed
-            logger.log(logging.DEBUG if self._told else logging.WARNING, f"Docker not available: {e}")
+            if self._told:
+                logger.debug(f"Docker not available: {e}")
+            else:
+                logger.warning(f"Docker not available: {e}")
             self._told = True
 
     @property

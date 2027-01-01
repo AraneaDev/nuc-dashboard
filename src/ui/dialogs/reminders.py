@@ -130,7 +130,7 @@ class ReminderDialog(TouchDialog):
         self.body_layout.addLayout(often)
         self.problem = lbl("", "note", elided=True)
         self.body_layout.addWidget(self.problem)
-        self.keep = self.add_header_button("Save", self._save, 'signal')
+        self.save_button = self.add_header_button("Save", self._save, 'signal')
         self.text.textChanged.connect(self._look)
         self.hour.valueChanged.connect(self._look)
         self.minute.valueChanged.connect(self._look)
@@ -157,7 +157,7 @@ class ReminderDialog(TouchDialog):
         self.problem.setStyleSheet(f"color: {FAULT_TEXT};" if over else "")
         words = when_words(at, now, every).replace("Tomorrow", "tomorrow", 1)
         self.problem.setText("That time is already over" if over else f"Comes up {'at ' if words[:1].isdigit() else ''}{words}")
-        self.keep.setEnabled(bool(self.text.text().strip()) and not over)
+        self.save_button.setEnabled(bool(self.text.text().strip()) and not over)
 
     def _save(self):
         try:

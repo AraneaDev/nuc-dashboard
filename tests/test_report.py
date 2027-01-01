@@ -1,4 +1,5 @@
 """A report for when something goes wrong: nothing private in it, and made whatever else is broken."""
+import ast
 import json
 import logging
 import os
@@ -6,6 +7,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,6 +18,7 @@ from PyQt6.QtWidgets import QLabel
 
 import report
 from report import log_lines, make, messages, save
+from tests.app import snapshot
 from ui.dialogs import ReportDialog
 
 PRIVATE = ["tim-somebody", "secret-host", "my-vaultwarden", "Zoetermeer", "MyWifiName", "192.168.77.12", "2001:db8::77", "https://calendar.example/PRIVATELINK.ics",
@@ -30,8 +34,8 @@ def home(tmp_path):
     """Made-up private words in every place a report looks at."""
     home = tmp_path / "home"
     home.mkdir()
-    text = line("Starting the dashboard", "INFO")
-    for words, private in zip([words for _, words in messages()] * 2, PRIVATE * 40, strict=False):
+    text = line("Dashboard 1.2.1 started", "INFO")
+    for words, private in zip(messages() * 2, PRIVATE * 40, strict=False):
         text += line(private.join(words))
     for private in PRIVATE:
         text += line(private) + line(f"Error: {private} went away") + line(f"Something went wrong; the dashboard goes on with {private}", "CRITICAL")
@@ -81,15 +85,40 @@ class TestUseful:
         (tmp_path / "dashboard.log").write_text(text)
         return log_lines(str(tmp_path))
 
-    def test_every_message_in_the_source_is_known(self):
-        """So that a message someone adds tomorrow is in a report too."""
-        found = 0
-        for folder, _, names in os.walk(report.SRC):
-            for name in names:
-                if name.endswith(".py"):
-                    with open(os.path.join(folder, name)) as f:
-                        found += len(re.findall(r"logger\.(?:warning|error|critical)\(", f.read()))
-        assert found > 60 and len(messages()) > found * 0.8
+    def test_every_warning_and_error_in_the_source_is_known(self):
+        """So that a message someone adds tomorrow is in a report too. Give it fixed words, in one text."""
+        calls = [node for tree in report._trees() for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and isinstance(node.func.value, ast.Name) and node.func.value.id == 'logger']
+        wrong = [ast.unparse(c) for c in calls if c.func.attr == 'log' or c.func.attr in ('warning', 'error', 'critical', 'exception')
+                 and sum(x.isalpha() for x in "".join(report._words(c.args[0], bool(c.args[1:])))) < 4]
+        assert len(calls) > 100 and wrong == []
+
+    def test_one_that_repeats_hides_nothing(self, tmp_path):
+        first, again = [w for w in messages() if len(w) == 2 and len(w[0]) > 15][:2]
+        rows = self.log(tmp_path, line("x".join(first)) + line("y".join(again)) * 418)
+        assert len(rows) == 2 and "(418 times)" in rows[1] and rows[0].split("‹")[0].endswith(first[0])
+
+    def test_the_last_start(self, tmp_path):
+        rows = self.log(tmp_path, line("Dashboard 1.2.1 started", "INFO") + line("x", at="2027-01-03 05:00:00,000"))
+        assert rows[0] == "Last start: 01-03 04:10" and "Dashboard {VERSION} started" in open(os.path.join(report.SRC, "main.py")).read()
+
+    def test_a_line_made_to_take_long(self, tmp_path):
+        began = time.monotonic()
+        self.log(tmp_path, line("Music in " + ": songs, new, gone, " * 90) * 20)
+        assert time.monotonic() - began < 3
+
+    def test_a_trace_out_of_another_program(self, tmp_path):
+        rows = self.log(tmp_path, line("x") + '  File "/home/me/site-packages/acme_secret/client.py", line 3, in login_tim\n  File "/x.py", line 3, in <timsomebody>\n')
+        assert not re.search("acme|tim", "".join(rows))
+
+    def test_packages_of_our_own_installation_show(self, tmp_path):
+        import pytestqt
+        rows = self.log(tmp_path, line("x") + f'  File "{pytestqt.__file__}", line 3, in <module>\n')
+        assert rows[1] == "  pytestqt/__init__.py:3 <module>"
+
+    def test_an_empty_list_is_the_usual_one(self, tmp_path):
+        (tmp_path / "config.json").write_text(json.dumps({'radio': {'stations': []}, 'news': {'feeds': []}, 'crypto': {'coins': None}}))
+        assert report.settings(str(tmp_path)) == ["All as usual"]
 
     def test_our_words_stay_and_values_get_a_number(self, tmp_path):
         said = []
@@ -113,17 +142,17 @@ class TestUseful:
         assert "didn't write itself" not in "".join(rows) and str(tmp_path) not in "".join(rows)
 
     def test_the_same_value_gets_the_same_number(self, tmp_path):
-        words = next(w for _, w in messages() if len(w) == 2 and len(w[0]) > 15)
+        words = next(w for w in messages() if len(w) == 2 and len(w[0]) > 15)
         rows = self.log(tmp_path, line("aa".join(words)) + line("bb".join(words)) + line("aa".join(words)))
         assert [re.search(r"‹\d›", row)[0] for row in rows] == ["‹2›", "‹1›"] and "(2 times)" in rows[1]
 
     def test_what_the_system_says_stays(self, tmp_path):
-        words = next(w for _, w in messages() if len(w) == 2 and not w[1] and len(w[0]) > 15)
+        words = next(w for w in messages() if len(w) == 2 and not w[1] and len(w[0]) > 15)
         rows = self.log(tmp_path, line(words[0] + "[Errno 13] Permission denied: '/home/tim-somebody/x'") + line(words[0] + "ConnectionError") + line(words[0] + "42"))
         assert "Permission denied" in rows[0] and "tim" not in rows[0] and "ConnectionError" in rows[1] and rows[2].endswith("42")
 
     def test_only_the_last_ones_and_not_the_ordinary_ones(self, tmp_path):
-        words = next(w for _, w in messages() if len(w) == 2 and len(w[0]) > 15)
+        words = next(w for w in messages() if len(w) == 2 and len(w[0]) > 15)
         rows = self.log(tmp_path, "".join(line(f"v{i}".join(words), "WARNING" if i % 2 else "INFO") for i in range(900)))
         assert len(rows) == report.MOST_LINES
 
@@ -160,14 +189,34 @@ class TestBroken:
         assert done.returncode == 0 and done.stdout == (home / "report.md").read_text() and "NUC Dashboard" in done.stdout
         assert "Nothing was sent" in done.stderr and "tim-somebody" not in done.stdout
 
+    def test_why_it_does_not_start(self, home, tmp_path):
+        """That is never in the log: it goes wrong before there is one."""
+        copy = tmp_path / "copy"
+        shutil.copytree(report.SRC, copy / "src", ignore=shutil.ignore_patterns("assets", "__pycache__"))
+        shutil.copytree(os.path.join(report.SRC, "..", "scripts"), copy / "scripts")
+        with open(copy / "src" / "theme.py", 'a') as f:
+            f.write("\nraise ValueError('tim-somebody')\n")
+        done = self.run(home, copy / "scripts" / "nucdash")
+        assert "Starting it: goes wrong" in done.stdout and "theme.py:" in done.stdout and "ValueError" in done.stdout and "tim-somebody" not in done.stdout
+        assert "Starting it: nothing in the way" in self.run(home, os.path.join(report.SRC, "..", "scripts", "nucdash")).stdout
+
+    def test_with_a_venv_that_is_broken(self, home, tmp_path):
+        copy = tmp_path / "copy"
+        shutil.copytree(report.SRC, copy / "src", ignore=shutil.ignore_patterns("assets", "__pycache__", "templates"))
+        shutil.copytree(os.path.join(report.SRC, "..", "scripts"), copy / "scripts")
+        (copy / "venv/bin").mkdir(parents=True)
+        (copy / "venv/bin/python").write_text("#!/bin/sh\nexit 127\n")
+        (copy / "venv/bin/python").chmod(0o755)
+        assert "NUC Dashboard" in self.run(home, copy / "scripts" / "nucdash").stdout
+
     def test_without_the_packages(self, home, tmp_path):
         """An installation that failed halfway: no venv, and a Python without our packages."""
         copy = tmp_path / "copy"
         shutil.copytree(report.SRC, copy / "src", ignore=shutil.ignore_patterns("assets", "__pycache__", "templates"))
         shutil.copytree(os.path.join(report.SRC, "..", "scripts"), copy / "scripts")
-        done = subprocess.run([sys.executable, '-S', str(copy / "scripts" / "nucdash"), 'report'], capture_output=True, text=True, timeout=60,
+        done = subprocess.run([sys._base_executable, str(copy / "scripts" / "nucdash"), 'report'], capture_output=True, text=True, timeout=60,
                               env={'PATH': os.environ['PATH'], 'HOME': str(home), 'NUCDASH_HOME': str(home), 'PYTHONNOUSERSITE': "1"})
-        assert done.returncode == 0 and "PyQt missing" in done.stdout and "Last warnings" in done.stdout, done.stderr
+        assert done.returncode == 0 and "PyQt missing" in done.stdout and "ModuleNotFoundError" in done.stdout and "Last warnings" in done.stdout, done.stderr
 
 
 class TestScreen:
@@ -187,15 +236,15 @@ class TestScreen:
         app.show_report()
         sheet, = sheets
         assert sheet.shown.text() == "## The report\n" == app.bridge.report
-        sheet.keep.click()
+        sheet.save_button.click()
         assert (tmp_path / "report.md").read_text() == "## The report\n" and "Saved as" in sheet.state.text()
         monkeypatch.setattr(sheet, '_save', MagicMock(side_effect=OSError(28, "No space left on device")))
-        sheet.keep.click()
+        sheet.save_button.click()
         assert "No space left" in sheet.state.text()
 
     def test_one_that_can_not_be_made_points_to_the_terminal(self, qapp):
         sheet = ReportDialog(lambda then: then(None), None, False)
-        assert "scripts/nucdash report" in sheet.shown.text() and not sheet.keep.isEnabled()
+        assert "scripts/nucdash report" in sheet.shown.text() and not sheet.save_button.isEnabled()
 
     @pytest.mark.parametrize("size", ['normal', 'large'])
     def test_beside_a_long_report_everything_fits(self, app, qapp, size):
@@ -207,7 +256,7 @@ class TestScreen:
             app.show()
             sheet = ReportDialog(lambda then: then("- a line of the report\n" * 200), lambda _: "/home/" + "x/" * 30 + "report.md", True, app)
             sheet.show()
-            sheet.keep.click()
+            sheet.save_button.click()
             QTest.qWait(400)
             assert not sheet.turner.isHidden() and app.rect().contains(sheet.rest) and sheet.scroll.height() > 500
             low = max(w.mapTo(sheet.panel, w.rect().bottomLeft()).y() for w in sheet.panel.findChildren(QLabel) if w.isVisible() and w is not sheet.shown)
@@ -248,11 +297,44 @@ class TestScreen:
         monkeypatch.setattr(main, 'WHO_TELLS', [MagicMock(side_effect=RuntimeError("gone"))])
         main.stay_up(ValueError, ValueError("x"), None)
 
-    def test_not_over_the_lock_screen(self, app, monkeypatch):
-        monkeypatch.setattr(app, 'show_report', MagicMock())
-        monkeypatch.setattr(app, 'lock_screen', MagicMock(is_open=True))
-        app._report_wrong()
-        assert not app.show_report.called
+    @pytest.mark.parametrize("night", [True, False])
+    def test_in_the_dark_or_locked_it_waits_until_someone_looks(self, app, monkeypatch, night):
+        lock = MagicMock(is_open=not night)
+        monkeypatch.setattr(app, 'lock_screen', lock)
+        app._night_screen = MagicMock() if night else None
+        app._tell_wrong()
+        app._tell_wrong()
+        assert "went wrong" not in app.alert_overlay.message
+        app._night_screen, lock.is_open = None, False
+        app.update_ui(snapshot())
+        assert "went wrong here" in app.alert_overlay.message
+        app.alert_overlay.hide_alert()
+        app.update_ui(snapshot())
+        assert app.alert_overlay.message == ""
+
+    def test_a_mistake_on_another_thread_counts_too(self, monkeypatch, caplog):
+        import main
+        told = []
+        monkeypatch.setattr(main, 'WHO_TELLS', [lambda: told.append(1)])
+        monkeypatch.setattr(threading, 'excepthook', main.stay_up_aside)
+        thread = threading.Thread(target=lambda: 1 / 0)
+        thread.start()
+        thread.join()
+        assert told == [1] and "Something went wrong" in caplog.text
+
+    def test_a_phone_never_gets_an_older_one(self, app, monkeypatch):
+        monkeypatch.setattr(ReportDialog, 'exec', lambda self: None)
+        app.bridge.report = "old"
+        monkeypatch.setattr(app, '_load', lambda work, then, failed: failed("no"))
+        app.show_report()
+        assert app.bridge.report == ""
+
+    def test_the_sheet_goes_when_it_closes(self, app, qapp):
+        from ui.dialogs.reminders import ReminderDialog
+        app.show()
+        for open_one in (lambda: ReportDialog(lambda then: None, None, False, app), lambda: ReminderDialog(app.reminders, app)):
+            sheet = open_one()
+            assert sheet.keep is False, "a name of Slab's own"
 
     def test_an_agent_and_the_socket_know_no_such_command(self, app):
         assert 'report' not in app.commands.table and not app.commands.run(['report'])['ok']
