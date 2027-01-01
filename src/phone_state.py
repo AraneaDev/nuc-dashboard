@@ -301,6 +301,7 @@ def build_state(data: dict | None, bridge) -> dict:
         'page_order': list(bridge.order),
         'usage': data.get('usage'),
         'own_pages': list(bridge.own),
+        'report': bool(bridge.report),
         'note': bridge.desk['note'],
         'timer': {k: bridge.desk['timer'][k] for k in ('state', 'length')} | {'left': round(left_of(bridge.desk['timer'], time.time()), 1)},
         'sites': data.get('sites') or [],

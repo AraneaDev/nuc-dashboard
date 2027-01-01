@@ -6,11 +6,15 @@ import re
 import shutil
 import subprocess
 import sys
+from unittest.mock import MagicMock
 
 import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 
 import report
 from report import log_lines, make, messages, save
+from ui.dialogs import ReportDialog
 
 PRIVATE = ["tim-somebody", "secret-host", "my-vaultwarden", "Zoetermeer", "MyWifiName", "192.168.77.12", "2001:db8::77", "https://calendar.example/PRIVATELINK.ics",
            "sk-ant-KEY1234567890", "me:hunter2@", "/home/tim-somebody/Photos", "AA:BB:CC:DD:EE:77", "dentist at three"]
@@ -163,3 +167,72 @@ class TestBroken:
         done = subprocess.run([sys.executable, '-S', str(copy / "scripts" / "nucdash"), 'report'], capture_output=True, text=True, timeout=60,
                               env={'PATH': os.environ['PATH'], 'HOME': str(home), 'NUCDASH_HOME': str(home), 'PYTHONNOUSERSITE': "1"})
         assert done.returncode == 0 and "PyQt missing" in done.stdout and "Last warnings" in done.stdout, done.stderr
+
+
+class TestScreen:
+    @pytest.fixture
+    def app(self, qapp, tmp_path, monkeypatch):
+        import main
+        from tests.app import make_app
+        app = make_app(tmp_path)
+        monkeypatch.setattr(app, '_load', lambda work, then, failed=None: then(work()))
+        monkeypatch.setattr(main.report, 'make', lambda *_args: "## The report\n")
+        return app
+
+    def test_what_shows_is_what_is_saved_and_copied(self, app, qapp, tmp_path, monkeypatch):
+        sheets = []
+        monkeypatch.setattr(ReportDialog, 'exec', lambda self: sheets.append(self))
+        monkeypatch.setattr(report, 'FOLDER', str(tmp_path))
+        app.show_report()
+        sheet, = sheets
+        assert sheet.shown.text() == "## The report\n" == app.bridge.report
+        sheet.keep.click()
+        assert (tmp_path / "report.md").read_text() == "## The report\n" and "Saved as" in sheet.state.text()
+        monkeypatch.setattr(sheet, '_save', MagicMock(side_effect=OSError(28, "No space left on device")))
+        sheet.keep.click()
+        assert "No space left" in sheet.state.text()
+
+    def test_one_that_can_not_be_made_points_to_the_terminal(self, qapp):
+        sheet = ReportDialog(lambda then: then(None), None, False)
+        assert "scripts/nucdash report" in sheet.shown.text() and not sheet.keep.isEnabled()
+
+    def test_an_answer_after_closing_does_no_harm(self, qapp):
+        from PyQt6 import sip
+        got = []
+        sheet = ReportDialog(got.append, None, False)
+        sip.delete(sheet)
+        got[0]("late")
+
+    def test_settings_lead_to_it(self, app):
+        from ui.dialogs import SettingsDialog
+        sheet, opened = SettingsDialog(app.config), []
+        sheet.report_wanted.connect(lambda: opened.append(1))
+        sheet.report.click()
+        assert opened == [1]
+
+    def test_a_mistake_gives_one_message_that_opens_it(self, app, qapp, monkeypatch):
+        import main
+        opened = []
+        monkeypatch.setattr(app, 'show_report', lambda: opened.append(1))
+        monkeypatch.setattr(main, 'WHO_TELLS', [app.went_wrong.emit])
+        for _ in range(3):
+            main.stay_up(ValueError, ValueError("x"), None)
+        said = [n.text for n in app.notices.all() if "went wrong here" in n.text]
+        assert len(said) == 1 and "Tap" in app.alert_overlay.message and not opened
+        app.show()
+        QTest.mouseClick(app.alert_overlay, Qt.MouseButton.LeftButton)
+        assert opened == [1]
+
+    def test_a_mistake_while_telling_goes_no_further(self, monkeypatch):
+        import main
+        monkeypatch.setattr(main, 'WHO_TELLS', [MagicMock(side_effect=RuntimeError("gone"))])
+        main.stay_up(ValueError, ValueError("x"), None)
+
+    def test_not_over_the_lock_screen(self, app, monkeypatch):
+        monkeypatch.setattr(app, 'show_report', MagicMock())
+        monkeypatch.setattr(app, 'lock_screen', MagicMock(is_open=True))
+        app._report_wrong()
+        assert not app.show_report.called
+
+    def test_an_agent_and_the_socket_know_no_such_command(self, app):
+        assert 'report' not in app.commands.table and not app.commands.run(['report'])['ok']

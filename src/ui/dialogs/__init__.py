@@ -24,6 +24,7 @@ from .permissions import PermissionsDialog
 from .photo import PhotoDialog
 from .process import ProcessDetailDialog
 from .reminders import LaterDialog, ReminderDialog, RemindersDialog
+from .report import ReportDialog
 from .settings import SettingsDialog
 from .setup import Offers, SetupDialog
 from .storage import StorageDetailDialog
@@ -67,6 +68,7 @@ __all__ = [
     'RemarkDialog',
     'ReminderDialog',
     'RemindersDialog',
+    'ReportDialog',
     'RestoreDialog',
     'SettingsDialog',
     'SetupDialog',

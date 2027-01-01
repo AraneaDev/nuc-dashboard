@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 import agents
 import lines
 import permissions
+import report
 from agents import installed as installed_agents
 from approved import Approvals, Ask
 from assistant import Assistant
@@ -118,6 +119,7 @@ from ui.dialogs import (
     PhotoDialog,
     PlaceDialog,
     ProcessDetailDialog,
+    ReportDialog,
     RestoreDialog,
     SettingsDialog,
     SetupDialog,
@@ -160,6 +162,7 @@ DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
 A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
 CERTIFICATE_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts', 'make-certs.sh')
+WRONG_S = 60 * 60          # Between two messages that something went wrong in the program
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
 
@@ -167,6 +170,7 @@ LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; s
 class DashboardApp(QMainWindow):
     """The main window: full screen, without a frame, above everything else."""
 
+    went_wrong = pyqtSignal()          # A mistake somewhere in the program; may come from any thread
     data_shown = pyqtSignal(dict)      # The newest figures, for a sheet that follows them
 
     def __init__(self, windowed: bool = False):
@@ -220,6 +224,8 @@ class DashboardApp(QMainWindow):
         self.boot.step(0.4, "Building the pages")
 
         self._certificate_waits = []
+        self._told_wrong = None
+        self.went_wrong.connect(self._tell_wrong)
         self.backups = Backups(self)
         self.backups.failed.connect(lambda why: self.tell(why, alarm=True))
         self.bridge = RemoteBridge()     # Pages and workers report to it, for the phones
@@ -674,6 +680,30 @@ class DashboardApp(QMainWindow):
     def _choose_folder(self, area: str = "Music", ask: str = "Where is your music?") -> str:
         dialog = FolderDialog(self._load, self, area, ask)
         return dialog.path if dialog.exec() else ""
+
+    def show_report(self):
+        """The sheet with a report. A phone can copy what stands there."""
+        size = self.screen().size() * self.screen().devicePixelRatio()
+        screen = (size.width(), size.height(), scale_for(size.width(), size.height()))
+        checks = [(check.name, check.there) for check in self.checkup()]
+
+        def load(then):
+            def came(text):
+                self.bridge.report = text
+                then(text)
+            self._load(lambda: report.make(screen, checks), came, lambda _error: then(None))
+        ReportDialog(load, report.save, bool(self.bridge.pairing.devices()), self).exec()
+
+    def _tell_wrong(self):
+        """A mistake behind a button: say so once an hour at most, as the same one may come back every second."""
+        now = time.monotonic()
+        if self._told_wrong is None or now - self._told_wrong > WRONG_S:
+            self._told_wrong = now
+            self.alert_overlay.say("Something went wrong here. Tap to make a report", alarm=True, tap=self._report_wrong)
+
+    def _report_wrong(self):
+        if not self.lock_screen.is_open:
+            self.show_report()
 
     def show_backup(self):
         """The sheet with backups."""
@@ -1202,6 +1232,7 @@ class DashboardApp(QMainWindow):
         dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
         dialog.backup_wanted.connect(self.show_backup)
+        dialog.report_wanted.connect(self.show_report)
         dialog.rights_wanted.connect(self.show_permissions)
         dialog.setup_wanted.connect(lambda: QTimer.singleShot(0, self.set_up_again))
         dialog.settings_saved.connect(self.on_settings_saved)
@@ -1515,12 +1546,18 @@ def options(words=None) -> argparse.Namespace:
     return parser.parse_args(words)
 
 
+WHO_TELLS: list = []         # Called after a mistake, from whatever thread it was on
+
+
 def stay_up(kind, error, trace):
     """A mistake behind one button goes to the log. Without this, Qt ends the whole program for it."""
     if issubclass(kind, KeyboardInterrupt):
         sys.__excepthook__(kind, error, trace)
         return
     logger.critical("Something went wrong; the dashboard goes on", exc_info=(kind, error, trace))
+    with contextlib.suppress(Exception):        # Never a mistake about a mistake
+        for tell in WHO_TELLS:
+            tell()
 
 
 def main():
@@ -1537,6 +1574,7 @@ def main():
     app.setFont(tabular(QFont(FONT, 13)))
     window = DashboardApp(chosen.window)
     window.show()
+    WHO_TELLS.append(window.went_wrong.emit)
     signal.signal(signal.SIGTERM, lambda *_: window.close())       # systemd stops the dashboard, or the machine goes down
     code = app.exec() or window.exit_code
     logging.shutdown()

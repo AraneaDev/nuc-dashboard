@@ -804,11 +804,18 @@ function moreSheet() {
   if (!state) return;
   const tile = (key, name, text) => `<button class="btn cut" data-more="${key}">${signed(name, text)}</button>`;
   const server = (key, name, text, fault) => `<button class="btn cut${fault ? " fault" : ""}" data-system="${key}">${name ? signed(name, text) : text}</button>`;
-  openSheet("NUC", "Everything else", `<div class="tiles">${tile("reminders", "bell", "Reminders")}${tile("timer", "timer", "Timer")}${tile("note", "note", "Note")}${tile("pad", "pad", "Trackpad")}${tile("share", "share", "Show there")}${tile("photos", "photo", "Photos")}${tile("days", "calendar", "Calendar")}${tile("containers", "box", "Containers")}${tile("calendars", "plus", "Add calendar")}</div>
+  openSheet("NUC", "Everything else", `<div class="tiles">${tile("reminders", "bell", "Reminders")}${tile("timer", "timer", "Timer")}${tile("note", "note", "Note")}${tile("pad", "pad", "Trackpad")}${tile("share", "share", "Show there")}${tile("photos", "photo", "Photos")}${tile("days", "calendar", "Calendar")}${tile("containers", "box", "Containers")}${tile("calendars", "plus", "Add calendar")}${state.report ? tile("report", "share", "Report") : ""}</div>
     <p class="mono">Server</p><p class="meta">${esc(state.system.context)}</p><div class="row-of">${server("update", "", "Install updates")}${server("restart-docker", "", "Restart Docker")}</div><div class="row-of">${server("restart-app", "refresh", "Restart the dashboard")}</div><div class="row-of">${server("reboot", "refresh", "Reboot", true)}${server("shutdown", "power", "Shut down", true)}</div>`);
 }
 sheet.addEventListener("click", e => { const b = e.target.closest("[data-more]"); if (b) { buzz(5); MORE[b.dataset.more](); } });
-const MORE = { reminders: remindersSheet, timer: timerSheet, note: noteSheet, pad: openPad, share: () => shareSheet(), photos: photosSheet, days: daysSheet, calendars: calendarsSheet, containers: containersSheet };
+const MORE = { reminders: remindersSheet, timer: timerSheet, note: noteSheet, pad: openPad, share: () => shareSheet(), photos: photosSheet, days: daysSheet, calendars: calendarsSheet, containers: containersSheet, report: reportSheet };
+async function reportSheet() {
+  const got = await fetch("/api/report").catch(() => null);
+  if (!got || !got.ok) { showToast("The report is gone. Make it again on the dashboard", "fault"); return; }
+  const text = await got.text();
+  openSheet("Dashboard", "Report", `<p class="meta">Copy this and paste it in the issue. Nothing is sent by itself.</p><pre style="max-height:52dvh" tabindex="0">${esc(text)}</pre><div class="row-of"><a class="btn cut" href="https://github.com/AraneaDev/nuc-dashboard/issues/new?template=bug.md" target="_blank" rel="noopener">New issue</a><button class="btn cut signal" data-copy>Copy</button></div>`);
+  $("[data-copy]", sheet).onclick = async () => { try { await navigator.clipboard.writeText(text); buzz(15); showToast("Copied", "done"); } catch { getSelection().selectAllChildren($("pre", sheet)); showToast("Hold the text to copy it", "fault"); } };
+}
 function containersSheet() {
   const draw = () => { if ($("#ct")) put($("#ct"), containerList(state)); else { openSheet("Docker", "Containers", `<div id="ct"></div>`, { draw }); put($("#ct"), containerList(state)); } };
   openSheet("Docker", "Containers", `<div id="ct"></div>`, { draw });
