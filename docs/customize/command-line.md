@@ -60,6 +60,8 @@ scripts/nucdash backup                         # One file with your settings, in
 scripts/nucdash dark
 ```
 
+`scripts/nucdash report` makes a [report](../help/report.md) for when something goes wrong. It also works when the dashboard doesn't run.
+
 These act at once, without asking. Rebooting, the PIN and pairing phones are only possible on the screen.
 
 Only your own user can use this command: it goes through `~/.nuc-dashboard/control.sock`, which nobody else can open.

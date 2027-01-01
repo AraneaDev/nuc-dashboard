@@ -45,6 +45,7 @@ class SettingsDialog(TouchDialog):
     music_wanted = pyqtSignal()         # People's own music and its folders
     away_wanted = pyqtSignal()          # Phones away from home
     backup_wanted = pyqtSignal()        # The sheet with backups
+    report_wanted = pyqtSignal()        # The sheet that makes a report
     rights_wanted = pyqtSignal()        # What it may do as root
     setup_wanted = pyqtSignal()         # The steps of the first start; this sheet has closed then
     settings_saved = pyqtSignal()       # The config has the new values and is on disk
@@ -66,6 +67,7 @@ class SettingsDialog(TouchDialog):
         self._load_numbers(self._alert_numbers())
         for name in ("Display", "Assistant", "Refresh", "Data", "Music", "Phones", "Lock"):
             self.tabs.addTab(QWidget(), name)
+        self.report = self.add_header_button("Report a problem", self.report_wanted.emit)
         self.again = self.add_header_button("Set up again", self._set_up_again)
         self.save = self.add_header_button("Save changes", self.save_settings, "signal")
         self.save.setEnabled(False)

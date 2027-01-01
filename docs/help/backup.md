@@ -6,6 +6,8 @@ One file brings your dashboard back, on the same machine or a new one.
 
 Open Settings, Data and tap **Backup**.
 
+![The backup sheet: every week, the folder and the password at the left, three backups at the right](../images/backup.webp)
+
 - **Make one now** writes a file such as `nucdash-nuc-3fa1-20270103-041000.zip`, with the name of the machine, four signs of its own, and when.
 - **One every week** does it by itself. When that fails, the screen says why and it tries again a day later.
 - **Folder** is where the files go. Without a choice that is `~/.nuc-dashboard/backups`, which is lost along with the disk. A folder on a NAS or another drive is better. When that drive is off, no backup is made and the screen says so.

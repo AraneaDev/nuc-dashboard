@@ -61,6 +61,7 @@ class RemoteBridge(QObject):
         self.stations = list  # Radio: names and addresses
         self.kiosk_page = 0
         self.screen = {}            # ScreenRemote.state()
+        self.report = ""            # The last one that was made on the screen, for a phone to copy
         self.desk = {'note': "", 'timer': {'state': 'idle', 'length': 0, 'ends': 0, 'left': 0}}    # Desk.snapshot()
         self.own = []               # Pages people made: id, layout and widgets
         self.calendars = CalendarBook("")      # The app puts its own ones here

@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 
 from api_server import PhoneApp, RemoteBridge
-from phone_state import build_state
+from phone_state import build_phone, build_state
 
 
 @pytest.fixture
@@ -212,3 +212,13 @@ class TestServer:
         bridge.sig_turn.connect(turned.append)
         assert [call(app, "POST", f"/api/control/{a}", cookie=cookie)[0] for a in ("next", "prev", "explode")] == [200, 200, 404]
         assert turned == [1, -1]
+
+    def test_a_report_only_goes_to_a_paired_phone_and_once_there_is_one(self, bridge, tmp_path):
+        from pairing import PairingManager
+        from tests.test_pairing import call
+        bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
+        cookie, app = bridge.pairing.confirm(*bridge.pairing.start('Phone')), PhoneApp(bridge).app
+        assert call(app, "GET", "/api/report", cookie=cookie)[0] == 404 and not build_phone({}, bridge)['report']
+        bridge.report = "## The report"
+        assert call(app, "GET", "/api/report")[0] == 401 and build_phone({}, bridge)['report'] is True
+        assert call(app, "GET", "/api/report", cookie=cookie)[2] in (b"## The report", "## The report")

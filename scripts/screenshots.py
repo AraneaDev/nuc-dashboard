@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from device import Device  # noqa: E402
 from pairing import PairingManager  # noqa: E402
+from permissions import State  # noqa: E402
 from speaker import HERE  # noqa: E402
 
 DAY = 86400
@@ -100,6 +101,30 @@ STAGE = 2       # Seconds the slowest thing needs to come to rest
 STORY = ("It is the size of a paperback and hangs next to the coats. From there it turns on the heating before anyone wakes up, keeps the photos of "
          "four people, and tells the youngest when it is time for school. It cost less than a phone. When the internet went down for two days last "
          "winter, nobody in the house noticed.")
+REPORT = """## NUC Dashboard 1.3.0
+
+- System: ubuntu 24.04, kernel 6.8.0, x86_64
+- Programs: Python 3.12.3, PyQt 6.11.0, Qt 6.11.2
+- Desktop: GNOME, x11
+- Machine: 8 cores, 16 GB memory, disk 41% full
+- Screen: 1280 by 720, scale 1.00
+- Service: active, last result success, 0 restarts by systemd, code 0
+
+### What it can use
+
+- Containers: yes
+- Phone app: yes
+- Reboot and updates: no
+
+### Settings that differ
+
+night.enabled: off
+sites.list: changed
+
+### Last warnings and errors
+
+01-02 08:14 WARNING No ‹1›: the site gave code 429 (3 times)
+"""
 PROGRAMS = [{'pid': 1200 + 37 * i, 'name': name, 'cpu_percent': cpu, 'memory_percent': mb / 343.6, 'rss': mb * 1e6, 'status': "sleeping",
              'create_time': time.time() - 3 * DAY,
              'username': "you", 'num_threads': 12 + i, 'cpu_time': 5400 - 600 * i, 'cmdline_str': command}
@@ -118,10 +143,12 @@ class Studio:
         self.out.mkdir(parents=True, exist_ok=True)
         import agents
         import away
+        import permissions
         from config import ConfigManager
         from main import load_fonts
         agents.installed = list
         agents.look = lambda: self.found
+        permissions.look = lambda *_: State(everything=True)          # Not what this machine allows
         away.Away.__init__.__defaults__ = (str(FOLDER / 'away.json'), lambda command, text=None: "", time.time, lambda: "192.168.1.10")
         self.found = [agents.Found("Claude", "Ready", SimpleNamespace(id='claude', name="Claude", path="")),
                       agents.Found("Codex", "Not logged in. Run “codex” once in a terminal.", None), agents.Found("Antigravity", "Not installed", None)]
@@ -255,12 +282,15 @@ class Studio:
         from approved import Ask
         from ui.dialogs import (
             AgentsDialog,
+            BackupDialog,
             BriefingDialog,
             CommandDialog,
             ContainerDialog,
             NewsDetailDialog,
+            PermissionsDialog,
             ProcessDetailDialog,
             RemindersDialog,
+            ReportDialog,
             SettingsDialog,
             StationDialog,
             WeatherDetailDialog,
@@ -312,7 +342,11 @@ class Studio:
                 ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Music")),
                 ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
                 ('command', lambda: CommandDialog(Ask("ls /mnt/nas/Backups | wc -l", ("/mnt/nas/Backups",), 3600), window.approvals, "", window)),
-                ('agents', lambda: AgentsDialog(window.look_for_agents, window))):
+                ('agents', lambda: AgentsDialog(window.look_for_agents, window)),
+                ('permissions', lambda: PermissionsDialog(State(kinds=frozenset({'power'}), names={'services': ("docker", "ssh", "nginx"), 'drives': ("sda", "nvme0n1")}),
+                                                          None, window)),
+                ('backup', lambda: BackupDialog(self._backups(), None, None, window)),
+                ('report', lambda: ReportDialog(lambda then: then(REPORT), None, True, window))):
             self.sheet(name, make, *more)
         if self._wants('chat'):
             window.stack.setCurrentIndex(0)
@@ -330,6 +364,12 @@ class Studio:
             self._snap('night')
             window.light()
             QTest.qWait(500)
+
+    @staticmethod
+    def _backups():
+        names = [f"nucdash-nuc-3fa1-2026122{day}-041000.zip" for day in (7, 0)] + ["nucdash-nuc-3fa1-20261213-041000.zip"]
+        return SimpleNamespace(folder="/mnt/nas/Backups/dashboard", made=time.time() - 3 * 86400, weekly=True, has_password=True, busy=False,
+                               there=lambda then: then(names))
 
     def view(self):
         """A page from a description."""

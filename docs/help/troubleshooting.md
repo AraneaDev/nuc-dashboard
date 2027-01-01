@@ -9,6 +9,8 @@ systemctl --user status dashboard.service
 tail -n 50 ~/.nuc-dashboard/dashboard.log
 ```
 
+Nothing here helps? [Make a report](report.md) and open an issue with it.
+
 ## The dashboard
 
 **It doesn't start.** Run `./run.sh` in a terminal on the machine itself and read what it says.

@@ -7,12 +7,6 @@ about: What happened, and on which machine
 
 **How can someone else see it happen?**
 
-**Your machine**
-- System and version (such as Ubuntu 24.04):
-- Screen size:
-- `./run.sh --version`:
-
-**What `scripts/nucdash checkup` says**
-
-**The lines around it from `~/.nuc-dashboard/dashboard.log`**
-Take out names and addresses you don't want to share.
+**The report**
+Paste it here. On the screen: Settings, Report a problem. In a terminal: `scripts/nucdash report`.
+It holds no names, addresses or words of other programs. Read it before you post it.

@@ -358,6 +358,7 @@ def build_phone(data: dict | None, bridge) -> dict:
         'hearing': bool(bridge.hearing and bridge.hearing.on),
         **{k: state[k] for k in ('ready', 'pages', 'page_ids', 'page_order', 'own_pages', 'note', 'timer', 'calendar', 'photos',
                                  'action', 'remote', 'containers')},
+        'report': bool(bridge.report),
         'screen': bridge.screen,
         'shown': [p for p in bridge.order if p not in bridge.hidden],
         'reminders': _state_of_reminders(bridge.reminders, time.time()),

@@ -59,6 +59,7 @@ src/
 ├── sandbox.py           # A closed box for one line of shell
 ├── backup.py            # One file with what people chose: making, reading and restoring it, without Qt
 ├── backups.py           # Backups: the weekly one, the folder and its password, each on a thread of its own
+├── report.py            # A report without anything private in it, without Qt and without the running program
 ├── permissions.py       # What may run as root: the file for sudo, asking for it with a password, and reading what is allowed
 ├── approved.py          # Which commands a person said yes to, and which folders one may never read
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
@@ -393,6 +394,12 @@ moves it in place at the next start, before anything is loaded; what was there g
 in `backup.json`, outside the settings, as a restore replaces those, and four signs that tell this machine's files from those of another with the same name. The folder may be on a machine that is off: never touch it on the screen's thread, never make it, and refuse the empty
 place of a drive that isn't there (`mount`). An agent can't make a backup or restore one, not even with a yes (`Chat.from_agent`).
 
+### Reporting a problem
+`report.py` only lets in what it knows: it reads the texts of every `logger.*` call out of the source with `ast`, and a line of the log counts when it fits one. What was filled in becomes `‹1›`, apart
+from small numbers, known exceptions and the system's own words for an error. Never add a text there that comes from outside; anything new comes out of a fixed set. So keep names out of the fixed part
+of a log message, and give a message fixed words (`logger.info(text)`, `logger.log` and texts joined with `+` can't be known). It imports nothing heavy at the top, as it also has to work with a broken installation, and each part may fail by
+itself. `scripts/nucdash report` runs that file and never the socket. `main.stay_up` tells the window about a mistake (`WHO_TELLS`), once an hour. Nothing is ever sent.
+
 ### What may run as root
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
 user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
@@ -560,6 +567,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_causes.py`: Folders that grow, the file about a problem, its answer, looking by itself, the sheet and the commands
 - `test_orders.py`: Standing orders, from the rule to the sheet, and that an agent doesn't learn what is private
 - `test_backup.py`, `test_backups.py`: What goes in the file and what stays out, files nobody should trust, being cut off, every week, and the sheets
+- `test_report.py`: Made-up private words in every place a report looks at, broken files, the terminal without our packages, the sheet and the message
 - `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage

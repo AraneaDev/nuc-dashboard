@@ -12,6 +12,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
@@ -24,6 +25,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 import agents
 import lines
 import permissions
+import report
 from agents import installed as installed_agents
 from approved import Approvals, Ask
 from assistant import Assistant
@@ -118,6 +120,7 @@ from ui.dialogs import (
     PhotoDialog,
     PlaceDialog,
     ProcessDetailDialog,
+    ReportDialog,
     RestoreDialog,
     SettingsDialog,
     SetupDialog,
@@ -160,6 +163,7 @@ DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
 A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
 CERTIFICATE_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts', 'make-certs.sh')
+WRONG_S = 60 * 60          # Between two messages that something went wrong in the program
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
 
@@ -167,6 +171,7 @@ LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; s
 class DashboardApp(QMainWindow):
     """The main window: full screen, without a frame, above everything else."""
 
+    went_wrong = pyqtSignal()          # A mistake somewhere in the program; may come from any thread
     data_shown = pyqtSignal(dict)      # The newest figures, for a sheet that follows them
 
     def __init__(self, windowed: bool = False):
@@ -220,6 +225,8 @@ class DashboardApp(QMainWindow):
         self.boot.step(0.4, "Building the pages")
 
         self._certificate_waits = []
+        self._told_wrong, self._wrong_waits = None, False
+        self.went_wrong.connect(self._tell_wrong)
         self.backups = Backups(self)
         self.backups.failed.connect(lambda why: self.tell(why, alarm=True))
         self.bridge = RemoteBridge()     # Pages and workers report to it, for the phones
@@ -674,6 +681,28 @@ class DashboardApp(QMainWindow):
     def _choose_folder(self, area: str = "Music", ask: str = "Where is your music?") -> str:
         dialog = FolderDialog(self._load, self, area, ask)
         return dialog.path if dialog.exec() else ""
+
+    def show_report(self):
+        """The sheet with a report. A phone can copy what stands there."""
+        self.bridge.report = ""
+        size = self.screen().size() * self.screen().devicePixelRatio()
+        screen = (size.width(), size.height(), scale_for(size.width(), size.height()))
+        checks = [(check.name, check.there) for check in self.checkup()]
+
+        def load(then):
+            def came(text):
+                self.bridge.report = text
+                then(text)
+            self._load(lambda: report.make(screen, checks), came, lambda _error: then(None))
+        ReportDialog(load, report.save, bool(self.bridge.pairing.devices()), self).exec()
+
+    def _tell_wrong(self):
+        """A mistake behind a button: say so once an hour at most, as the same one may come back every second."""
+        self._wrong_waits = bool(self._night_screen or self.lock_screen.is_open)       # Nobody would see it, or could tap it
+        now = time.monotonic()
+        if not self._wrong_waits and (self._told_wrong is None or now - self._told_wrong > WRONG_S):
+            self._told_wrong = now
+            self.alert_overlay.say("Something went wrong here. Tap to make a report", alarm=True, tap=self.show_report)
 
     def show_backup(self):
         """The sheet with backups."""
@@ -1202,6 +1231,7 @@ class DashboardApp(QMainWindow):
         dialog.music_wanted.connect(self.show_music)
         dialog.away_wanted.connect(self.show_away)
         dialog.backup_wanted.connect(self.show_backup)
+        dialog.report_wanted.connect(self.show_report)
         dialog.rights_wanted.connect(self.show_permissions)
         dialog.setup_wanted.connect(lambda: QTimer.singleShot(0, self.set_up_again))
         dialog.settings_saved.connect(self.on_settings_saved)
@@ -1328,6 +1358,8 @@ class DashboardApp(QMainWindow):
 
     def update_ui(self, data):
         """Update UI widgets - only visible slide gets full updates."""
+        if self._wrong_waits:
+            self._tell_wrong()
         data = {**data, 'desk': self.desk.snapshot(),
                 'photos': {'files': self.photos.all(), 'seconds': value_of(self.config, 'photos.seconds')}}
         data.update(self.assistant.extras(data))
@@ -1515,19 +1547,31 @@ def options(words=None) -> argparse.Namespace:
     return parser.parse_args(words)
 
 
+WHO_TELLS: list = []         # Called after a mistake, from whatever thread it was on
+
+
 def stay_up(kind, error, trace):
     """A mistake behind one button goes to the log. Without this, Qt ends the whole program for it."""
     if issubclass(kind, KeyboardInterrupt):
         sys.__excepthook__(kind, error, trace)
         return
     logger.critical("Something went wrong; the dashboard goes on", exc_info=(kind, error, trace))
+    with contextlib.suppress(Exception):        # Never a mistake about a mistake
+        for tell in WHO_TELLS:
+            tell()
+
+
+def stay_up_aside(wrong):
+    """The same for a thread of Python's own, which goes past the other one."""
+    if wrong.exc_type is not SystemExit:
+        stay_up(wrong.exc_type, wrong.exc_value, wrong.exc_traceback)
 
 
 def main():
     """Run the dashboard until someone closes it."""
     chosen = options()
     start_logging()
-    sys.excepthook = stay_up
+    sys.excepthook, threading.excepthook = stay_up, stay_up_aside
     bring_back()
     bring_along()
     app = QApplication(sys.argv[:1])
@@ -1537,6 +1581,7 @@ def main():
     app.setFont(tabular(QFont(FONT, 13)))
     window = DashboardApp(chosen.window)
     window.show()
+    WHO_TELLS.append(window.went_wrong.emit)
     signal.signal(signal.SIGTERM, lambda *_: window.close())       # systemd stops the dashboard, or the machine goes down
     code = app.exec() or window.exit_code
     logging.shutdown()

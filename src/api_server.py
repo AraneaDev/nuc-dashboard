@@ -232,6 +232,13 @@ class PhoneApp:
         def get_state():
             return build_phone(self.bridge.get_data(), self.bridge)
 
+        @self.app.get("/api/report", response_class=PlainTextResponse)
+        def get_report():
+            """The report that was made on the screen, to copy."""
+            if not self.bridge.report:
+                raise HTTPException(404, "Nobody made a report")
+            return self.bridge.report
+
         @self.app.get("/api/live")
         async def live(request: Request):
             """What changes from moment to moment, sent as soon as it does."""

@@ -4,6 +4,7 @@ Messages: toasts that wait their turn at the top of the screen, and the list of 
 
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from PyQt6.QtCore import QEasingCurve, QObject, QPoint, QPropertyAnimation, QRectF, Qt, QTimer, pyqtSignal
@@ -116,8 +117,8 @@ class AlertOverlay(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.notices = notices
-        self._waiting: deque[tuple[str, bool, int]] = deque()   # Text, alarm, ms; 0 stays until touched
-        self._now: tuple[str, bool, int] | None = None
+        self._waiting: deque[tuple[str, bool, int, Callable | None]] = deque()   # Text, alarm, ms (0 stays until touched), what a tap does
+        self._now: tuple[str, bool, int, Callable | None] | None = None
         self._busy: dict[str, str] = {}
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -128,10 +129,10 @@ class AlertOverlay(QWidget):
         self.hide()
 
     # -- what others say ------------------------------------------------------------
-    def say(self, text: str, alarm: bool = False, ms: int | None = None, instead: str = ""):
+    def say(self, text: str, alarm: bool = False, ms: int | None = None, instead: str = "", tap: Callable | None = None):
         """ms: how long it shows; 0 stays until it is touched. instead: what shows when the text itself only goes with the notices.
-        A message that is already up or waiting isn't repeated."""
-        toast = (instead or friendly_alert(str(text)), alarm, (ALARM_MS if alarm else SAY_MS) if ms is None else ms)
+        tap: what a touch does, besides putting it away. A message that is already up or waiting isn't repeated."""
+        toast = (instead or friendly_alert(str(text)), alarm, (ALARM_MS if alarm else SAY_MS) if ms is None else ms, tap)
         if self.notices is not None:
             self.notices.add(str(text), alarm)
         if toast[0] in [t[0] for t in (self._now, *self._waiting) if t]:
@@ -213,7 +214,10 @@ class AlertOverlay(QWidget):
     def mouseReleaseEvent(self, event):
         event.accept()
         if self.rect().contains(event.position().toPoint()) and self._now:
+            tap = self._now[3]
             self._next()
+            if tap:
+                tap()
 
     def paintEvent(self, e):
         p = QPainter(self)
