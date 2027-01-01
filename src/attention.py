@@ -9,6 +9,7 @@ what went wrong, with the facts that are gathered here, and what it finds is sho
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
@@ -37,6 +38,9 @@ READ_ONLY = ('iso9660', 'udf', 'erofs')     # A disc is always full
 ALARM_AGAIN_S = 86400 - 60
 RESTARTS = 3
 FINE_EXITS = (0, 130, 137, 143)     # Ended by itself, or because someone stopped it
+SETTLE_S = 10                   # Many containers are thrown away right after their work, whatever code they end with
+# Those of a build or a job come and go, and end with any code
+PASSING = re.compile(r"buildx_buildkit_|(FORGEJO|GITEA)-ACTIONS-TASK-|runner-.+-project-\d+-concurrent-")
 
 
 @dataclass(frozen=True)
@@ -222,6 +226,7 @@ class Attention(QObject):
         self._looked_at: dict[str, float] = {}
         self._containers: dict[str, dict] = {}      # As they were at the last look
         self._restarts: dict[str, tuple[str, int]] = {}     # By name: the day, and how many restarts it began with
+        self._stopped: dict[str, float] = {}        # Containers that just stopped, and when
         self._handled: dict[str, float] = {}        # Containers someone here stops or starts
         self._last_look = self._last_facts = 0.0
         self._kept = {'muted': [], 'away': {}, 'told': {}, 'since': {}, 'looks': [], 'briefed': "", 'low': {}}
@@ -387,11 +392,23 @@ class Attention(QObject):
             before = self._containers.get(c['id'])
             ours = max(self._handled.get(c['id'], 0), self._handled.get("", 0)) > now - 120
             if before and before['status'] == 'running' and c['status'] == 'exited' and not ours \
-                    and c.get('exit_code') not in FINE_EXITS:
-                self.crashed.emit(c['id'], c['name'])
+                    and c.get('exit_code') not in FINE_EXITS and not PASSING.match(c['name']):
+                self._stopped[c['id']] = now
             elif c['status'] == 'running' and f"container:{c['name']}" in self._problems:
                 self.solved(f"container:{c['name']}")
+        if not containers:          # None at all: more likely Docker didn't answer
+            return
         self._containers = {c['id']: c for c in containers}
+        for container, at in list(self._stopped.items()):
+            c = self._containers.get(container)
+            if not c or c['status'] != 'exited':
+                del self._stopped[container]        # It was thrown away after its work, or runs again
+            elif now - at >= SETTLE_S:
+                del self._stopped[container]
+                self.crashed.emit(container, c['name'])
+        names = {f"container:{c['name']}" for c in containers}
+        for key in [k for k in self._problems if k.startswith("container:") and k not in names]:
+            self.solved(key)
 
     def _restarting(self, containers: list[dict]) -> list[Remark]:
         today, found = str(date.fromtimestamp(self._clock())), []

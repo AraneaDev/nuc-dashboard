@@ -308,7 +308,8 @@ for a cause (`Errands`, `Agent.once`): it has no tools, gets everything in the q
 What helps is a button for a person.
 - `Reminders` stay due until Done or Later; their card lies over the pages and under sheets. Repeats keep their own times.
 - `Attention` holds remarks (`filling_disk`, `growing_memory`, …): at most three new ones a day, `mute` and `put_away` by key or by
-  kind. A container, service or website that stops is a problem: shown at once, and looked into. A new rule is a
+  kind. A container, service or website that stops is a problem: shown, and looked into.
+  A container first has to stay stopped for `SETTLE_S`, and those of builds and jobs (`PASSING`) never count; the problem ends when the container is gone. A new rule is a
   function that gives a `Remark`; with `private=True` when it comes from a calendar. Disks other than `/` go by the room they have left and the pace at which that
   goes (`little_room`, `full_in`, out of the table `disk_room`), not by a percentage: `status.assess` leaves them out, and a red one gives an alert once a day (`Attention.low`).
 - `Finder` looks for causes: by itself for problems, a nearly full disk and loud orders (`LOOKS_A_DAY`), else on a tap. `causes.case` says per kind what comes first and what else there is;
