@@ -17,6 +17,7 @@ import causes
 import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
 from errands import Errands
+from finder import Finder
 from options import value_of
 from orders import HIDDEN, reason
 from pagebook import Refused
@@ -36,6 +37,7 @@ BRIEFING_AFTER_MS = 900         # The first touch may be meant for something
 BRIEFING_STAYS_MS = 10 * 60_000
 STALE_S = 2 * 3600              # Sentences this old are written anew
 MOST_MISSED = 3
+SITE_DOWN_S = 5 * 60
 PREPARE_S = 15 * 60             # The voice gets a reminder ready this long ahead
 WERE = {"HIGH CPU LOAD": "Processor load was high", "HIGH MEMORY": "Memory use was high",
         "DISK FULL": "The system disk was nearly full", "HIGH CPU TEMP": "The processor ran hot"}
@@ -70,6 +72,7 @@ class Assistant(QObject):
         self.attention: Attention = app.attention
         self.memory = app.memory
         self.errands = Errands(self._agent, self)
+        self.finder = Finder(app, self.errands, self.world)
         self._briefing = None               # The sheet, while it is open
         self._said, self._said_at, self._asking = "", 0.0, False
         self._said_events = False           # Those sentences may hold appointments
@@ -132,6 +135,7 @@ class Assistant(QObject):
 
     def _look(self, data: dict):
         self._watch_orders(data)
+        self._watch_sites(data)
         self.attention.look(data)
         self.reminders.read_events((data.get('calendar') or {}).get('events') or [])
         for key, up in (data.get('services') or {}).items():
@@ -143,10 +147,11 @@ class Assistant(QObject):
 
     def _watch_orders(self, data: dict):
         app = self._app
-        orders = app.standing_orders()
+        orders, loud = app.standing_orders(), []
         for order in app.orders.look(orders, data):
             if order.loud and not self.attention.silent(f"order:{order.id}"):          # Once the snapshot that says so is the one that shows
                 QTimer.singleShot(0, lambda name=order.name: app.handle_alert(f"ORDER: {name}", datetime.now()))
+                loud.append(f"order:{order.id}")
         found = []
         for order in orders:
             off, blind = app.orders.off(order.id), app.orders.blind(order.id)
@@ -154,6 +159,8 @@ class Assistant(QObject):
                 text = f"I can't check “{order.name}” any more" if blind else order.name
                 found.append(Remark(f"order:{order.id}", text, reason(order, data), tone='warn', secret=app.is_secret(order)))
         self.attention.ordered(found)
+        for key in loud:
+            QTimer.singleShot(0, lambda k=key: self.finder.look(k, by_itself=True))
 
     def _gather(self) -> Facts:
         """On a side thread."""
@@ -248,6 +255,8 @@ class Assistant(QObject):
                 text, under = HIDDEN, ""
             elif remark.get('private'):
                 text, under = "Everything is running normally", ""
+            elif (data.get('remark') or {}).get('cause'):       # It can name folders and programs
+                text, tone, under = verdict(findings, {**data, 'remark': {**data['remark'], 'why': data['remark']['plain']}})
         else:
             reminders = tuple(r['text'] for r in self.reminders.due()[:2])
         figures = figure_values(data, limits)
@@ -275,6 +284,9 @@ class Assistant(QObject):
         """An alert like those of the worker, which doesn't know what people put away."""
         self._app.db.save_alert('disk', message)
         self._app.handle_alert(message, datetime.now())
+        for r in self.attention.all():
+            if r.key.startswith('disk:') and r.tone == 'fault':
+                self.finder.look(r.key, by_itself=True)
 
     def hear(self, message: str):
         """An alert from the worker."""
@@ -369,21 +381,21 @@ class Assistant(QObject):
         if any(r.key == problem.key for r in self.attention.all()):
             return
         self.attention.report(problem)
-        case = causes.case(problem.key, time.time(), self._world()) if self.errands.possible else None
-        if not case or not self.attention.may_look_into(problem.key):
-            return
+        self.finder.look(problem.key, by_itself=True)
 
-        def ask(parts):
-            self.errands.ask(causes.question(case, causes.file_of(case, parts), True, self.memory.for_agent()), found)
+    def _watch_sites(self, data: dict):
+        """A website that stays away is a problem, like a service."""
+        sites = {f"site:{s['name']}": s for s in data.get('sites') or []}
+        for key, site in sites.items():
+            if site['up'] is False and time.time() - (site.get('since') or 0) >= SITE_DOWN_S and not self.attention.silent(key):
+                why = site.get('why') or ""
+                self._report(Remark(key, f"{site['name']} can't be reached", f"{why[:1].upper()}{why[1:]}." if why else "", 'network', tone='fault'))
+        for r in self.attention.all():
+            if r.key.startswith('site:') and (r.key not in sites or sites[r.key]['up']):
+                self.attention.solved(r.key)
 
-        def found(text):
-            answer = causes.read_answer(text, case, True)
-            if answer and any(r.key == problem.key for r in self.attention.all()):
-                self.attention.report(Remark(problem.key, problem.text, answer.cause, problem.page, problem.does if answer.choice else (),
-                                             problem.label if answer.choice else "", problem.tone))
-        self._app._load(lambda: causes.gather(case.first), ask, lambda error: logger.warning(f"Nothing to look into: {error}"))
-
-    def _world(self) -> causes.World:
+    def world(self) -> causes.World:
+        """Where the finder looks."""
         app = self._app
         return causes.World(self._data, app.db, app.docker_mgr, app.net_mon, app.thresholds(), app.standing_orders(), app.is_secret)
 

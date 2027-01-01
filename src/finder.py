@@ -1,0 +1,161 @@
+"""
+Looks for the cause of a problem: gathers what may explain it, asks the chosen agent at most twice, and remembers the answer.
+
+Somebody taps “Find out why”, or the assistant does it by itself. One look at a time. What was found stays in memory only.
+"""
+
+import logging
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+from PyQt6.QtCore import QObject, pyqtSignal
+
+import causes
+
+logger = logging.getLogger(__name__)
+
+AGAIN_S = 600           # An answer this young is shown again
+STAYS_S = 86400
+PAST_S = 2 * 86400      # What went wrong longer ago is looked at as it is now
+
+
+@dataclass
+class Found:
+    """One look, while it goes on and after."""
+
+    key: str
+    at: float                               # The moment it is about
+    busy: bool = True
+    done_at: float = 0
+    cause: str = ""                         # "" when nothing came out
+    sure: bool = False
+    does: tuple = ()                        # A command that helps
+    label: str = ""
+    looked_at: list[str] = field(default_factory=list)
+    sent: str = ""                          # Exactly what the agent got, the last time
+    shown: bool = False                     # It is about a remark, and ends with it
+
+
+class Finder(QObject):
+    """Runs on the thread of the screen; only the gathering doesn't."""
+
+    changed = pyqtSignal(str)               # The key of the problem
+
+    def __init__(self, app, errands, world, clock=time.time):
+        """errands: who asks the agent; world: gives the causes.World of now."""
+        super().__init__(app)
+        self._app, self._errands, self._world, self._clock = app, errands, world, clock
+        self._found: dict[str, Found] = {}
+        self._waiting: deque[tuple[Found, causes.Case]] = deque()
+        self._now: Found | None = None
+        self._files: dict[str, tuple[float, str | None]] = {}        # When, and the file once it is there
+        app.attention.changed.connect(self._follow)
+
+    def can(self, key: str) -> bool:
+        """Whether someone can be asked, and there is something to look at."""
+        return self._errands.possible and causes.case(key, self._clock(), self._world()) is not None
+
+    def state(self, key: str) -> Found | None:
+        """What is known about it, or that someone looks."""
+        found = self._found.get(key)
+        return found if found and (found.busy or self._clock() - found.done_at < STAYS_S) else None
+
+    def found(self) -> list[Found]:
+        """Everything that is known now."""
+        return [f for f in map(self.state, list(self._found)) if f]
+
+    def look(self, key: str, at: float | None = None, by_itself: bool = False) -> bool:
+        """Start, unless the answer is there or on its way. at: when it went wrong. False when there is nothing to look for."""
+        at, known = self._moment(key) if at is None else at, self.state(key)
+        if known and (known.busy or known.cause and self._clock() - known.done_at < AGAIN_S) and abs(known.at - at) < AGAIN_S * 2:
+            return True
+        case = causes.case(key, at, self._world()) if self._errands.possible else None
+        if not case or by_itself and not self._app.attention.may_look_into(key):
+            return False
+        found = self._found[key] = Found(key, at, shown=self._remarked(key))
+        self._waiting.append((found, case))
+        self.changed.emit(key)
+        self._next()
+        return True
+
+    def facts(self, key: str) -> str | None:
+        """The file about it as it is now: None while it is gathered, "" when there is nothing to gather. Asks no agent."""
+        began, text = self._files.get(key, (0, ""))
+        if self._clock() - began < AGAIN_S and (text or text is None):
+            return text
+        case = causes.case(key, self._moment(key), self._world())
+        if not case:
+            return ""
+        now = self._clock()
+        self._files = {k: f for k, f in self._files.items() if now - f[0] < AGAIN_S} | {key: (now, None)}
+
+        def came(parts):
+            self._files[key] = now, f"{case.problem}\n{causes.file_of(case, parts)}"
+        self._app._load(lambda: causes.gather(case.first), came, lambda _error: self._files.pop(key, None))
+        return self._files.get(key, (0, None))[1]
+
+    # -- one look ------------------------------------------------------------------------------
+    def _next(self):
+        while not self._now and self._waiting:
+            found, case = self._waiting.popleft()
+            if self._found.get(found.key) is found:         # Else it was over before its turn
+                self._now = found
+                self._gather(found, case, case.first, [], self._errands.agent)
+
+    def _gather(self, found: Found, case: causes.Case, items: list, before: list, agent):
+        """before: what was gathered for the first question."""
+        def came(parts):
+            self._ask(found, case, [*parts, *before], bool(before), agent)
+        self._app._load(lambda: causes.gather(items), came, lambda _error: self._end(found))
+
+    def _ask(self, found: Found, case: causes.Case, parts: list, last: bool, agent):
+        def answered(text):
+            answer = causes.read_answer(text, case, last)
+            if answer and answer.more and self._errands.agent is agent:
+                self._gather(found, case, [case.more[n - 1] for n in answer.more], parts, agent)
+            else:
+                self._end(found, case, answer if answer and not answer.more else None)
+
+        found.looked_at = [title for title, _ in parts]
+        question = causes.question(case, causes.file_of(case, parts), last, self._app.memory.for_agent())
+        if self._errands.agent is agent and self._errands.ask(question, answered):
+            found.sent = question
+        else:
+            self._end(found)
+
+    def _end(self, found: Found, case: causes.Case | None = None, answer: causes.Answer | None = None):
+        self._now = None if self._now is found else self._now
+        found.busy, found.done_at = False, self._clock()
+        if answer and case:
+            found.cause, found.sure = answer.cause, answer.sure
+            if answer.choice:
+                found.does, _, found.label = case.choices[answer.choice]
+        if self._found.get(found.key) is found:
+            if found.cause and found.sure and found.shown:
+                self._app.attention.explain(found.key, found.cause, found.does, found.label)
+            self.changed.emit(found.key)
+        self._next()
+
+    # -- along with what it is about ----------------------------------------------------------------
+    def _remarked(self, key: str) -> bool:
+        return any(r.key == key for r in self._app.attention.all())
+
+    def _follow(self):
+        """A problem that is over takes its cause along: the next time it can have another one."""
+        for key, found in list(self._found.items()):
+            if found.shown and not self._remarked(key):
+                del self._found[key]
+                self._files.pop(key, None)
+                self._app.attention.explain(key)
+                self.changed.emit(key)
+
+    def _moment(self, key: str) -> float:
+        """When it went wrong, as far as that is known and not too long ago."""
+        kind, _, name = key.partition(":")
+        at = 0
+        if kind == 'order' and name.isdigit():
+            at = self._app.orders.off(int(name)) or 0
+        elif kind == 'site':
+            at = next((s.get('since') or 0 for s in (self._app.last_data or {}).get('sites') or [] if s['name'] == name), 0)
+        return at if self._clock() - at < PAST_S else self._clock()

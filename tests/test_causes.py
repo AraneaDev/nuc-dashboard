@@ -5,16 +5,18 @@ import subprocess
 import threading
 import time
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from PyQt6.QtWidgets import QApplication
 
 import causes
 import folders
 import orders
 from database import DatabaseManager
 from folders import Measured
-from tests.app import snapshot
+from tests.app import make_app, snapshot
 
 NIGHT = datetime(2027, 1, 2, 3, 0)
 
@@ -268,3 +270,214 @@ class TestAnswer:
     def test_rubbish(self, case):
         for text in ("", "no idea", "{", "[1]", '{"more": 3}', '{"more": [99]}', '{"cause": null}', '{"cause": ["x"]}', "{}"):
             assert causes.read_answer(text, case, False) is None, text
+
+
+def cause(text="The disk was full.", **more) -> str:
+    """What a good agent says."""
+    return json.dumps({'cause': text, 'sure': True, 'choice': "none", **more})
+
+
+def stopped(name="grafana", **extra) -> dict:
+    """A snapshot in which this container ended by itself."""
+    data = snapshot(**extra)
+    next(c for c in data['containers'] if c['name'] == name).update(status='exited', exit_code=1)
+    return data
+
+
+@pytest.fixture
+def app(qapp, tmp_path, monkeypatch):
+    """The window with an agent that waits for a test to answer. What takes a moment happens at once."""
+    window = make_app(tmp_path)
+    window.agent, window.asked = object(), []
+    errands = window.assistant.errands
+    errands._agent = lambda: window.agent
+    errands.ask = lambda prompt, then: bool(window.agent) and (window.asked.append((prompt, then)) or True)
+    monkeypatch.setattr(window, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+    window.docker_mgr.get_container_logs.return_value = "out of space"
+    window.attention.expect_facts()
+    return window
+
+
+class TestLooking:
+    def test_one_question(self, app):
+        finder = app.assistant.finder
+        assert finder.can('cpu') and finder.look('cpu')
+        found = finder.state('cpu')
+        assert found.busy and finder.look('cpu') and len(app.asked) == 1
+        app.asked[0][1](cause("ffmpeg converts a film."))
+        found = finder.state('cpu')
+        assert (found.busy, found.cause, found.sure, found.does) == (False, "ffmpeg converts a film.", True, ())
+        assert found.sent == app.asked[0][0] and len(found.looked_at) == 3
+        assert finder.look('cpu') and len(app.asked) == 1        # Shown again for ten minutes
+        finder._clock = lambda: time.time() + 601
+        assert finder.look('cpu') and len(app.asked) == 2
+
+    def test_two_questions_and_no_third(self, app):
+        finder = app.assistant.finder
+        finder.look('container:paperless')
+        title = causes.case('container:paperless', time.time(), app.assistant.world()).more[1].title
+        app.asked[0][1]('{"more": [2]}')
+        assert title in app.asked[1][0] and '"more"' not in app.asked[1][0] and finder.state('container:paperless').busy
+        assert title in finder.state('container:paperless').looked_at and "out of space" in app.asked[1][0]
+        app.asked[1][1]('{"more": [1]}')
+        found = finder.state('container:paperless')
+        assert len(app.asked) == 2 and not found.busy and not found.cause
+
+    @pytest.mark.parametrize("answer", ["", "no idea", '{"more": [999]}'])
+    def test_no_use(self, app, answer):
+        app.assistant.finder.look('cpu')
+        app.asked[0][1](answer)
+        found = app.assistant.finder.state('cpu')
+        assert not found.busy and not found.cause
+        app.assistant.finder.look('cpu')
+        assert len(app.asked) == 2          # Nothing came, so a tap tries again at once
+
+    def test_something_that_helps(self, app):
+        app.assistant.finder.look('container:jellyfin')
+        app.asked[0][1](cause(choice="restart"))
+        found = app.assistant.finder.state('container:jellyfin')
+        assert found.does == ('container', 'restart', 'jellyfin') and found.label == "Restart jellyfin"
+
+    def test_one_at_a_time(self, app):
+        finder = app.assistant.finder
+        finder.look('cpu'), finder.look('temp')
+        assert len(app.asked) == 1 and finder.state('temp').busy
+        app.asked[0][1]("")
+        assert len(app.asked) == 2 and "hot" in app.asked[1][0]
+
+    def test_nobody_to_ask(self, app):
+        app.agent = None
+        assert not app.assistant.finder.can('cpu') and not app.assistant.finder.look('cpu')
+        assert not app.assistant.finder.can('updates')
+
+    def test_another_agent_meanwhile(self, app):
+        app.assistant.finder.look('cpu')
+        app.agent = object()
+        app.asked[0][1]('{"more": [1]}')
+        assert len(app.asked) == 1 and not app.assistant.finder.state('cpu').busy
+
+    def test_over_and_back_again(self, app):
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.update_ui(snapshot())
+        assert app.assistant.finder.state('container:grafana') is None
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.asked[0][1](cause("Something old"))
+        assert app.attention.current.cause == ""
+
+    def test_the_file_without_an_agent(self, app, monkeypatch):
+        app.agent, waiting = None, []
+        finder = app.assistant.finder
+        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
+        assert finder.facts('container:paperless') is None is finder.facts('container:paperless') and len(waiting) == 1
+        waiting[0]()
+        assert "out of space" in finder.facts('container:paperless') and finder.facts('updates') == ""
+
+    def test_gathered_beside_the_screen(self, qapp, tmp_path):
+        window, seen = make_app(tmp_path), []
+        window.docker_mgr.get_container_logs.side_effect = lambda *_a, **_k: seen.append(threading.current_thread()) or ""
+        window.assistant.finder.facts('container:paperless')
+        until = time.time() + 10
+        while window.assistant.finder.facts('container:paperless') is None and time.time() < until:
+            qapp.processEvents()
+        assert seen and seen[0] is not threading.main_thread()
+
+
+class TestByItself:
+    def test_a_container(self, app):
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        assert len(app.asked) == 1 and app.attention.current.text == "grafana stopped by itself"
+        app.asked[0][1](cause())
+        now = app.attention.current
+        assert now.cause == "The disk was full." and now.does == ('container', 'start', 'grafana')
+        assert app.home_page.subline.text() == "The disk was full."
+
+    def test_not_sure_stays_on_the_sheet(self, app):
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.asked[0][1](cause("It may be anything.", sure=False))
+        assert app.attention.current.cause == "" and app.assistant.finder.state('container:grafana').cause
+
+    def test_a_website(self, app):
+        def sites(up, ago=0):
+            return {'sites': [{'name': "My blog", 'url': "https://x.example", 'up': up, 'ms': 5, 'why': "" if up else "no answer in time", 'since': time.time() - ago}]}
+        app.update_ui(snapshot(**sites(False, 240)))
+        assert not app.attention.all()
+        app.update_ui(snapshot(**sites(False, 301)))
+        app.update_ui(snapshot(**sites(False, 310)))
+        now = app.attention.current
+        assert (now.key, now.text, now.why, now.tone) == ("site:My blog", "My blog can't be reached", "No answer in time.", 'fault')
+        assert len(app.asked) == 1
+        app.update_ui(snapshot(**sites(True)))
+        assert app.attention.current is None
+        app.update_ui(snapshot(**sites(False, 301)))
+        app.update_ui(snapshot(sites=[]))
+        assert app.attention.current is None
+
+    def test_a_website_nobody_wants_to_hear_about(self, app):
+        app.attention.mute('site:Blog')
+        app.update_ui(snapshot(sites=[{'name': "Blog", 'url': "https://x.example", 'up': False, 'ms': 5, 'why': "x", 'since': 1}]))
+        assert not app.attention.all() and not app.asked
+
+    def test_a_disk(self, app):
+        data = snapshot()
+        data['disk_detailed'].append(disk(percent=99, total=1e13, device="//nas/x"))
+        app.update_ui(data)
+        QApplication.processEvents()
+        assert "/mnt/nas" in app.asked[0][0]
+        app.asked[0][1](cause("Backups grew."))
+        assert app.attention.current.cause == "Backups grew." and not app.attention.current.does
+
+    @pytest.mark.parametrize("more, asks", [({'loud': True}, 1), ({}, 0)])
+    def test_orders(self, app, more, asks):
+        app.config.set_nested('assistant', 'orders', value=[{'id': 1, 'name': "Busy", 'read': "cpu", 'when': "over 5", 'for': "0", **more}])
+        app.update_ui(snapshot())
+        QApplication.processEvents()
+        assert app.attention.current.text == "Busy" and len(app.asked) == asks
+
+    def test_a_private_order(self, app):
+        from approved import Ask
+        from readings import Value
+        private = {'id': 1, 'name': "Zzz", 'command': "ls", 'folders': [], 'every': "10m", 'when': "over 5", 'for': "0", 'loud': True}
+        app.config.set_nested('assistant', 'orders', value=[private])
+        app.update_ui(snapshot(outputs={Ask("ls"): Value(lines=("9",))}))
+        QApplication.processEvents()
+        assert app.attention.current.text == "Zzz" and not app.asked and not app.assistant.finder.can('order:1')
+
+    def test_five_a_day(self, app):
+        names = ["grafana", "redis", "postgres", "forgejo", "pihole", "jellyfin"]
+        data = snapshot()
+        for c in data['containers']:
+            if c['name'] in names:
+                c.update(status='exited', exit_code=1)
+        app.update_ui(data)
+        QApplication.processEvents()
+        for n in range(6):
+            if n < len(app.asked):
+                app.asked[n][1]("")
+        assert len(app.asked) == 5 and len(app.attention.all()) == 6
+        app.assistant.finder.look('container:jellyfin')          # A tap always may
+        assert len(app.asked) == 6
+
+    def test_in_the_briefing_but_not_aloud(self, app, monkeypatch):
+        import briefing
+        said = []
+        monkeypatch.setattr(app.voice, 'say', lambda text, *_: said.append(text))
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.asked[0][1](cause())
+        brief = app.assistant._brief()
+        assert brief['causes'] == {"grafana stopped by itself": "The disk was full."}
+        assert "disk was full" not in briefing.spoken(brief, "", True) and not any("disk was full" in text for text in said)
+
+    def test_not_over_the_lock(self, app, monkeypatch):
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.asked[0][1](cause())
+        app.darken()
+        assert "disk was full" in str(app._night_screen.news)
+        monkeypatch.setattr(app, 'lock_screen', SimpleNamespace(is_open=True))
+        app.assistant.show_night()
+        assert "disk was full" not in str(app._night_screen.news)

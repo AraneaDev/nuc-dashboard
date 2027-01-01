@@ -61,6 +61,7 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
         # A remark about the updates says it already
         'updates': "" if any(r.key in ('updates', 'reboot') for r in remarks) else updates_text(data.get('updates')),
         'remarks': [r.text for r in remarks if not r.private and r.tone != 'fault' and r not in orders],
+        'causes': {r.text: r.cause for r in remarks if r.cause},       # Only for the screen
         'orders': [r.text for r in orders], 'secret': [*secret, *(r.text for r in orders if r.secret)],
     }
 

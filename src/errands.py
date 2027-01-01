@@ -44,6 +44,11 @@ class Errands(QObject):
         """Whether there is an agent to ask."""
         return self._agent() is not None
 
+    @property
+    def agent(self):
+        """The one that would be asked now."""
+        return self._agent()
+
     def ask(self, prompt: str, then: Callable[[str], None]) -> bool:
         """then: gets the answer, empty when none came. False when there is nobody to ask, or too much waits already.
 

@@ -132,14 +132,25 @@ class BriefingDialog(Readable, TouchDialog):
             col.addWidget(lbl(text, "text", elided=True))
         for text in brief['server'][:2]:
             col.addLayout(self._dotted('fault', text))
+            self._cause(col, brief, text)
         if not brief['night'] and not brief['server'] and not brief['orders']:
             col.addLayout(self._dotted('rise', "Nothing happened, everything runs normally"))
         for text in brief['orders'][:2]:
             col.addLayout(self._dotted('warn', text))
+            self._cause(col, brief, text)
         for text in [*brief['remarks'][:2], *([brief['updates']] if brief['updates'] else [])]:
             col.addLayout(self._dotted('live', text))
+            self._cause(col, brief, text)
         col.addStretch()
         return col
+
+    @staticmethod
+    def _cause(col, brief: dict, text: str):
+        """What an agent found out about it, on one line."""
+        if brief['causes'].get(text):
+            line = lbl(brief['causes'][text], "note", elided=True)
+            line.setContentsMargins(26, 0, 0, 0)
+            col.addWidget(line)
 
     @staticmethod
     def _dotted(tone: str, text: str) -> QHBoxLayout:
