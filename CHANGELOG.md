@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.1.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.0.1...v1.1.0) (2027-01-01)
+
+
+### Features
+
+* commands you approve on a view ([#29](https://github.com/AraneaDev/nuc-dashboard/issues/29)) ([bcb2dfe](https://github.com/AraneaDev/nuc-dashboard/commit/bcb2dfe2ab79f22076acce8d4e799ee924db0fa0))
+* give the controls a page of their own ([#19](https://github.com/AraneaDev/nuc-dashboard/issues/19)) ([ab43405](https://github.com/AraneaDev/nuc-dashboard/commit/ab434052222ec9ebe62441ac7dfd7b1b417adde6))
+* give the voice a name, and let it answer a phone ([#23](https://github.com/AraneaDev/nuc-dashboard/issues/23)) ([d71b6a9](https://github.com/AraneaDev/nuc-dashboard/commit/d71b6a9977f0701af3c486720d6ec58ab5680172))
+* keep the lines the voice says again and again ([#22](https://github.com/AraneaDev/nuc-dashboard/issues/22)) ([08bf0eb](https://github.com/AraneaDev/nuc-dashboard/commit/08bf0ebe418cc75ad2f0055e267e3769f126132d))
+* keep what was heard behind an icon ([#26](https://github.com/AraneaDev/nuc-dashboard/issues/26)) ([16d9d77](https://github.com/AraneaDev/nuc-dashboard/commit/16d9d77b95bcdfe8d2f22001c088ec183825e97c))
+* let the dashboard say reminders, the briefing and alerts aloud ([#14](https://github.com/AraneaDev/nuc-dashboard/issues/14)) ([6af58cd](https://github.com/AraneaDev/nuc-dashboard/commit/6af58cdc1252eec22203b39d6eb9813ddc768767))
+* pages the assistant can design ([#28](https://github.com/AraneaDev/nuc-dashboard/issues/28)) ([af1fa18](https://github.com/AraneaDev/nuc-dashboard/commit/af1fa18b341b227ecc2e7531c4aad4a16a1b80d4))
+* play radio on the NUC's own speaker ([#13](https://github.com/AraneaDev/nuc-dashboard/issues/13)) ([f3813d6](https://github.com/AraneaDev/nuc-dashboard/commit/f3813d60c040a53cc401b611e2e06e16bf30cc97))
+* play your own music on the NUC's speaker ([#16](https://github.com/AraneaDev/nuc-dashboard/issues/16)) ([4685c66](https://github.com/AraneaDev/nuc-dashboard/commit/4685c668b5cdae61415680cfe811d9f531cb2d2a))
+* put the server's pages under one name in the bar ([#17](https://github.com/AraneaDev/nuc-dashboard/issues/17)) ([84453d9](https://github.com/AraneaDev/nuc-dashboard/commit/84453d90a649270943a3636948e1075454a13e6a))
+* read answers in the chat aloud ([#20](https://github.com/AraneaDev/nuc-dashboard/issues/20)) ([04d1baa](https://github.com/AraneaDev/nuc-dashboard/commit/04d1baa0fedf847d2f6d2af6c03b0eafaa74e3c5))
+* several groups of pages in the bar ([#27](https://github.com/AraneaDev/nuc-dashboard/issues/27)) ([d53cb5a](https://github.com/AraneaDev/nuc-dashboard/commit/d53cb5ae8e531c591a826a85573e01a93f73e920))
+* standing orders ([#31](https://github.com/AraneaDev/nuc-dashboard/issues/31)) ([bd58d80](https://github.com/AraneaDev/nuc-dashboard/commit/bd58d80209bb4fae045a28169ea480ef55d8b93a))
+* talk to the dashboard from a phone ([#25](https://github.com/AraneaDev/nuc-dashboard/issues/25)) ([2df23a5](https://github.com/AraneaDev/nuc-dashboard/commit/2df23a5afb1c1b0b9586047a5aea754cdec09a9b))
+* warn before a NAS or another disk is full ([#30](https://github.com/AraneaDev/nuc-dashboard/issues/30)) ([499d8ed](https://github.com/AraneaDev/nuc-dashboard/commit/499d8ede18fa6f09b542f41e45d413debb2ab956))
+
+
+### Fixes
+
+* keep the dashboard up when the voice speaks ([#18](https://github.com/AraneaDev/nuc-dashboard/issues/18)) ([40107a3](https://github.com/AraneaDev/nuc-dashboard/commit/40107a379f5abc19eca1f6155adb82da8a682c58))
+* let the voice finish before the dashboard closes ([#24](https://github.com/AraneaDev/nuc-dashboard/issues/24)) ([fb7bf80](https://github.com/AraneaDev/nuc-dashboard/commit/fb7bf804bd39ab4aa97620b7f89367fc4bdffb4a))
+
+
+### Reverts
+
+* read answers in the chat aloud ([#21](https://github.com/AraneaDev/nuc-dashboard/issues/21)) ([b744838](https://github.com/AraneaDev/nuc-dashboard/commit/b74483890f332ee52218bfb0c7b24201cac52b09))
+
 ## [1.0.1](https://github.com/AraneaDev/nuc-dashboard/compare/v1.0.0...v1.0.1) (2026-12-30)
 
 
