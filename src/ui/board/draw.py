@@ -269,8 +269,11 @@ class Switch(QAbstractButton):
         self.setFixedSize(self.WIDTH + 12, TOUCH)
         self._knob = QVariantAnimation(self)
         self._knob.setDuration(140)
-        self._knob.valueChanged.connect(lambda _: self.update())
+        self._knob.valueChanged.connect(self._moved)          # No lambda: that would outlive a switch that goes meanwhile
         self.toggled.connect(self._slide)
+
+    def _moved(self, _at):
+        self.update()
 
     def _slide(self, on: bool):
         end = 1.0 if on else 0.0

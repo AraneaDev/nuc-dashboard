@@ -1,4 +1,7 @@
 """Things that once went wrong on the pages and sheets, so they don't come back."""
+import os
+import subprocess
+import sys
 import time
 from unittest.mock import MagicMock, patch
 
@@ -367,3 +370,35 @@ def test_a_full_bar_is_told_on_the_sheets(app, monkeypatch):
     group = GroupDialog(app.book, 'server', app)
     group._delete()
     assert "no room" in group.problem.text() and app.book.find_group('server')
+
+
+def test_a_switch_that_goes_while_its_knob_slides(tmp_path):
+    """Python may clean up a sheet without a parent in the middle of that, and the knob then called what was gone. In a process of its own, as it crashed."""
+    script = """
+import gc
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
+app = QApplication([])
+from permissions import State
+from ui.dialogs import PermissionsDialog
+gc.disable()
+class Ask:
+    def __call__(self, kinds, password, replace, then):
+        self.then = then
+for _ in range(60):
+    ask = Ask()
+    ask.sheet = sheet = PermissionsDialog(State(), ask)
+    sheet.show()
+    sheet.switches['power'].click()
+    sheet.field.setText("x")
+    sheet.apply.click()
+    sheet.deleteLater()
+    del sheet, ask
+    for depth in range(3):
+        gc.collect(depth)
+    QTest.qWait(5)
+"""
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
+    env = {**os.environ, 'PYTHONPATH': src, 'NUCDASH_HOME': str(tmp_path), 'QT_QPA_PLATFORM': 'offscreen'}
+    done = subprocess.run([sys.executable, '-c', script], env=env, capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr.decode()[-500:]
