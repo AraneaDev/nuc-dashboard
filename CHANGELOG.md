@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/AraneaDev/nuc-dashboard/compare/v1.2.0...v1.2.1) (2027-01-01)
+
+
+### Performance
+
+* less work, a faster start and sheets that open at once ([#37](https://github.com/AraneaDev/nuc-dashboard/issues/37)) ([3d63a4e](https://github.com/AraneaDev/nuc-dashboard/commit/3d63a4eee27d70d3c4035d00460e5017805c75d9))
+
 ## [1.2.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.1.0...v1.2.0) (2027-01-01)
 
 
