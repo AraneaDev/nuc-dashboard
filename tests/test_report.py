@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QLabel
 
 import report
 from report import log_lines, make, messages, save
@@ -195,6 +196,25 @@ class TestScreen:
     def test_one_that_can_not_be_made_points_to_the_terminal(self, qapp):
         sheet = ReportDialog(lambda then: then(None), None, False)
         assert "scripts/nucdash report" in sheet.shown.text() and not sheet.keep.isEnabled()
+
+    @pytest.mark.parametrize("size", ['normal', 'large'])
+    def test_beside_a_long_report_everything_fits(self, app, qapp, size):
+        import theme
+        from styles import board_theme
+        theme.set_text_size(size)
+        try:
+            app.setStyleSheet(board_theme())
+            app.show()
+            sheet = ReportDialog(lambda then: then("- a line of the report\n" * 200), lambda _: "/home/" + "x/" * 30 + "report.md", True, app)
+            sheet.show()
+            sheet.keep.click()
+            QTest.qWait(400)
+            assert not sheet.turner.isHidden() and app.rect().contains(sheet.rest) and sheet.scroll.height() > 500
+            low = max(w.mapTo(sheet.panel, w.rect().bottomLeft()).y() for w in sheet.panel.findChildren(QLabel) if w.isVisible() and w is not sheet.shown)
+            assert low < sheet.panel.height() - 10 and sheet.state.height() >= sheet.state.heightForWidth(sheet.state.width())
+            sheet.reject()
+        finally:
+            theme.set_text_size('normal')
 
     def test_an_answer_after_closing_does_no_harm(self, qapp):
         from PyQt6 import sip

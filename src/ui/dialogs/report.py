@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from report import NEW_ISSUE
 from ui.base import TouchDialog
@@ -33,11 +33,11 @@ class ReportDialog(TouchDialog):
         self.scroll.setWidgetResizable(True)
         across.addWidget(self.scroll, 1)
         side = QVBoxLayout()
-        side.setSpacing(12)
-        side.addWidget(CodeToScan(NEW_ISSUE, 264), 0, Qt.AlignmentFlag.AlignHCenter)
-        for words, role in (("Scan this for a new issue on GitHub", "title"),
-                            ("This is all of it. Names, addresses and the words of other programs stay out, and a number stands in their place.", "meta"),
-                            ("Nothing is sent. " + ("On a paired phone, Report under Everything else copies the text." if phones else
+        side.setSpacing(10)
+        side.addWidget(CodeToScan(NEW_ISSUE, 222), 0, Qt.AlignmentFlag.AlignHCenter)
+        for words, role in (("Scan for a new issue", "title"),
+                            ("This is all of it. Names, addresses and what other programs wrote stay out.", "meta"),
+                            ("Nothing is sent. " + ("A paired phone can copy it: Everything else, Report." if phones else
                                                     "Save it, and paste the text in the issue."), "meta")):
             line = lbl(words, role)
             line.setWordWrap(True)
@@ -49,7 +49,11 @@ class ReportDialog(TouchDialog):
         side.addWidget(self.state)
         side.addStretch()
         across.addLayout(side)
-        self.body_layout.addLayout(across, 1)
+        box = QWidget()
+        box.setLayout(across)
+        across.setContentsMargins(0, 0, 0, 0)
+        self.replace_body(box)
+        self.turner.watch(self.scroll)
         load(lambda text: sip.isdeleted(self) or self._show(text))
 
     def _show(self, text: str | None):

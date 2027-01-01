@@ -13,6 +13,7 @@ reads `GET /api/state` for the rest now and then; `GET /api/stats` gives the raw
 | `POST /api/share` | Shows a `text`, a `link` or a `photo` that was sent before |
 | `POST /api/reminders/{add, done, later, remove}` | Reminders |
 | `POST /api/docker/{start, stop, restart}/{id}` | Controls a container |
+| `GET /api/report` | The [report](../help/report.md) that was made on the screen, or 404 |
 | `GET /api/docker/logs/{id}` | The last lines of a container |
 | `POST /api/remote/{device}/{play-pause, next, previous, stop, volume, station, key, app}?value=` | Controls a TV or speaker |
 | `POST /api/speedtest` | Measures the NUC's connection |
