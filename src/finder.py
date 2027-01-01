@@ -16,6 +16,7 @@ import causes
 logger = logging.getLogger(__name__)
 
 AGAIN_S = 600           # An answer this young is shown again
+SAME_S = 1200           # Two moments closer than this are one
 STAYS_S = 86400
 PAST_S = 2 * 86400      # What went wrong longer ago is looked at as it is now
 
@@ -56,10 +57,12 @@ class Finder(QObject):
         """Whether someone can be asked, and there is something to look at."""
         return self._errands.possible and causes.case(key, self._clock(), self._world()) is not None
 
-    def state(self, key: str) -> Found | None:
-        """What is known about it, or that someone looks."""
+    def state(self, key: str, at: float | None = None) -> Found | None:
+        """What is known about it, or that someone looks. at: only when it is about that moment."""
         found = self._found.get(key)
-        return found if found and (found.busy or self._clock() - found.done_at < STAYS_S) else None
+        if not found or not found.busy and self._clock() - found.done_at >= STAYS_S:
+            return None
+        return found if at is None or abs(found.at - at) < SAME_S else None
 
     def found(self) -> list[Found]:
         """Everything that is known now."""
@@ -67,8 +70,9 @@ class Finder(QObject):
 
     def look(self, key: str, at: float | None = None, by_itself: bool = False) -> bool:
         """Start, unless the answer is there or on its way. at: when it went wrong. False when there is nothing to look for."""
-        at, known = self._moment(key) if at is None else at, self.state(key)
-        if known and (known.busy or known.cause and self._clock() - known.done_at < AGAIN_S) and abs(known.at - at) < AGAIN_S * 2:
+        at = self._moment(key) if at is None else at
+        known = self.state(key, at)
+        if known and (known.busy or known.cause and self._clock() - known.done_at < AGAIN_S):
             return True
         case = causes.case(key, at, self._world()) if self._errands.possible else None
         if not case or by_itself and not self._app.attention.may_look_into(key):

@@ -326,9 +326,10 @@ class Assistant(QObject):
         if not remark:
             return
         can_ask = bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
-        choice = RemarkDialog(remark, can_ask, app).choose()
+        sheet = RemarkDialog(remark, can_ask, app, self.finder)
+        choice = sheet.choose()
         if choice == 'do':
-            result = app.commands.run(list(remark.does))
+            result = app.commands.run(list(sheet.does))
             if not result['ok']:
                 app.alert_overlay.say(result['text'], alarm=True)
             elif remark.tone != 'fault':
@@ -338,7 +339,7 @@ class Assistant(QObject):
         elif choice == 'show':
             app.show_page(remark.page)
         elif choice == 'ask' and can_ask and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
-            app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}"))
+            app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}\n{remark.cause}".strip()))
             app.chat_panel.ask(False)
         elif choice == 'later':
             self.attention.put_away(remark.key)
@@ -347,6 +348,18 @@ class Assistant(QObject):
             app.alert_overlay.say(result['text'], alarm=not result['ok'])
         elif choice == 'never':
             self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
+
+    def open_notice(self, notice):
+        """A message from the past about a figure: why was that?"""
+        at = datetime.fromtimestamp(notice.at)
+        remark = Remark(notice.key, notice.text, f"{'Today' if at.date() == datetime.now().date() else f'{at:%A}'} at {at:%H:%M}.", 'system')
+        sheet = RemarkDialog(remark, False, self._app, self.finder, notice.at)
+        choice = sheet.choose()
+        if choice == 'do':
+            result = self._app.commands.run(list(sheet.does))
+            self._app.alert_overlay.say(result['text'], alarm=not result['ok'])
+        elif choice == 'show':
+            self._app.show_page(remark.page)
 
     def open_orders(self, number: int = 0):
         """What it watches; number: this one only."""

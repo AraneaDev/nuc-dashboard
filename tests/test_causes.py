@@ -481,3 +481,138 @@ class TestByItself:
         monkeypatch.setattr(app, 'lock_screen', SimpleNamespace(is_open=True))
         app.assistant.show_night()
         assert "disk was full" not in str(app._night_screen.news)
+
+
+def header(dialog) -> str:
+    """What the button at the top says, "" without one."""
+    return "" if dialog.find.isHidden() else dialog.find.text()
+
+
+class TestOnTheScreen:
+    @pytest.fixture
+    def sheet(self, app):
+        from attention import Remark
+        from ui.dialogs import RemarkDialog
+
+        def make(key='container:paperless', at=None, **more):
+            made = RemarkDialog(Remark(key, "paperless stopped by itself", "It ended with code 1.", 'containers', **more), True, app, app.assistant.finder, at)
+            made.show()
+            return made
+        return make
+
+    def test_from_the_question_to_the_cause(self, app, sheet, monkeypatch):
+        s = sheet()
+        assert header(s) == "Find out why" and s.result.isHidden()
+        s.find.click()
+        assert s.result.text() == "Looking into it…" and not header(s) and s.isVisible()
+        app.asked[0][1](cause("The <b>disk</b> was full.", choice="start"))
+        assert s.result.text() == "Likely: The <b>disk</b> was full." and header(s) == "What I looked at"
+        assert s.does == ('container', 'start', 'paperless') and s.help.text() == "Start paperless" and not s.help.isHidden()
+        shown = []
+        monkeypatch.setattr('ui.dialogs.assistant.LookedAtDialog.exec', lambda self: shown.append(self.text.text().replace('\u200b', '')))
+        s.find.click()
+        assert shown == [app.asked[0][0]]
+
+    def test_not_clear_and_nothing(self, app, sheet):
+        s = sheet()
+        s.find.click()
+        app.asked[0][1](cause("The log stops at 3:00.", sure=False))
+        assert s.result.text() == "Not clear: The log stops at 3:00."
+        other = sheet('container:jellyfin')
+        other.find.click()
+        app.asked[1][1]("")
+        assert other.result.text() == "I couldn't find out why." and header(other) == "Find out why" and header(s) == "What I looked at"
+
+    def test_closed_while_it_looks(self, app, sheet, qapp):
+        s = sheet()
+        s.find.click()
+        s.reject()
+        s.deleteLater()
+        qapp.processEvents()
+        app.asked[0][1](cause())
+        assert sheet().result.text() == "Likely: The disk was full."
+
+    def test_no_button(self, app, sheet):
+        app.config.set_nested('assistant', 'orders', value=[{'id': 1, 'name': "Zzz", 'command': "ls", 'folders': [], 'every': "10m", 'when': "over 5", 'for': "0"}])
+        for key in ('rain:1', 'frost:x', 'updates', 'reboot', 'certificate', 'order:1'):
+            assert not header(sheet(key)), key
+        app.agent = None
+        assert not header(sheet())
+
+    def test_past_messages(self, app, monkeypatch):
+        from ui.board.kit import BoardRow
+        yesterday, opened = time.time() - 86400, []
+        app.notices.clear()
+        app.notices.preload([("HIGH CPU LOAD: 97.0%", yesterday), ("HIGH MEMORY: 97.0%", time.time() - 4 * 86400), ("SERVICE DOWN: SSH", yesterday)])
+        app.tell("ORDER: Secret", alarm=True)
+        app.shade.open()
+        rows = app.shade.findChildren(BoardRow)
+        assert len(rows) == 1
+        monkeypatch.setattr('ui.dialogs.RemarkDialog.choose', lambda self: opened.append(self))
+        rows[0].clicked.emit()
+        QApplication.processEvents()
+        assert not app.shade.is_open and len(opened) == 1
+        opened[0].find.click()
+        assert abs(app.assistant.finder.state('cpu').at - yesterday) < 1
+        words = [b.text() for b in opened[0].findChildren(type(opened[0].find)) if not b.isHidden()]
+        assert "Not again" not in words and "Not now" not in words
+        app.agent = None
+        app.shade.show_notices()
+        there = [app.shade.list.itemAt(i).widget() for i in range(app.shade.list.count())]
+        assert not any(isinstance(w, BoardRow) for w in there)
+
+    def test_what_helps_is_run_by_the_person(self, app, monkeypatch):
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        app.asked[0][1](cause(choice="start"))
+        ran = []
+        monkeypatch.setattr(app.commands, 'run', lambda words: ran.append(words) or {'ok': True, 'text': ""})
+        assert not ran
+        monkeypatch.setattr('assistant.RemarkDialog.choose', lambda self: 'do')
+        app.assistant.open_remark()
+        assert ran == [['container', 'start', 'grafana']]
+
+
+class TestCommands:
+    def test_what_was_found(self, app):
+        none = app.commands.run(["why"])
+        assert none['ok'] and "Nobody looked" in none['text'] and "disk:/" in none['text'] and "service:docker" in none['text']
+        assert app.commands.run(["why", "look", "cpu"])['ok'] and "looking into it" in app.commands.run(["why"])['text']
+        app.asked[0][1](cause("ffmpeg converts a film."))
+        assert "cpu: likely: ffmpeg converts a film." in app.commands.run(["why"])['text']
+        assert "ffmpeg converts" in app.commands.run(["why", "look", "cpu"])['text'] and len(app.asked) == 1
+
+    def test_the_facts(self, app, monkeypatch):
+        waiting = []
+        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
+        words = ["why", "facts", "container:paperless"]
+        assert "again in a few seconds" in app.commands.run(words)['text']
+        waiting[0]()
+        told = app.commands.run(words)
+        assert "out of space" in told['text'] and told['text'].startswith("<shown>") and not app.asked
+
+    def test_names_with_spaces_and_unknown_ones(self, app):
+        app.update_ui(snapshot(sites=[{'name': "My blog", 'url': "https://x.example", 'up': True, 'ms': 5, 'why': "", 'since': 0}]))
+        assert "My blog" in app.commands.run(["why", "facts", "site:My", "blog"])['text']
+        for what in ("facts", "look"):
+            unknown = app.commands.run(["why", what, "unicorns"])
+            assert not unknown['ok'] and "cpu, ram, temp" in unknown['text']
+        app.agent = None
+        assert "no AI agent" in app.commands.run(["why", "look", "cpu"])['text']
+
+    def test_a_private_order(self, app):
+        private = {'id': 3, 'name': "Zzz", 'command': "ls", 'folders': [], 'every': "10m", 'when': "over 5", 'for': "0"}
+        app.config.set_nested('assistant', 'orders', value=[private, {'id': 4, 'name': "Busy", 'read': "cpu", 'when': "over 5", 'for': "5m"}])
+        assert "order:4" in app.commands.run(["why"])['text'] and "order:3" not in app.commands.run(["why"])['text']
+        for what in ("facts", "look"):
+            told = app.commands.run(["why", what, "order:3"])
+            assert not told['ok'] and "private" in told['text'] and "Zzz" not in told['text']
+        from finder import Found
+        app.assistant.finder._found['order:3'] = Found('order:3', time.time(), False, time.time(), "Zzz cause", True)      # From when it could be read
+        assert "Zzz" not in json.dumps(app.commands.run(["why"]))
+
+    def test_an_agent_may(self, app):
+        assert not any(app.commands.needs_yes(["why", *rest]) for rest in ([], ["facts", "cpu"], ["look", "cpu"]))
+        before = app.commands.last_change
+        app.commands.run(["why", "look", "cpu"])
+        assert app.commands.last_change == before

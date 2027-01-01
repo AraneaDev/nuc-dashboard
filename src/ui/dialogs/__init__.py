@@ -4,7 +4,7 @@ Everything that opens over the dashboard.
 
 from .agents import AgentsDialog
 from .arrange import ArrangeDialog
-from .assistant import KINDS, BriefingDialog, MemoryDialog, RemarkDialog, SharedDialog, kind_name
+from .assistant import KINDS, BriefingDialog, LookedAtDialog, MemoryDialog, RemarkDialog, SharedDialog, kind_name
 from .away import AwayCodeDialog, AwayDialog
 from .calendar import CalendarDialog, CalendarsDialog, DayDialog
 from .command import CommandDialog
@@ -46,6 +46,7 @@ __all__ = [
     'FolderDialog',
     'LaterDialog',
     'LogDialog',
+    'LookedAtDialog',
     'MemoryDialog',
     'MusicDialog',
     'NetworkInfoDetailDialog',
