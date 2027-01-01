@@ -45,7 +45,8 @@ src/
 ├── main.py              # Entry point and DashboardApp: builds the window, starts the rest, night mode
 ├── rotation.py          # Rotation: pages turning by themselves, and a touch that holds one
 ├── phone_link.py        # PhoneLink: does in the window what phones ask
-├── api_server.py        # Phone app and API (FastAPI on 8081), RemoteBridge
+├── bridge.py            # RemoteBridge between the window and the phone app, and ApiServerThread, which loads that later
+├── api_server.py        # PhoneApp: the phone app and its API (FastAPI on 8081)
 ├── phone_state.py       # build_state(): the snapshot a phone (and an agent) gets
 ├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own
 ├── version.py           # VERSION; what changed is in CHANGELOG.md
@@ -387,6 +388,8 @@ find out what there is, and the page says what is missing. There is no place unt
 rather than a unit or a number of degrees. Coins go through `logic/coins.py`, never by a fixed name. No name, address or place of our own in the code.
 
 ### Phone access
+`bridge.ApiServerThread` loads `api_server.py` only once the screen stands there, as FastAPI takes longer to load than all the rest; packages few people need are imported
+where they are used (`test_what_takes_long_to_load_waits_until_it_is_needed`).
 The server needs the certificate from `scripts/make-certs.sh`; without one, or with its port taken, it logs why and the dashboard goes
 on. Nothing may leave `ApiServerThread.run`: an exception that leaves a QThread ends the whole program.
 Every phone pairs once: it asks for a code, the code appears on the NUC's screen, and the phone gets a
@@ -398,7 +401,7 @@ Away from home a phone comes in through WireGuard (`away.py`), never straight to
 filter in front of Docker's rules lets tunnel addresses (10.86.53.x) reach 8081 on this machine and nothing else; systemd loads it before the
 tunnel, as AppArmor keeps `wg-quick` and `wg` from most files. The kept file (`~/.nuc-dashboard/away.json`) holds this machine's key; a
 phone's own key is only in the code it scans. `Away.lets_in` ties a phone's pairing to its own tunnel address. Whatever interrupts the
-server calls `ApiServerThread._needs_pin`, also a yes to an agent and a tap of the trackpad: a new route that does so needs it too, and a
+server calls `PhoneApp._needs_pin`, also a yes to an agent and a tap of the trackpad: a new route that does so needs it too, and a
 place in `test_away.INTERRUPTS`. It is left out of `options.OPTIONS` and the commands on purpose. Tests never touch the real system.
 
 The phone is a remote control, not a second way to look at the same things: Screen, Media and Chat in `mobile.html`. `/api/live`

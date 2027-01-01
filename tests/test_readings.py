@@ -15,8 +15,8 @@ from .app import snapshot
 
 
 @pytest.mark.parametrize("reading, number, text", [
-    ("cpu", 23, "23%"), ("ram", 44, "44%"), ("temp", 52, "52°"), ("disk /", 61, "61%"), ("disk-free /", 3.9e11, "390.0 GB"),
-    ("updates", 3, "3"), ("price bitcoin", 81234, "€81,234"), ("container-memory redis", 2e8, "200.0 MB"), ("container-cpu redis", 1.2, "1.2%"),
+    ("cpu", 23, "23%"), ("ram", 44, "44%"), ("temp", 52, "52°"), ("disk /", 61, "61%"), ("disk-free /", 3.9e11, "390 GB"),
+    ("updates", 3, "3"), ("price bitcoin", 81234, "€81,234"), ("container-memory redis", 2e8, "200 MB"), ("container-cpu redis", 1.2, "1.2%"),
     ("down", 2.4e6, "2.4 MB/s"), ("up", 3.1e5, "310 KB/s"), ("load", 1.5, "1.50"), ("ping", 12.4, "12 ms")])
 def test_numbers(reading, number, text):
     assert value(reading, snapshot(load_avg=(1.5, 1, 1), ping_latency=12.4)) == Value(number, text)

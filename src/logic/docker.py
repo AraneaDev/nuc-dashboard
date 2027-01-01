@@ -65,7 +65,7 @@ class DockerManager:
             return []
         try:
             # One question for all of them. Only when something changed, or with their figures, each is asked for the rest
-            seen = [(c['Id'], c.get('State'), c.get('Names')) for c in self.client.api.containers(all=True)]
+            seen = [(c['Id'], c.get('State'), c.get('Names'), c.get('Image')) for c in self.client.api.containers(all=True)]
             if seen == self._seen and not include_stats:
                 return self._known
             containers = self.client.containers.list(all=True)
@@ -73,19 +73,20 @@ class DockerManager:
             if include_stats:
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     self._stats = dict(zip([c.id for c in running], pool.map(self._calculate_stats, running), strict=True))
-            self._known, self._seen = [self._describe(c) for c in containers], seen
+            images = {c[0]: c[3] for c in seen}
+            self._known, self._seen = [self._describe(c, images.get(c.id) or "") for c in containers], seen
             return self._known
         except (docker.errors.DockerException, requests.RequestException) as e:
             logger.error(f"Error listing containers: {e}")
             self._seen = None
             return []
 
-    def _describe(self, container) -> dict[str, Any]:
+    def _describe(self, container, image: str) -> dict[str, Any]:
         cpu, memory, used = self._stats.get(container.id, NO_STATS) if container.status == "running" else NO_STATS
         state = container.attrs.get('State') or {}
         return {'restarts': container.attrs.get('RestartCount') or 0, 'exit_code': state.get('ExitCode') or 0,
                 'name': container.name, 'status': container.status, 'id': container.short_id,
-                'image': container.image.tags[0] if container.image.tags else 'unknown',
+                'image': 'unknown' if not image or image.startswith('sha256:') else image,        # Without a name it gives a number
                 'cpu_perc': cpu, 'mem_perc': memory, 'mem_usage': used}
 
     def _do(self, what: str, container_id: str, action: Callable) -> bool:

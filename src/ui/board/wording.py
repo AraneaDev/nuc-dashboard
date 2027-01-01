@@ -24,6 +24,12 @@ def fmt_bytes(n: float, digits: int = 1) -> str:
     return f"{n:.{0 if unit in ('B', 'KB') else digits}f} {unit}"
 
 
+def fmt_size(n: float) -> str:
+    """ "1.2 GB", but "429 MB": beyond a hundred the decimal says nothing."""
+    number, unit = fmt_bytes(n).split()
+    return f"{float(number):.0f} {unit}" if abs(float(number)) >= 100 or number.endswith(".0") else f"{number} {unit}"
+
+
 def fmt_rate(bytes_per_s: float) -> str:
     """ "1.2 MB/s"."""
     return fmt_bytes(bytes_per_s) + "/s"

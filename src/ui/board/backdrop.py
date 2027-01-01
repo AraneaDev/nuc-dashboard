@@ -6,6 +6,7 @@ clock and rows sit on near-black and the monolith shows between the columns.
 """
 
 import os
+from functools import cache
 
 from PyQt6.QtCore import QRectF, Qt, QVariantAnimation
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPixmap
@@ -19,13 +20,19 @@ FADE_MS = 600
 ZOOM = 1.2   # Enlarged from the left edge, so the monolith stands clear of the text
 
 
+@cache
+def _artwork() -> QPixmap:
+    """Read once, however many backdrops there are."""
+    return QPixmap(os.path.abspath(IMAGE))
+
+
 class Backdrop(QWidget):
     """The wallpaper, or a photo that fades in over it."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)       # It covers the window, so that needn't paint under it
-        self._source = QPixmap(os.path.abspath(IMAGE))
+        self._source = _artwork()
         self._scaled = None
         self._ready = {}        # Finished pictures, so moving things over them costs one blit
         self._scrim = 0.0

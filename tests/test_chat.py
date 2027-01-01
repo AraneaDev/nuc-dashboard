@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QLabel
 
 import agents
 from agents import Agent, Antigravity, Claude, Codex, Step
-from api_server import ApiServerThread, RemoteBridge
+from api_server import PhoneApp, RemoteBridge
 from approved import Ask, mark
 from chat import Chat
 from ui.chat import ChatPanel
@@ -214,7 +214,7 @@ class TestPhone:
         bridge, got = RemoteBridge(), []
         bridge.sig_chat.connect(lambda action, body: got.append((action, body)))
         door = socket.create_server(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(ApiServerThread(bridge).app, log_level="error"))
+        server = uvicorn.Server(uvicorn.Config(PhoneApp(bridge).app, log_level="error"))
         threading.Thread(target=lambda: server.run(sockets=[door]), daemon=True).start()
         try:
             self._ask(bridge, f"http://127.0.0.1:{door.getsockname()[1]}")

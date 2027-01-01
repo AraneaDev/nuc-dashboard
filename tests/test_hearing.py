@@ -279,12 +279,12 @@ class TestModel:
 class TestPhone:
     @pytest.fixture
     def phone(self, app, tmp_path):
-        from api_server import ApiServerThread
+        from api_server import PhoneApp
         from pairing import PairingManager
         bridge = app.bridge
         bridge.pairing = PairingManager(str(tmp_path / "devices.json"))
         cookie = bridge.pairing.confirm(*bridge.pairing.start('Pixel'))
-        server = ApiServerThread(bridge)
+        server = PhoneApp(bridge)
         bridge.hearing = MagicMock(on=True)
 
         def ask(body, path="/api/hear", cookie=cookie):

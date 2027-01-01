@@ -26,6 +26,41 @@ class TestSettingsDialog:
         assert dialog.tabs.tabText(3) == "Refresh"
 
 
+class TestOpeningAtOnce:
+    """On the screen only the first tab is there from the start; the others come once the sheet stands still."""
+
+    def test_the_other_tabs_come_later(self, qapp, tmp_path):
+        ConfigManager.reset_instance()
+        config = ConfigManager(str(tmp_path / "config.json"))
+        dialog, whole = SettingsDialog(config, later=True), SettingsDialog(config)
+        names = [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
+        assert names == [whole.tabs.tabText(i) for i in range(whole.tabs.count())]
+        assert not hasattr(dialog, 'feeds_edit') and not dialog.save.isEnabled()
+        dialog.tabs.setCurrentIndex(3)
+        dialog.complete()
+        assert dialog._entered() == dialog._loaded and sorted(map(str, dialog._loaded)) == sorted(map(str, whole._loaded))
+        assert not dialog.save.isEnabled()
+        assert dialog.tabs.count() == 8 and dialog.tabs._stack.currentIndex() == 3
+
+    def test_looking_at_another_tab_is_no_change(self, qapp, tmp_path):
+        """It asked to save changes nobody had made."""
+        ConfigManager.reset_instance()
+        dialog = SettingsDialog(ConfigManager(str(tmp_path / "config.json")))
+        for i in range(dialog.tabs.count()):
+            dialog.tabs.setCurrentIndex(i)
+            assert dialog._entered() == dialog._loaded
+
+    def test_a_change_before_that_still_counts(self, qapp, tmp_path):
+        ConfigManager.reset_instance()
+        config = ConfigManager(str(tmp_path / "config.json"))
+        dialog = SettingsDialog(config, later=True)
+        dialog.cpu_slider.setValue(71)
+        dialog.complete()
+        assert dialog.cpu_slider.value() == 71 and dialog.save.isEnabled()
+        dialog.save_settings()
+        assert config.get_nested('alerts', 'cpu_threshold') == 71
+
+
 class TestAlertThresholdSliders:
     def test_cpu_slider_range(self, qapp):
         """CPU slider should have range 50-100."""

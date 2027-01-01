@@ -15,7 +15,7 @@ from PyQt6.QtGui import QColor, QImage
 from PyQt6.QtTest import QTest
 
 import calendars
-from api_server import ApiServerThread, RemoteBridge
+from api_server import PhoneApp, RemoteBridge
 from calendars import (
     MONTHS_AHEAD,
     MONTHS_BACK,
@@ -506,7 +506,7 @@ def phone(qapp, tmp_path, photos):
     door = socket.socket()
     door.bind(('127.0.0.1', 0))
     door.listen()
-    server = uvicorn.Server(uvicorn.Config(ApiServerThread(bridge).app, log_level="error"))
+    server = uvicorn.Server(uvicorn.Config(PhoneApp(bridge).app, log_level="error"))
     threading.Thread(target=lambda: server.run(sockets=[door]), daemon=True).start()
     bridge.pairing.check = lambda _cookie: True
     bridge.at = f"http://127.0.0.1:{door.getsockname()[1]}/api"

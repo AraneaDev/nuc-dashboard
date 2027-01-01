@@ -11,7 +11,6 @@ from typing import Any
 
 import psutil
 import requests
-import speedtest
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +220,7 @@ class NetworkMonitor:
 
 def run_speedtest() -> dict[str, float] | None:
     """Bits per second down and up, and the ping in milliseconds. Takes about half a minute; None when it fails."""
+    import speedtest  # Takes a while to load, and hardly anybody needs it
     try:
         test = speedtest.Speedtest()
         test.get_best_server()

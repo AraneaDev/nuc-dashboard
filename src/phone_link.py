@@ -9,7 +9,7 @@ from concurrent.futures import Future
 from PyQt6.QtCore import QObject, QTimer
 
 import lines
-from api_server import RemoteBridge
+from bridge import RemoteBridge
 from listener import Listener
 from logic.radio import stations
 from pagebook import Refused

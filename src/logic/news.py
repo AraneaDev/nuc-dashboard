@@ -15,7 +15,6 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from itertools import zip_longest
 
-import feedparser
 import requests
 
 logger = logging.getLogger(__name__)
@@ -115,6 +114,7 @@ def read_feed(feed) -> list[dict]:
     try:
         response = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
         response.raise_for_status()
+        import feedparser  # Takes a while to load, and the screen doesn't wait for it
         entries = feedparser.parse(response.content).entries
     except Exception as e:
         logger.warning(f"News feed {source} ({topic}) didn't answer: {type(e).__name__}")

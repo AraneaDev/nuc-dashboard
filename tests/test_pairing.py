@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from api_server import COOKIE, ApiServerThread, RemoteBridge
+from api_server import COOKIE, PhoneApp, RemoteBridge
 from pairing import CODE_TTL, LOCKOUT, MAX_ATTEMPTS, PairingError, PairingManager
 
 
@@ -123,7 +123,7 @@ def call(app, method, path, body=None, cookie=None):
 @pytest.fixture
 def server(qapp, pairing):
     bridge = RemoteBridge(pairing)
-    return bridge, ApiServerThread(bridge).app
+    return bridge, PhoneApp(bridge).app
 
 
 class TestApiAccess:

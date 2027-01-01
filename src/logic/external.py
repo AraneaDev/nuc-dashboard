@@ -7,7 +7,6 @@ import logging
 from datetime import date, timedelta
 from typing import Any
 
-import feedparser
 import requests
 
 from config import ConfigManager
@@ -69,6 +68,7 @@ class InfoManager:
         try:
             answer = requests.get(CRYPTO_NEWS, headers=news.HEADERS, timeout=REQUEST_TIMEOUT)
             answer.raise_for_status()
+            import feedparser  # Takes a while to load, and the screen doesn't wait for it
             return [self._crypto_story(entry) for entry in feedparser.parse(answer.content).entries[:10]]
         except (requests.RequestException, AttributeError, KeyError) as e:
             logger.error(f"Error fetching crypto news: {e}")

@@ -8,7 +8,7 @@ import pytest
 from PyQt6.QtWidgets import QApplication
 
 import theme
-from api_server import CONTAINER_ACTIONS, COOKIE, SYSTEM_ACTIONS, ApiServerThread, RemoteBridge
+from api_server import CONTAINER_ACTIONS, COOKIE, SYSTEM_ACTIONS, PhoneApp, RemoteBridge
 from away import CLOSED_S, FILTER, LINK, QUIET_S, TRIES, UNLOCKED_S, Away, AwayError
 from lock import PinStore
 from pagebook import Refused
@@ -240,7 +240,7 @@ class TestApi:
         device = bridge.pairing.who(cookie)
         away.turn(True)
         away.invite(device, IP)
-        server = ApiServerThread(bridge)
+        server = PhoneApp(bridge)
 
         def ask(path, body=None, host=self.OUT, cookie=cookie):
             return call(server.app, host, "GET" if body is None else "POST", path, body, cookie)

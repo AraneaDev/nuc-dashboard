@@ -722,6 +722,7 @@ class TestSettings:
 
         def push():
             dialog = open_slabs(app)[-1]
+            dialog.complete()           # Its other tabs come a moment later
             dialog.hold_spin.setValue(35)
             QTimer.singleShot(100, lambda: (steps.append(len(open_slabs(app))), open_slabs(app)[-1].accept()))
             dialog.dismiss()

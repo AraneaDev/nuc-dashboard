@@ -369,3 +369,8 @@ def test_rows_of_the_journal_are_used_again(qapp):
     room, high = page.scroll.viewport().height(), page._rows[0].height()
     assert high >= 64 and room % high < room // high        # No half a row at the foot
     page.close()
+
+
+def test_a_size_has_a_decimal_only_where_it_says_something():
+    from ui.board.wording import fmt_size
+    assert [fmt_size(n) for n in (0, 999, 4.29e8, 4.24e7, 1e9, 1.24e12, 3.9e11)] == ["0 B", "999 B", "429 MB", "42.4 MB", "1 GB", "1.2 TB", "390 GB"]

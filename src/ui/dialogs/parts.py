@@ -51,6 +51,13 @@ class _RailButton(QAbstractButton):
         p.drawText(area.adjusted(22, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
+def _scrolling(page: QWidget) -> TouchScroll:
+    area = TouchScroll()
+    area.setWidget(page)
+    area.setProperty("row", page.property("row"))
+    return area
+
+
 class SideTabs(QWidget):
     """Tabs on a rail at the left, so the pages next to it get the full height."""
 
@@ -79,12 +86,7 @@ class SideTabs(QWidget):
 
     def addTab(self, page: QWidget, text: str, scroll: bool = False) -> int:
         """scroll: the page can become longer than the screen. Its property `row` is the height of its rows, if they have one."""
-        if scroll:
-            area = TouchScroll()
-            area.setWidget(page)
-            area.setProperty("row", page.property("row"))
-            page = area
-        index = self._stack.addWidget(page)
+        index = self._stack.addWidget(_scrolling(page) if scroll else page)
         tab = _RailButton(text)
         tab.setChecked(index == 0)
         self._group.addButton(tab, index)
@@ -93,6 +95,16 @@ class SideTabs(QWidget):
         for b in self._group.buttons():
             b.setFixedWidth(wide)
         return index
+
+    def setTab(self, index: int, page: QWidget, scroll: bool = False):
+        """What is on a tab that was added empty."""
+        empty, current = self._stack.widget(index), self._stack.currentIndex()
+        self._stack.insertWidget(index, _scrolling(page) if scroll else page)
+        self._stack.removeWidget(empty)
+        empty.deleteLater()
+        self._stack.setCurrentIndex(current)
+        if index == current:
+            self.changed.emit(self.area())
 
     def area(self):
         """The scroll area of the page that shows, or None when that never scrolls."""

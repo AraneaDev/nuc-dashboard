@@ -385,14 +385,16 @@ class TestDockerManager(unittest.TestCase):
         """Everything about every container is a question to Docker for each of them."""
         client, one = mock_docker.return_value, MagicMock(id='a', status='running')
         client.containers.list.return_value = [one]
-        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 1 minute"}]
+        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 1 minute", 'Image': 'redis:7'}]
         dm = DockerManager()
         first = dm.get_containers()
-        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 2 minutes"}]
+        client.api.containers.return_value = [{'Id': 'a', 'State': 'running', 'Status': "Up 2 minutes", 'Image': 'redis:7'}]
         self.assertEqual(dm.get_containers(), first)
         client.containers.list.assert_called_once()
-        one.status, client.api.containers.return_value = 'exited', [{'Id': 'a', 'State': 'exited', 'Status': "Exited (1)"}]
-        self.assertEqual(dm.get_containers()[0]['status'], 'exited')
+        one.status, client.api.containers.return_value = 'exited', [{'Id': 'a', 'State': 'exited', 'Status': "Exited (1)", 'Image': 'sha256:1234'}]
+        self.assertEqual(first[0]['image'], 'redis:7')
+        now = dm.get_containers()[0]
+        self.assertEqual((now['status'], now['image']), ('exited', 'unknown'))
         dm.get_containers(include_stats=True)           # With the figures comes everything else
         self.assertEqual(client.containers.list.call_count, 3)
 

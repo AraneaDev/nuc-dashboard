@@ -20,8 +20,6 @@ import subprocess
 import threading
 import time
 
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-
 from files import kept, write_private
 from pagebook import Refused
 
@@ -82,6 +80,7 @@ def _sudo(command: list[str], text: str | None = None) -> str:
 
 
 def _pair_of_keys() -> tuple[str, str]:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # Only for phones away from home
     key = X25519PrivateKey.generate()
     return tuple(base64.b64encode(k).decode() for k in (key.private_bytes_raw(), key.public_key().public_bytes_raw()))
 
@@ -292,6 +291,7 @@ class Away:
             except AwayError:
                 self._keep(phones=before)
                 raise
+            from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
             ours = base64.b64encode(X25519PrivateKey.from_private_bytes(base64.b64decode(self._kept['key'])).public_key().public_bytes_raw())
             return (f"[Interface]\nPrivateKey = {private}\nAddress = {ip}/32\nMTU = {MTU}\n\n[Peer]\nPublicKey = {ours.decode()}\n"
                     f"PresharedKey = {shared}\nEndpoint = {address}:{self.port}\nAllowedIPs = {home}/32\n")
