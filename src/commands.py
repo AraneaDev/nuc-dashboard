@@ -13,12 +13,14 @@ import time
 from collections import deque, namedtuple
 from contextlib import suppress
 from dataclasses import asdict
+from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QTimer
 
 import orders
 from approved import Ask, mark
 from approved import about as explain
+from context import fenced
 from options import OPTIONS, option, switch, value_of, value_text
 from outputs import MOST_COMMANDS
 from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
@@ -126,6 +128,9 @@ class Commands:
             ('change', "remember <text...>", "Remember something about the person or the server from now on", self._remember),
             ('change', "forget <number>", "Forget one of those", self._forget),
             ('read', "remarks", "What the dashboard points out, and what it keeps quiet about", self._remarks),
+            ('read', "why", "Causes that were found, and what one can ask about", self._why),
+            ('read', "why facts <about...> [[day] time]", "What may explain it: programs, containers, logs and folders around that time", self._why_facts),
+            ('change', "why look <about...>", "Let the AI agent look for the cause of something, and show it on the screen", self._why_look),
             ('change', "mute <kind> [on|off]", "No longer point something out; “mute disk off” for after all", self._mute),
             ('change', "briefing", "Show the morning briefing now", self._briefing),
             ('read', "voice", "How the voice stands, and the ones to choose from", self._voice),
@@ -148,7 +153,7 @@ class Commands:
         self.table = {}
         for level, usage, about, run in table:
             words = usage.split()
-            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'view', 'order', 'voice', 'hearing', 'music') else words[0]
+            name = " ".join(words[:2]) if words[0] in ('page', 'group', 'view', 'order', 'voice', 'hearing', 'music', 'why') else words[0]
             self.table[name] = Command(level, usage, about, run)
 
     # -- running -------------------------------------------------------------------
@@ -837,11 +842,71 @@ class Commands:
     def _remarks(self):
         attention = self._app.attention
         # An agent may be asking, and those from the calendar aren't always for it
-        rows = [{'kind': r.key, 'text': r.text, 'why': r.why} for r in attention.all() if not r.private and not r.secret]
+        rows = [{'kind': r.key, 'text': r.text, 'why': f"{r.why} {r.cause}".strip()} for r in attention.all() if not r.private and not r.secret]
         lines = [f"{r['kind']}: {r['text']}. {r['why']}" for r in rows] or ["There is nothing to point out."]
         if attention.muted:
             lines.append(f"Quiet about: {', '.join(attention.muted)}")
         return "\n".join(lines), {'remarks': rows, 'muted': attention.muted}
+
+    def _private(self, key: str) -> bool:
+        """About an order that an agent may not know of."""
+        return any(f"order:{o.id}" == key and self._app.is_secret(o) for o in self._app.standing_orders())
+
+    @staticmethod
+    def _moment(words: tuple[str, ...]) -> tuple[tuple[str, ...], float | None]:
+        """A time at the end, with maybe a day before it, taken off."""
+        if len(words) < 2 or not re.fullmatch(r"\d{1,2}:\d{2}", words[-1]):
+            return words, None
+        rest, now, day = words[:-1], datetime.now(), None
+        if len(rest) > 1 and rest[-1].lower() in ('today', 'yesterday'):
+            day, rest = now.date() - timedelta(days=rest[-1].lower() == 'yesterday'), rest[:-1]
+        try:
+            if len(rest) > 1 and re.fullmatch(r"\d{4}-\d\d-\d\d", rest[-1]):
+                day, rest = date.fromisoformat(rest[-1]), rest[:-1]
+            at = datetime.combine(day or now.date(), datetime.strptime(words[-1], "%H:%M").time())
+        except ValueError:
+            raise Refused("That is no time. Give it like this: 15:00, yesterday 15:00 or 2027-01-31 15:00.") from None
+        if not day and at > now:
+            at -= timedelta(days=1)
+        if at > now or now - at > timedelta(days=3):
+            raise Refused("Choose a moment in the last three days: programs are kept no longer.")
+        return rest, at.timestamp()
+
+    def _why(self):
+        found = [f for f in self._app.assistant.finder.found() if not self._private(f.key)]
+        rows = [{'about': f.key, 'busy': f.busy, 'cause': f.cause, 'sure': f.sure} for f in found]
+        lines = [f"{f.key}: " + ("looking into it" if f.busy else f"{'likely' if f.sure else 'not clear'}: {f.cause}" if f.cause else "no cause found") for f in found]
+        return "\n".join([*(lines or ["Nobody looked for a cause lately."]), self._askable()]), {'found': rows}
+
+    def _askable(self) -> str:
+        data = self._data()
+        names = ['cpu', 'ram', 'temp', *(f"disk:{d['mountpoint']}" for d in data.get('disk_detailed') or []),
+                 *(f"order:{o.id}" for o in self._app.standing_orders() if not self._app.is_secret(o)), *(f"site:{s['name']}" for s in data.get('sites') or []),
+                 *(f"service:{s}" for s in data.get('services') or {} if s != 'database')]
+        return f"One can ask about: {', '.join(names)}, and container:<name>, memory:<name> or restarts:<name> for a container."
+
+    def _why_about(self, words: tuple[str, ...]) -> str:
+        key = " ".join(words)
+        if self._private(key):
+            raise Refused("That order is private, so there is nothing to tell about it.")
+        return key
+
+    def _why_facts(self, *words):
+        words, at = self._moment(words)
+        key = self._why_about(words)
+        text = self._app.assistant.finder.facts(key, at)
+        if text == "":
+            raise Refused(f"There is nothing to look into under “{key[:40]}”. {self._askable()}")
+        return (fenced(text), {'facts': text}) if text else ("This is being gathered. Give the same command again in a few seconds.", None)
+
+    def _why_look(self, *words):
+        key, finder = self._why_about(words), self._app.assistant.finder
+        if not finder.can(key):
+            raise Refused("There is no AI agent to ask, or it may not help." if not self._app.assistant.errands.possible
+                          else f"There is nothing to look into under “{key[:40]}”. {self._askable()}")
+        finder.look(key)
+        found = finder.state(key)
+        return ("Somebody is looking into it. “why” tells what came out." if found.busy else f"{'Likely' if found.sure else 'Not clear'}: {found.cause}"), None
 
     def _mute(self, kind, quiet='on'):
         attention, quiet, kind = self._app.attention, switch(quiet), kind.partition(":")[0].lower() + "".join(kind.partition(":")[1:])

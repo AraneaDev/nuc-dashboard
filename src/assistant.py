@@ -13,9 +13,11 @@ from datetime import datetime
 from PyQt6.QtCore import QObject, Qt, QTimer
 
 import briefing
+import causes
 import lines
-from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
+from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
 from errands import Errands
+from finder import Finder
 from options import value_of
 from orders import HIDDEN, reason
 from pagebook import Refused
@@ -35,7 +37,7 @@ BRIEFING_AFTER_MS = 900         # The first touch may be meant for something
 BRIEFING_STAYS_MS = 10 * 60_000
 STALE_S = 2 * 3600              # Sentences this old are written anew
 MOST_MISSED = 3
-LOG_LINES = 60
+SITE_DOWN_S = 5 * 60
 PREPARE_S = 15 * 60             # The voice gets a reminder ready this long ahead
 WERE = {"HIGH CPU LOAD": "Processor load was high", "HIGH MEMORY": "Memory use was high",
         "DISK FULL": "The system disk was nearly full", "HIGH CPU TEMP": "The processor ran hot"}
@@ -70,6 +72,7 @@ class Assistant(QObject):
         self.attention: Attention = app.attention
         self.memory = app.memory
         self.errands = Errands(self._agent, self)
+        self.finder = Finder(app, self.errands, self.world)
         self._briefing = None               # The sheet, while it is open
         self._said, self._said_at, self._asking = "", 0.0, False
         self._said_events = False           # Those sentences may hold appointments
@@ -132,6 +135,7 @@ class Assistant(QObject):
 
     def _look(self, data: dict):
         self._watch_orders(data)
+        self._watch_sites(data)
         self.attention.look(data)
         self.reminders.read_events((data.get('calendar') or {}).get('events') or [])
         for key, up in (data.get('services') or {}).items():
@@ -143,10 +147,11 @@ class Assistant(QObject):
 
     def _watch_orders(self, data: dict):
         app = self._app
-        orders = app.standing_orders()
+        orders, loud = app.standing_orders(), []
         for order in app.orders.look(orders, data):
             if order.loud and not self.attention.silent(f"order:{order.id}"):          # Once the snapshot that says so is the one that shows
                 QTimer.singleShot(0, lambda name=order.name: app.handle_alert(f"ORDER: {name}", datetime.now()))
+                loud.append(f"order:{order.id}")
         found = []
         for order in orders:
             off, blind = app.orders.off(order.id), app.orders.blind(order.id)
@@ -154,6 +159,8 @@ class Assistant(QObject):
                 text = f"I can't check “{order.name}” any more" if blind else order.name
                 found.append(Remark(f"order:{order.id}", text, reason(order, data), tone='warn', secret=app.is_secret(order)))
         self.attention.ordered(found)
+        for key in loud:
+            QTimer.singleShot(0, lambda k=key: self.finder.look(k, by_itself=True))
 
     def _gather(self) -> Facts:
         """On a side thread."""
@@ -248,6 +255,8 @@ class Assistant(QObject):
                 text, under = HIDDEN, ""
             elif remark.get('private'):
                 text, under = "Everything is running normally", ""
+            elif (data.get('remark') or {}).get('cause'):       # It can name folders and programs
+                text, tone, under = verdict(findings, {**data, 'remark': {**data['remark'], 'why': data['remark']['plain']}})
         else:
             reminders = tuple(r['text'] for r in self.reminders.due()[:2])
         figures = figure_values(data, limits)
@@ -275,6 +284,9 @@ class Assistant(QObject):
         """An alert like those of the worker, which doesn't know what people put away."""
         self._app.db.save_alert('disk', message)
         self._app.handle_alert(message, datetime.now())
+        for r in self.attention.all():
+            if r.key.startswith('disk:') and r.tone == 'fault':
+                self.finder.look(r.key, by_itself=True)
 
     def hear(self, message: str):
         """An alert from the worker."""
@@ -314,9 +326,10 @@ class Assistant(QObject):
         if not remark:
             return
         can_ask = bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
-        choice = RemarkDialog(remark, can_ask, app).choose()
+        sheet = RemarkDialog(remark, can_ask, app, self.finder)
+        choice = sheet.choose()
         if choice == 'do':
-            result = app.commands.run(list(remark.does))
+            result = app.commands.run(list(sheet.does))
             if not result['ok']:
                 app.alert_overlay.say(result['text'], alarm=True)
             elif remark.tone != 'fault':
@@ -326,7 +339,7 @@ class Assistant(QObject):
         elif choice == 'show':
             app.show_page(remark.page)
         elif choice == 'ask' and can_ask and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
-            app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}"))
+            app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}\n{remark.cause}".strip()))
             app.chat_panel.ask(False)
         elif choice == 'later':
             self.attention.put_away(remark.key)
@@ -335,6 +348,18 @@ class Assistant(QObject):
             app.alert_overlay.say(result['text'], alarm=not result['ok'])
         elif choice == 'never':
             self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
+
+    def open_notice(self, notice):
+        """A message from the past about a figure: why was that?"""
+        at = datetime.fromtimestamp(notice.at)
+        remark = Remark(notice.key, notice.text, f"{'Today' if at.date() == datetime.now().date() else f'{at:%A}'} at {at:%H:%M}.", 'system')
+        sheet = RemarkDialog(remark, False, self._app, self.finder, notice.at)
+        choice = sheet.choose()
+        if choice == 'do':
+            result = self._app.commands.run(list(sheet.does))
+            self._app.alert_overlay.say(result['text'], alarm=not result['ok'])
+        elif choice == 'show':
+            self._app.show_page(remark.page)
 
     def open_orders(self, number: int = 0):
         """What it watches; number: this one only."""
@@ -352,8 +377,7 @@ class Assistant(QObject):
         self._say_alert(lines.container_stopped(name))
         problem = Remark(f"container:{name}", f"{name} stopped by itself", f"It ended with code {c['exit_code']}." if c.get('exit_code') else "",
                          'containers', ('container', 'start', name), f"Start {name}", 'fault')
-        self._report(problem, f"It ran the image {c.get('image')} and ended with code {c.get('exit_code')}, after {c.get('restarts', 0)} restarts.",
-                     lambda: self._app.docker_mgr.get_container_logs(container, tail=LOG_LINES), {'start': f"start the container {name} again"})
+        self._report(problem)
 
     def _service_stopped(self, service: str):
         if service not in (self._data.get('services') or {}):
@@ -363,29 +387,30 @@ class Assistant(QObject):
             return
         problem = Remark(f"service:{service}", f"{SERVICE_NAMES.get(service, service)} is not running", "", 'logs',
                          ('service', 'restart', service), f"Restart {SERVICE_NAMES.get(service, service)}", 'fault')
-        self._report(problem, f"The systemd service {service} is not active.", lambda: self._app.net_mon.service_log(service, LOG_LINES),
-                     {'restart': f"restart the service {service}"})
+        self._report(problem)
 
-    def _report(self, problem: Remark, facts: str, read_log, choices: dict):
+    def _report(self, problem: Remark):
         """Show it at once, and once more when an agent found out more."""
         if any(r.key == problem.key for r in self.attention.all()):
             return
         self.attention.report(problem)
-        if not self.errands.possible or not self.attention.may_look_into(problem.key):
-            return
+        self.finder.look(problem.key, by_itself=True)
 
-        def ask(log):
-            data = self._data
-            figures = ", ".join(f"{name} {value}" for value, _tone, name in figure_values(data, self._app.thresholds()).values())
-            told = f"{facts}\nThe server now: {figures}\nThe end of its log:\n{redact(str(log or ''))[-6000:]}"
-            self.errands.ask(question(problem.text, told, choices, self.memory.for_agent()), found)
+    def _watch_sites(self, data: dict):
+        """A website that stays away is a problem, like a service."""
+        sites = {f"site:{s['name']}": s for s in data.get('sites') or []}
+        for key, site in sites.items():
+            if site['up'] is False and time.time() - (site.get('since') or 0) >= SITE_DOWN_S and not self.attention.silent(key):
+                why = site.get('why') or ""
+                self._report(Remark(key, f"{site['name']} can't be reached", f"{why[:1].upper()}{why[1:]}." if why else "", 'network', tone='fault'))
+        for r in self.attention.all():
+            if r.key.startswith('site:') and (r.key not in sites or sites[r.key]['up']):
+                self.attention.solved(r.key)
 
-        def found(answer):
-            cause, choice = read_answer(answer, choices)
-            if cause and any(r.key == problem.key for r in self.attention.all()):
-                self.attention.report(Remark(problem.key, problem.text, cause, problem.page, problem.does if choice else (),
-                                             problem.label if choice else "", problem.tone))
-        self._app._load(read_log, ask, lambda error: logger.warning(f"No log to look into: {error}"))
+    def world(self) -> causes.World:
+        """Where the finder looks."""
+        app = self._app
+        return causes.World(self._data, app.db, app.docker_mgr, app.net_mon, app.thresholds(), app.standing_orders(), app.is_secret)
 
     # -------------------------------------------------------------------- the morning briefing
     def _is_morning(self) -> bool:

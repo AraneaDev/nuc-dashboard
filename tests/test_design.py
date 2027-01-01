@@ -14,10 +14,12 @@ from PyQt6.QtWidgets import QAbstractButton, QWidget
 import theme
 from agents import look
 from approved import Approvals, Ask
+from attention import Remark
 from calendars import CalendarBook
 from checkup import checkup
 from config import ConfigManager
 from database import DatabaseManager
+from finder import Found
 from hearing import Hearing
 from logic.coins import USUAL
 from logic.system import SystemMonitor
@@ -60,6 +62,7 @@ from ui.board import (
 )
 from ui.board.kit import ICON_DIR, WEATHER_ICONS, LineChart, stale_note, weather_icon
 from ui.board.night import NightScreen
+from ui.dialogs import RemarkDialog
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.calendar import CalendarDialog, CalendarsDialog
@@ -86,6 +89,13 @@ def a_command(command, folders=(), said_yes=False, missing=""):
     if said_yes:
         approvals.allow(asks)
     return CommandDialog(asks, approvals, missing)
+
+
+def looked_into(found):
+    """A remark with long words, and what a finder knows about it."""
+    finder = MagicMock(state=lambda *_: found)
+    return RemarkDialog(Remark('container:x', "A container with a long name stopped by itself", "It ended with code 137 after quite a while.", 'containers',
+                               ('container', 'start', 'x'), "Start x", 'fault'), True, None, finder)
 
 
 def watching(count, **more):
@@ -475,6 +485,8 @@ class TestDialogs:
         lambda: a_command("uptime -p"),
         lambda: OrdersDialog(watching(0)), lambda: OrdersDialog(watching(1)), lambda: OrdersDialog(watching(10)), lambda: OrderDialog(watching(1), 1),
         lambda: OrderDialog(watching(1, when="nonsense"), 1),
+        lambda: looked_into(None), lambda: looked_into(Found("x", 0)), lambda: looked_into(Found("x", 0, False, 0)),
+        lambda: looked_into(Found("x", 0, False, 0, "The folder Backups grew " * 12, True, ('container', 'start', "w" * 30), "Restart " + "w" * 20)),
         lambda: ConfirmDialog("Reboot the server?", "Everything on this machine goes offline for a few minutes.", "Reboot now"),
         lambda: ContainerDialog({'name': 'web', 'image': 'x' * 200, 'status': 'running', 'mem_usage': 1e6}),
         lambda: SystemControlDialog(MagicMock()),

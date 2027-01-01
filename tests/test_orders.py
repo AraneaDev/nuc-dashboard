@@ -399,7 +399,7 @@ class TestPrivate:
 
     def test_no_button_to_ask_about_it(self, off, monkeypatch):
         seen = []
-        monkeypatch.setattr('assistant.RemarkDialog', lambda remark, can_ask, parent: seen.append(can_ask) or SimpleNamespace(choose=lambda: 'ask'))
+        monkeypatch.setattr('assistant.RemarkDialog', lambda remark, can_ask, *_: seen.append(can_ask) or SimpleNamespace(choose=lambda: 'ask'))
         off.chat.agents, off.chat.may_read_calendar = {'x': 1}, lambda: True
         off.chat.send = lambda *_: seen.append("sent")
         off.assistant.open_remark()

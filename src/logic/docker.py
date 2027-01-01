@@ -102,6 +102,16 @@ class DockerManager:
         """Whether it worked."""
         return self._do("start", container_id, lambda c: c.start())
 
+    def usage(self) -> dict[str, int]:
+        """What Docker keeps on the disk, in bytes. Takes it some seconds."""
+        if not self.client:
+            return {}
+        found = self.client.df()
+        return {'Images': found.get('LayersSize') or 0,
+                'Containers': sum(c.get('SizeRw') or 0 for c in found.get('Containers') or []),
+                'Volumes': sum(max((v.get('UsageData') or {}).get('Size') or 0, 0) for v in found.get('Volumes') or []),
+                'Build files': sum(b.get('Size') or 0 for b in found.get('BuildCache') or [] if not b.get('Shared'))}
+
     def clean_up(self) -> str:
         """Remove image layers and build files that nothing uses. Images with a name stay. Says how much room it gave."""
         if not self.client:

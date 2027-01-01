@@ -1,9 +1,9 @@
 """
 What the dashboard remembers between starts, in SQLite: figures for the charts, prices, alerts and speed tests.
 
-Weather, news, connections, containers, programs and pings are kept too. No page shows those yet; they are there to look
-back in with sqlite3. Times are in UTC, as SQLite writes them. Each thread has its own connection and closes it when done.
-A failed write or read is logged and never stops the dashboard.
+Weather, news and connections are kept too. No page shows those yet; they are there to look back in with sqlite3.
+Containers, programs and pings help to find out why something went wrong. Times are in UTC, as SQLite writes them.
+Each thread has its own connection and closes it when done. A failed write or read is logged and never stops the dashboard.
 """
 
 import hashlib
@@ -17,6 +17,7 @@ from typing import Any
 
 from config import ConfigManager
 from files import kept
+from folders import Measured
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,9 @@ CREATE INDEX IF NOT EXISTS idx_ping_history_ts ON ping_history(timestamp);
 CREATE TABLE IF NOT EXISTS disk_room (
     day TEXT NOT NULL, disk TEXT NOT NULL, free REAL NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, disk));
 
+CREATE TABLE IF NOT EXISTS folder_room (
+    day TEXT NOT NULL, disk TEXT NOT NULL, sizes TEXT NOT NULL, partly INTEGER NOT NULL, cut INTEGER NOT NULL, PRIMARY KEY (day, disk));
+
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER PRIMARY KEY, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, name TEXT NOT NULL, value REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_readings_name ON readings(name, timestamp);
@@ -99,12 +103,18 @@ RETENTION = (
     ('ping_history', 'timestamp', 'ping_retention_days', 7),
     ('readings', 'timestamp', 'readings_retention_days', 7),
     ('disk_room', 'day', 'disk_room_retention_days', 3650),
+    ('folder_room', 'day', 'folder_room_retention_days', 30),
 )
 
 
 def _ago(**span) -> str:
     """This long ago, written as SQLite's CURRENT_TIMESTAMP does."""
     return f"{datetime.now(UTC) - timedelta(**span):%Y-%m-%d %H:%M:%S}"
+
+
+def _at(moment: float) -> str:
+    """A unix time, written as SQLite's CURRENT_TIMESTAMP does."""
+    return f"{datetime.fromtimestamp(moment, UTC):%Y-%m-%d %H:%M:%S}"
 
 
 def _temps(text: str | None) -> list[float]:
@@ -226,6 +236,21 @@ class DatabaseManager:
             found.setdefault(row['disk'], []).append((row['day'], row['free'], row['total']))
         return found
 
+    def save_folders(self, disk: str, found: Measured):
+        """How large its folders are today."""
+        self._write('folder_room', "day, disk, sizes, partly, cut", [(str(date.today()), disk, json.dumps(found.sizes), found.partly, found.cut)],
+                    how="INSERT OR REPLACE")
+
+    def get_folders(self, disk: str, days: int = 14) -> list[tuple[str, Measured]]:
+        """The days on which its folders were measured, oldest first."""
+        found = []
+        for row in self._read("SELECT * FROM folder_room WHERE disk = ? AND day >= ? ORDER BY day", disk, str(date.today() - timedelta(days=days))):
+            try:
+                found.append((row['day'], Measured(json.loads(row['sizes']), bool(row['partly']), bool(row['cut']))))
+            except ValueError:
+                logger.error("Could not read what the folders of a disk were")
+        return found
+
     def get_container_memory(self, hours: int = 24, parts: int = 6) -> dict[str, list[float]]:
         """What each container used over the last hours, in MB: averages of equal parts, for those that ran all the time."""
         rows = self._read("""SELECT container_name AS name, CAST((julianday(timestamp) - julianday(?)) * 24.0 / ? AS INTEGER) AS part,
@@ -305,6 +330,48 @@ class DatabaseManager:
     def save_ping_result(self, success: bool, latency_ms: float | None = None):
         """latency_ms: None without an answer."""
         self._write('ping_history', "success, latency_ms", [(int(success), latency_ms)])
+
+    # -- looking back at one moment ----------------------------------------------------------------
+    def busiest(self, at: float, minutes: int = 10) -> list[tuple[str, float, float, float]]:
+        """The programs in the time around it, busiest first: name, on average percent of one core and of the memory, and the most of one core."""
+        span = _at(at - minutes * 60), _at(at + minutes * 60)
+        rows = self._read("""SELECT name, SUM(cpu) AS cpu, SUM(ram) AS ram, MAX(cpu) AS peak,
+            (SELECT COUNT(DISTINCT timestamp) FROM process_history WHERE timestamp BETWEEN ? AND ?) AS looks
+            FROM (SELECT process_name AS name, SUM(cpu_percent) AS cpu, SUM(memory_percent) AS ram FROM process_history
+                  WHERE timestamp BETWEEN ? AND ? GROUP BY name, timestamp) GROUP BY name ORDER BY cpu DESC""", *span, *span)
+        return [(row['name'], row['cpu'] / row['looks'], row['ram'] / row['looks'], row['peak']) for row in rows]
+
+    def containers_around(self, at: float, minutes: int = 10) -> list[tuple[str, float, float]]:
+        """The containers that ran, busiest first: name, percent of one core, and memory in MB."""
+        return [(row['name'], row['cpu'], row['mb']) for row in self._read("""SELECT container_name AS name, AVG(cpu_percent) AS cpu, AVG(mem_usage_mb) AS mb
+            FROM container_stats WHERE timestamp BETWEEN ? AND ? AND status = 'running' GROUP BY name ORDER BY cpu DESC""",
+                                                                              _at(at - minutes * 60), _at(at + minutes * 60))]
+
+    def container_days(self, name: str) -> list[tuple[str, float, float]]:
+        """One container for each day that is kept: memory in MB, and percent of one core."""
+        return [(row['day'], row['mb'], row['cpu']) for row in self._read("""SELECT date(timestamp, 'localtime') AS day, AVG(mem_usage_mb) AS mb,
+            AVG(cpu_percent) AS cpu FROM container_stats WHERE container_name = ? AND status = 'running' GROUP BY day ORDER BY day""", name)]
+
+    def figures_around(self, at: float, hours: int = 5) -> list[dict[str, Any]]:
+        """Averages of half an hour, up to an hour after it: at, cpu and its peak, ram, temp, up and down."""
+        return [dict(row) for row in self._read("""SELECT CAST(strftime('%s', timestamp) AS INTEGER) / 1800 * 1800 AS at, AVG(cpu_percent) AS cpu,
+            MAX(cpu_percent) AS peak, AVG(ram_percent) AS ram, AVG((SELECT MAX(value) FROM json_each(temp_cores))) AS temp,
+            AVG(upload_speed) AS up, AVG(download_speed) AS down FROM system_metrics
+            WHERE timestamp BETWEEN ? AND ? GROUP BY 1 ORDER BY 1""", _at(at - hours * 3600), _at(at + 3600))]
+
+    def pings_around(self, at: float, hours: int = 5) -> list[dict[str, Any]]:
+        """As figures_around: how often the internet was asked, how often it gave no answer, and how long the others took."""
+        return [dict(row) for row in self._read("""SELECT CAST(strftime('%s', timestamp) AS INTEGER) / 1800 * 1800 AS at, COUNT(*) AS asked,
+            SUM(NOT success) AS missed, AVG(CASE WHEN success THEN latency_ms END) AS ms
+            FROM ping_history WHERE timestamp BETWEEN ? AND ? GROUP BY 1 ORDER BY 1""", _at(at - hours * 3600), _at(at + 3600))]
+
+    def alerts_before(self, at: float, hours: int = 24) -> list[tuple[str, int, float]]:
+        """What was alerted in the hours before it, newest first. Those that differ only in their figure go together: the last one, how many, and when."""
+        return [(row['message'], row['count'], row['last']) for row in self._read("""SELECT message, COUNT(*) AS count,
+            MAX(CAST(strftime('%s', timestamp) AS INTEGER)) AS last FROM alerts WHERE timestamp BETWEEN ? AND ?
+            GROUP BY alert_type, CASE WHEN instr(message, ':') > 0 AND alert_type IN ('cpu', 'ram', 'temp', 'disk') THEN '' ELSE message END
+            ORDER BY last DESC LIMIT 30""",
+                                                                                 _at(at - hours * 3600), _at(at + 60))]
 
     # -- cleaning up -----------------------------------------------------------------------------
     def cleanup_old_data(self):

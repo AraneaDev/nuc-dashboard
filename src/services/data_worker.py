@@ -14,6 +14,7 @@ from datetime import datetime
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+import folders
 from approved import Approvals
 from calendars import CalendarBook, CalendarMonitor
 from config import ConfigManager
@@ -82,6 +83,7 @@ class DataWorker(QThread):
 
         self._cycle = 0
         self._threads: dict[str, threading.Thread] = {}     # Side threads by what they do
+        self._measured: dict[str, str] = {}                 # Disk -> the last day on which its folders had their turn
         self._saved_at: dict[str, float] = {}               # Source -> the download already written to the database
         # The parts of the snapshot, each kept until its next turn
         self._latest: dict = {
@@ -135,6 +137,28 @@ class DataWorker(QThread):
         self.probes.refresh(self._readings() | order_readings(orders))
         self.outputs.refresh([*order_asks(orders), *asks(self._blocks())])
         self.approvals.used([o.ask for o in orders if o.ask] + asks(b for page in PageBook(self.config).own if page.blocks for b in read_view(page.blocks)))
+
+        self._measure_folders(datetime.now())
+
+    def _measure_folders(self, now: datetime):
+        """At night, one full disk after the other. One that fails waits for the next night."""
+        if not self.db:
+            return
+        orders = read_orders(self.config.get_nested('assistant', 'orders'))
+
+        def walk(mounts):
+            for mount in mounts:
+                last = self.db.get_folders(mount)
+                self._measured[mount] = str(now.date())
+                if last and last[-1][0] == str(now.date()):     # Before a restart
+                    continue
+                found = folders.measure(mount)
+                if found:
+                    self.db.save_folders(mount, found)
+
+        mounts = folders.due(self._latest['disk_detailed'], orders, self._measured, now)
+        if mounts:
+            self._aside('folders', walk, mounts)
 
     def _coins(self) -> tuple[str, ...]:
         return coins(self.config.get_nested('crypto', 'coins'))

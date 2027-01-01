@@ -9,27 +9,25 @@ what went wrong, with the facts that are gathered here, and what it finds is sho
 import json
 import logging
 import os
-import re
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from itertools import pairwise
 
 from cryptography import x509
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from context import fenced
 from files import kept, write_private
 from ui.board.wording import fmt_bytes, freezing, real_disks
 
 logger = logging.getLogger(__name__)
 
 ATTENTION_FILE = kept("attention.json")
-NEW_A_DAY, LOOKS_A_DAY = 3, 3
+NEW_A_DAY, LOOKS_A_DAY = 3, 5
 AWAY_S = 3 * 86400              # How long "Not now" keeps something away
 FOUND_S = 24 * 3600             # How long what an agent found stays, at most
-AGAIN_S = 6 * 3600              # Before the same problem is looked into once more
+AGAIN_S = 6 * 3600              # Before the same problem is looked into by itself once more
 LOOK_EVERY_S, TRENDS_EVERY_S = 60, 1800
 UPDATES_DAYS, REBOOT_DAYS, FULL_DAYS, CERTIFICATE_DAYS = 14, 3, 30, 21
 PACE_DAYS, LEAST_DAYS = 14, 4       # The pace at which a disk fills: over the last two weeks, and never of fewer days
@@ -53,6 +51,7 @@ class Remark:
     label: str = ""             # What the button for that says
     tone: str = ""              # '' for a tip, 'warn' or 'fault'
     private: bool = False       # From the calendar: not for an agent
+    cause: str = ""             # What an agent is sure of
     secret: bool = False        # Out of a command that only the person may read: never for an agent
 
 
@@ -219,6 +218,7 @@ class Attention(QObject):
         self._remarks: list[Remark] = []
         self._ordered: list[Remark] = []            # What people asked to hear about
         self._problems: dict[str, tuple[Remark, float]] = {}        # What was looked into, and when
+        self._causes: dict[str, tuple[str, tuple, str]] = {}        # By key: what was found out, and what helps
         self._looked_at: dict[str, float] = {}
         self._containers: dict[str, dict] = {}      # As they were at the last look
         self._restarts: dict[str, tuple[str, int]] = {}     # By name: the day, and how many restarts it began with
@@ -244,7 +244,20 @@ class Attention(QObject):
     def all(self) -> list[Remark]:
         """Problems first, then what people asked for, which goes on when they don't want to hear anything else."""
         ordered = [r for r in self._ordered if not self.silent(r.key)]
-        return [*(r for r, _ in self._problems.values()), *ordered, *self._remarks] if self._enabled() else ordered
+        found = [*(r for r, _ in self._problems.values()), *ordered, *self._remarks] if self._enabled() else ordered
+        return [self._with_cause(r) for r in found] if self._causes else found
+
+    def _with_cause(self, remark: Remark) -> Remark:
+        cause, does, label = self._causes.get(remark.key, ("", (), ""))
+        return replace(remark, cause=cause, does=does or remark.does, label=label if does else remark.label) if cause else remark
+
+    def explain(self, key: str, cause: str = "", does: tuple = (), label: str = ""):
+        """What lies behind this one; without a cause: forget it."""
+        before = self._causes.pop(key, None)
+        if cause:
+            self._causes[key] = cause, tuple(does), label
+        if cause or before:
+            self.changed.emit()
 
     def ordered(self, remarks: list[Remark]):
         """The standing orders that went off."""
@@ -429,39 +442,9 @@ class Attention(QObject):
         self._save()
 
     def snapshot(self) -> dict | None:
-        """The current remark for the pages, as a dict."""
+        """The current remark for the pages, as a dict: why is the cause where there is one, plain what the rule says."""
         now = self.current
-        return asdict(now) if now else None
-
-
-# ------------------------------------------------------------------------------ asking an agent about it
-def question(problem: str, facts: str, choices: dict[str, str], memory: str = "") -> str:
-    """choices: what the person could do, by a word for it. The agent picks a word; it can't come up with something else."""
-    listed = "\n".join(f"- {word}: {what}" for word, what in choices.items())
-    return (f"This just went wrong on the server: {problem}\n{memory}\nWhat the dashboard knows:\n{fenced(facts)}\n"
-            "Say in one or two short sentences, together at most 220 characters, what most likely caused it. When the facts don't show "
-            "that, say only what they do show. Then choose what would help, or none.\n"
-            f"{listed}\n- none: nothing here helps\n"
-            'Answer with only this JSON: {"cause": "...", "choice": "..."}')
-
-
-def read_answer(answer: str, choices) -> tuple[str, str]:
-    """The cause and the chosen word; both empty when the answer is no use."""
-    found = re.search(r"\{.*\}", answer, re.S)
-    try:
-        said = json.loads(found[0]) if found else {}
-        cause = " ".join(str(said.get('cause') or "").split())
-    except (ValueError, AttributeError):
-        return "", ""
-    choice = said.get('choice')
-    return (cause if len(cause) <= 300 else cause[:297] + "…"), choice if isinstance(choice, str) and choice in choices else ""
-
-
-def redact(log: str) -> str:
-    """A log without what looks like a password or a key: it goes to the company that runs the agent."""
-    log = re.sub(r"(?i)([a-z0-9_.-]*(?:passw(?:or)?d|passwd|pwd|secret|token|api[_-]?key|authorization|credential)[a-z0-9_.-]*[\"']?\s*[=:]\s*)"
-                 r"(?:(?:bearer|basic)\s+)?[\"']?[^\s\"',;&]+", r"\1***", log)
-    return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1***@", log)
+        return {**asdict(now), 'why': now.cause or now.why, 'plain': now.why} if now else None
 
 
 def certificate_file() -> str:

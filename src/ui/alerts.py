@@ -20,6 +20,7 @@ ALERT_WORDING = {
     "DISK FULL": "The system disk is nearly full",
     "HIGH CPU TEMP": "The processor is running hot",
 }
+CAUSED = {"HIGH CPU LOAD": 'cpu', "HIGH MEMORY": 'ram', "DISK FULL": 'disk', "HIGH CPU TEMP": 'temp'}      # What finder.py can look into
 SAY_MS, ALARM_MS = 3500, 7000
 
 
@@ -56,6 +57,7 @@ class Notice:
     alarm: bool = False
     at: float = field(default_factory=time.time)
     order: bool = False         # A standing order, which may be private for an agent
+    key: str = ""               # What to look into when someone asks why
 
 
 class Notices(QObject):
@@ -75,7 +77,7 @@ class Notices(QObject):
 
     def add(self, text: str, alarm: bool = False):
         """text: as the alert service or anyone else words it; it is made friendly here."""
-        self._all.appendleft(Notice(friendly_alert(text), alarm, order=text.startswith("ORDER:")))
+        self._all.appendleft(Notice(friendly_alert(text), alarm, order=text.startswith("ORDER:"), key=CAUSED.get(text.partition(":")[0], "")))
         self.unread += alarm
         self.changed.emit()
 
@@ -83,7 +85,7 @@ class Notices(QObject):
         """rows: (message, unix time) of alerts from before a restart, newest first."""
         for text, at in rows:
             if len(self._all) < self.MOST:
-                self._all.append(Notice(friendly_alert(text), True, at))
+                self._all.append(Notice(friendly_alert(text), True, at, key=CAUSED.get(text.partition(":")[0], "")))
         self.changed.emit()
 
     def mark_read(self):

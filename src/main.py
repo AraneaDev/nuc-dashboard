@@ -424,6 +424,8 @@ class DashboardApp(QMainWindow):
         self.shade.mute_wanted.connect(lambda: self.keep_voice('muted', not value_of(self.config, 'voice.muted')))
         self.shade.reminders_wanted.connect(lambda: self.assistant.open_reminders())
         self.shade.power_wanted.connect(self.show_system_menu)
+        self.shade.can_ask = lambda: self.assistant.errands.possible
+        self.shade.why_wanted.connect(lambda notice: self.assistant.open_notice(notice))
         self.notices.changed.connect(lambda: self.rail.set_unread(self.notices.unread))
         self.shade.opening.connect(self._fill_shade)
         self.rail.shade_wanted.connect(self.shade.open)

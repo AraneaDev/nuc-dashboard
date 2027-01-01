@@ -23,6 +23,7 @@ Its name shows on Home and in the briefing until it is over. An order that you a
 - **Not now** keeps it quiet for three days
 - **Stop watching** pauses it
 - **Show me** opens the order
+- **Find out why** lets the assistant [look for the cause](../use/causes.md). For an order that you hear aloud it does so by itself
 
 When the dashboard can't check something for a day, for example because a disk is gone, it tells you that. An order for what is off for a night waits until it is back.
 

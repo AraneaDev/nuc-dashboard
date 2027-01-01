@@ -10,7 +10,8 @@ from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState
-from ui.board.kit import Dot, Rule, WeatherIcon, lbl
+from ui.board.kit import Dot, Rule, WeatherIcon, code, lbl
+from ui.board.wording import breakable
 from ui.utils import clear_layout
 
 from .parts import Readable
@@ -19,7 +20,7 @@ from .parts import Readable
 KINDS = {'disk': "Disks filling up", 'memory': "Containers using more memory", 'restarts': "Containers that keep restarting",
          'updates': "Updates that wait", 'reboot': "A reboot that waits", 'certificate': "The phone app's certificate",
          'rain': "Rain around appointments", 'frost': "Frost at night", 'container': "Containers that stopped",
-         'service': "Services that stopped", 'temp': "The processor running hot"}
+         'service': "Services that stopped", 'site': "Websites that are down", 'temp': "The processor running hot"}
 
 
 def kind_name(key: str) -> str:
@@ -30,29 +31,81 @@ def kind_name(key: str) -> str:
 
 
 class RemarkDialog(Readable, TouchDialog):
-    """choose() gives 'do', 'show', 'ask', 'later' or 'never'; None when it was only read."""
+    """choose() gives 'do', 'show', 'ask', 'later' or 'never'; None when it was only read. What may be done is then in `does`."""
 
-    def __init__(self, remark, can_ask: bool, parent=None):
-        """remark: a Remark of Attention."""
+    def __init__(self, remark, can_ask: bool, parent=None, finder=None, at: float | None = None):
+        """remark: a Remark of Attention; finder: who can find out why; at: for something from the past, when that was."""
         super().__init__(parent, 1080, title="Something went wrong" if remark.tone == 'fault' else "Worth a look", area="Assistant")
         self.subject = "this remark" if remark.private else remark.text
         self.tells_events, self.secret = remark.private, remark.secret
+        self.does, self._remark, self._finder, self._at = remark.does, remark, finder, at
+        self._can_find = bool(finder) and finder.can(remark.key)
         self.set_alert(remark.tone == 'fault')
-        text = lbl(remark.text, "lead")
-        text.setWordWrap(True)
-        self.body_layout.addWidget(text)
+        self._line(remark.text, "lead")
         if remark.why:
-            why = lbl(remark.why, "text")
-            why.setWordWrap(True)
-            self.body_layout.addWidget(why)
+            self._line(remark.why, "text")
+        self.result = self._line("", "text", "paper")
         self.body_layout.addSpacing(8)
+        self.find = self.add_header_button("Find out why", self._find)
         ordered = remark.key.startswith('order:')
         for action, words, tone, there in (
-            ('never', "Stop watching" if ordered else "Not again", None, True), ('later', "Not now", None, True), ('ask', "Ask about it", None, can_ask),
-            ('show', "Show me", None if remark.does else 'signal', bool(remark.page) or ordered), ('do', remark.label, 'signal', bool(remark.does)),
+            ('never', "Stop watching" if ordered else "Not again", None, at is None), ('later', "Not now", None, at is None), ('ask', "Ask about it", None, can_ask),
+            ('show', "Show me", None if remark.does else 'signal', bool(remark.page) or ordered),
         ):
             if there:
                 self.add_footer_button(words, lambda _on=False, a=action: self.pick(a), tone)
+        self.help = self.add_footer_button(remark.label, lambda _on=False: self.pick('do'), 'signal')
+        self._show_found()
+        if finder:
+            finder.changed.connect(self._changed)
+
+    def _line(self, text: str, role: str, tone: str | None = None):
+        line = lbl(breakable(text), role, tone)
+        line.setTextFormat(Qt.TextFormat.PlainText)
+        line.setWordWrap(True)
+        self.body_layout.addWidget(line)
+        return line
+
+    def _found(self):
+        return self._finder.state(self._remark.key, self._at) if self._can_find else None
+
+    def _find(self):
+        found = self._found()
+        if found and found.cause:
+            LookedAtDialog(found.sent, self.parent()).exec()
+        else:
+            self._finder.look(self._remark.key, self._at)
+
+    def _changed(self, key: str):
+        if key == self._remark.key:
+            self._show_found()
+            self.refit()
+
+    def _show_found(self):
+        found, remark = self._found(), self._remark
+        words = "" if not found else "Looking into it…" if found.busy else "I couldn't find out why." if not found.cause \
+            else f"{'Likely' if found.sure else 'Not clear'}: {found.cause}"
+        self.result.setText(breakable(words))
+        self.result.setVisible(bool(words))
+        self.find.setText("What I looked at" if found and found.cause else "Find out why")
+        self.find.setVisible(self._can_find and not (found and found.busy))
+        helps = bool(found and found.does)
+        self.does = found.does if helps else remark.does
+        self.help.setText(found.label if helps else remark.label)
+        self.help.setVisible(bool(self.does))
+
+
+class LookedAtDialog(TouchDialog):
+    """Exactly what the agent got when it looked for a cause."""
+
+    def __init__(self, sent: str, parent=None):
+        super().__init__(parent, *self.FULL, title="What I looked at", area="Assistant")
+        self.body_layout.addWidget(lbl("This is everything I sent to the AI agent.", "note"))
+        self.text = code(sent)
+        self.text.setTextFormat(Qt.TextFormat.PlainText)
+        self.text.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.body_layout.addWidget(self.text)
+        self.body_layout.addStretch()
 
 
 class BriefingDialog(Readable, TouchDialog):
@@ -132,14 +185,25 @@ class BriefingDialog(Readable, TouchDialog):
             col.addWidget(lbl(text, "text", elided=True))
         for text in brief['server'][:2]:
             col.addLayout(self._dotted('fault', text))
+            self._cause(col, brief, text)
         if not brief['night'] and not brief['server'] and not brief['orders']:
             col.addLayout(self._dotted('rise', "Nothing happened, everything runs normally"))
         for text in brief['orders'][:2]:
             col.addLayout(self._dotted('warn', text))
+            self._cause(col, brief, text)
         for text in [*brief['remarks'][:2], *([brief['updates']] if brief['updates'] else [])]:
             col.addLayout(self._dotted('live', text))
+            self._cause(col, brief, text)
         col.addStretch()
         return col
+
+    @staticmethod
+    def _cause(col, brief: dict, text: str):
+        """What an agent found out about it, on one line."""
+        if brief['causes'].get(text):
+            line = lbl(brief['causes'][text], "note", elided=True)
+            line.setContentsMargins(26, 0, 0, 0)
+            col.addWidget(line)
 
     @staticmethod
     def _dotted(tone: str, text: str) -> QHBoxLayout:

@@ -2,6 +2,8 @@
 The shade behind the top bar: quick switches, the volume of what plays, and past messages.
 """
 
+import time
+from collections.abc import Callable
 from datetime import datetime
 
 from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, pyqtSignal
@@ -11,12 +13,13 @@ from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QWidg
 from theme import MINT, SHEET, SHEET_LOW, TEXT, TOUCH
 from ui.board.controls import SignButton, Tile, VolumeBar
 from ui.board.draw import EmptyState, alpha, cut_path, edge_gradient, paint_web
-from ui.board.kit import Dot, Rule, TouchScroll, button, fmt_ago, lbl
+from ui.board.kit import BoardRow, Dot, Rule, TouchScroll, button, fmt_ago, lbl
 from ui.layers import SHADE, Slab
 from ui.utils import clear_layout
 
 HEIGHT = 580
 MOST_NOTICES = 30      # More than anyone reads back; each one costs a few widgets
+WHY_S = 3 * 86400      # Programs are kept no longer than that
 
 
 class _Panel(QFrame):
@@ -61,6 +64,7 @@ class Shade(Slab):
     arrange_wanted = pyqtSignal()
     settings_wanted = pyqtSignal()
     power_wanted = pyqtSignal()
+    why_wanted = pyqtSignal(object)  # A Notice: why was that?
     mute_wanted = pyqtSignal()       # The voice silent, or not any more
 
     def __init__(self, host, hub, notices):
@@ -68,6 +72,7 @@ class Shade(Slab):
         super().__init__(host, panel, QRect(0, 0, 1280, HEIGHT))
         self._hub, self._notices = hub, notices
         self._device = None
+        self.can_ask: Callable[[], bool] = lambda: False        # Whether someone can find out why
         across = QHBoxLayout(panel)
         across.setContentsMargins(48, 26, 48, 34)
         across.setSpacing(48)
@@ -200,9 +205,9 @@ class Shade(Slab):
             self.list.addWidget(Rule())
         self.list.addStretch()
 
-    @staticmethod
-    def _notice(notice) -> QWidget:
-        box = QWidget()
+    def _notice(self, notice) -> QWidget:
+        asks = bool(notice.key) and time.time() - notice.at < WHY_S and self.can_ask()
+        box = BoardRow(ruled=False) if asks else QWidget()
         h = QHBoxLayout(box)
         h.setContentsMargins(0, 12, 0, 12)
         h.setSpacing(16)
@@ -216,7 +221,14 @@ class Shade(Slab):
         words.addWidget(text)
         words.addWidget(lbl(fmt_ago(notice.at), "meta"))
         h.addLayout(words, 1)
+        if asks:
+            h.addWidget(lbl("Why?", "body", "live"), 0, Qt.AlignmentFlag.AlignVCenter)
+            box.clicked.connect(lambda: self._ask_why(notice))
         return box
+
+    def _ask_why(self, notice):
+        self.accept()
+        self.why_wanted.emit(notice)
 
     def _prepare(self):
         self.opening.emit()
