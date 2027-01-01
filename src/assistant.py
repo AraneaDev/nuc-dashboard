@@ -13,8 +13,9 @@ from datetime import datetime
 from PyQt6.QtCore import QObject, Qt, QTimer
 
 import briefing
+import causes
 import lines
-from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
+from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
 from errands import Errands
 from options import value_of
 from orders import HIDDEN, reason
@@ -35,7 +36,6 @@ BRIEFING_AFTER_MS = 900         # The first touch may be meant for something
 BRIEFING_STAYS_MS = 10 * 60_000
 STALE_S = 2 * 3600              # Sentences this old are written anew
 MOST_MISSED = 3
-LOG_LINES = 60
 PREPARE_S = 15 * 60             # The voice gets a reminder ready this long ahead
 WERE = {"HIGH CPU LOAD": "Processor load was high", "HIGH MEMORY": "Memory use was high",
         "DISK FULL": "The system disk was nearly full", "HIGH CPU TEMP": "The processor ran hot"}
@@ -352,8 +352,7 @@ class Assistant(QObject):
         self._say_alert(lines.container_stopped(name))
         problem = Remark(f"container:{name}", f"{name} stopped by itself", f"It ended with code {c['exit_code']}." if c.get('exit_code') else "",
                          'containers', ('container', 'start', name), f"Start {name}", 'fault')
-        self._report(problem, f"It ran the image {c.get('image')} and ended with code {c.get('exit_code')}, after {c.get('restarts', 0)} restarts.",
-                     lambda: self._app.docker_mgr.get_container_logs(container, tail=LOG_LINES), {'start': f"start the container {name} again"})
+        self._report(problem)
 
     def _service_stopped(self, service: str):
         if service not in (self._data.get('services') or {}):
@@ -363,29 +362,30 @@ class Assistant(QObject):
             return
         problem = Remark(f"service:{service}", f"{SERVICE_NAMES.get(service, service)} is not running", "", 'logs',
                          ('service', 'restart', service), f"Restart {SERVICE_NAMES.get(service, service)}", 'fault')
-        self._report(problem, f"The systemd service {service} is not active.", lambda: self._app.net_mon.service_log(service, LOG_LINES),
-                     {'restart': f"restart the service {service}"})
+        self._report(problem)
 
-    def _report(self, problem: Remark, facts: str, read_log, choices: dict):
+    def _report(self, problem: Remark):
         """Show it at once, and once more when an agent found out more."""
         if any(r.key == problem.key for r in self.attention.all()):
             return
         self.attention.report(problem)
-        if not self.errands.possible or not self.attention.may_look_into(problem.key):
+        case = causes.case(problem.key, time.time(), self._world()) if self.errands.possible else None
+        if not case or not self.attention.may_look_into(problem.key):
             return
 
-        def ask(log):
-            data = self._data
-            figures = ", ".join(f"{name} {value}" for value, _tone, name in figure_values(data, self._app.thresholds()).values())
-            told = f"{facts}\nThe server now: {figures}\nThe end of its log:\n{redact(str(log or ''))[-6000:]}"
-            self.errands.ask(question(problem.text, told, choices, self.memory.for_agent()), found)
+        def ask(parts):
+            self.errands.ask(causes.question(case, causes.file_of(case, parts), True, self.memory.for_agent()), found)
 
-        def found(answer):
-            cause, choice = read_answer(answer, choices)
-            if cause and any(r.key == problem.key for r in self.attention.all()):
-                self.attention.report(Remark(problem.key, problem.text, cause, problem.page, problem.does if choice else (),
-                                             problem.label if choice else "", problem.tone))
-        self._app._load(read_log, ask, lambda error: logger.warning(f"No log to look into: {error}"))
+        def found(text):
+            answer = causes.read_answer(text, case, True)
+            if answer and any(r.key == problem.key for r in self.attention.all()):
+                self.attention.report(Remark(problem.key, problem.text, answer.cause, problem.page, problem.does if answer.choice else (),
+                                             problem.label if answer.choice else "", problem.tone))
+        self._app._load(lambda: causes.gather(case.first), ask, lambda error: logger.warning(f"Nothing to look into: {error}"))
+
+    def _world(self) -> causes.World:
+        app = self._app
+        return causes.World(self._data, app.db, app.docker_mgr, app.net_mon, app.thresholds(), app.standing_orders(), app.is_secret)
 
     # -------------------------------------------------------------------- the morning briefing
     def _is_morning(self) -> bool:

@@ -9,7 +9,6 @@ what went wrong, with the facts that are gathered here, and what it finds is sho
 import json
 import logging
 import os
-import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -19,7 +18,6 @@ from itertools import pairwise
 from cryptography import x509
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from context import fenced
 from files import kept, write_private
 from ui.board.wording import fmt_bytes, freezing, real_disks
 
@@ -432,36 +430,6 @@ class Attention(QObject):
         """The current remark for the pages, as a dict."""
         now = self.current
         return asdict(now) if now else None
-
-
-# ------------------------------------------------------------------------------ asking an agent about it
-def question(problem: str, facts: str, choices: dict[str, str], memory: str = "") -> str:
-    """choices: what the person could do, by a word for it. The agent picks a word; it can't come up with something else."""
-    listed = "\n".join(f"- {word}: {what}" for word, what in choices.items())
-    return (f"This just went wrong on the server: {problem}\n{memory}\nWhat the dashboard knows:\n{fenced(facts)}\n"
-            "Say in one or two short sentences, together at most 220 characters, what most likely caused it. When the facts don't show "
-            "that, say only what they do show. Then choose what would help, or none.\n"
-            f"{listed}\n- none: nothing here helps\n"
-            'Answer with only this JSON: {"cause": "...", "choice": "..."}')
-
-
-def read_answer(answer: str, choices) -> tuple[str, str]:
-    """The cause and the chosen word; both empty when the answer is no use."""
-    found = re.search(r"\{.*\}", answer, re.S)
-    try:
-        said = json.loads(found[0]) if found else {}
-        cause = " ".join(str(said.get('cause') or "").split())
-    except (ValueError, AttributeError):
-        return "", ""
-    choice = said.get('choice')
-    return (cause if len(cause) <= 300 else cause[:297] + "…"), choice if isinstance(choice, str) and choice in choices else ""
-
-
-def redact(log: str) -> str:
-    """A log without what looks like a password or a key: it goes to the company that runs the agent."""
-    log = re.sub(r"(?i)([a-z0-9_.-]*(?:passw(?:or)?d|passwd|pwd|secret|token|api[_-]?key|authorization|credential)[a-z0-9_.-]*[\"']?\s*[=:]\s*)"
-                 r"(?:(?:bearer|basic)\s+)?[\"']?[^\s\"',;&]+", r"\1***", log)
-    return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1***@", log)
 
 
 def certificate_file() -> str:

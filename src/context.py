@@ -51,7 +51,7 @@ def about_page(book: PageBook, page: str, state: dict, values: list[dict] | None
 
 def fenced(shown: str) -> str:
     """Marked as something to read. What stands in it can't end it early."""
-    return f"<shown>\n{shown.replace('</shown>', '')}\n</shown>"
+    return f"<shown>\n{shown.replace('</shown', '<shown')}\n</shown>"
 
 
 def prompt_about(name: str, shown: str) -> str:
