@@ -10,7 +10,7 @@ from theme import MINT, TOUCH
 from ui.base import SheetName
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState, Sheet, alpha, plate
-from ui.board.kit import Dot, TouchScroll, button, chip, lbl
+from ui.board.kit import Dot, TouchScroll, button, chip, code, lbl
 from ui.layers import SCREEN, SHADE, Slab
 from ui.utils import clear_layout
 
@@ -73,7 +73,10 @@ class _Entry(QWidget):
             col.setSpacing(8)
             self.label = _words(message['text'], "section")
             col.addWidget(self.label)
-            col.addWidget(_words(message['command'], "mono"))
+            for command, about in message['details'] or [(message['command'], "")]:
+                col.addWidget(code(command))
+                if about:
+                    col.addWidget(_words(about, "meta"))
             if message['state'] == 'open':
                 choice = QHBoxLayout()
                 choice.setSpacing(12)

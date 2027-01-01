@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from files import FOLDER, kept, write_private
-from pagebook import Refused
+from pagebook import Refused, time_text
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +41,13 @@ class Ask:
     def print(self) -> str:
         """The same only when all of it is the same; the order of the folders doesn't matter."""
         return hashlib.sha256(json.dumps([self.command, sorted(self.folders), self.every]).encode()).hexdigest()
+
+
+def about(ask: Ask) -> str:
+    """What a yes means, in the chat. The sheet says the same in parts."""
+    reads = f"It can read everything in {' and '.join(ask.folders)}, hidden files too, and a script kept there can change after your yes." \
+        if ask.folders else "It can't read your files."
+    return f"Every {time_text(ask.every)}. It can't use the network or change anything. {reads}"
 
 
 def mark(asks: Iterable[Ask]) -> str:

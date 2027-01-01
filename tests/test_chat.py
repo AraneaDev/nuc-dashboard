@@ -10,10 +10,12 @@ import pytest
 import requests
 import uvicorn
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QLabel
 
 import agents
 from agents import Agent, Antigravity, Claude, Codex, Step
 from api_server import ApiServerThread, RemoteBridge
+from approved import Ask, mark
 from chat import Chat
 from ui.chat import ChatPanel
 
@@ -264,3 +266,69 @@ def test_undo_is_no_way_past_a_yes(app):
 def test_half_an_emoji_does_not_stop_the_chat(app):
     say(app, "Hello \ud83d")
     assert not app.chat.busy
+
+
+UP, COUNT = Ask("uptime -p"), Ask("ls /mnt/nas  | wc -l", ("/mnt/nas",), 3600)
+BACKUP = {"name": "Backup", "blocks": [{"type": "text", "command": UP.command},
+                                       {"type": "figure", "command": COUNT.command, "folders": ["/mnt/nas"], "every": "1h"}]}
+
+
+class TestCommandsOnAView:
+    @pytest.fixture
+    def made(self, app):
+        assert app.commands.run(["view", "make", json.dumps(BACKUP)])['ok']
+        return app
+
+    @staticmethod
+    def ask(app, *words):
+        """What the agent gets back; the question is the last one in the conversation."""
+        return say(app, json.dumps(["view", "allow", "backup", *(words or [mark([UP, COUNT])])]))
+
+    def test_from_the_question_to_the_yes(self, app):
+        talk = say(app, json.dumps(["view", "make", json.dumps(BACKUP)]))
+        assert f"view allow backup {mark([COUNT, UP])}" in talk[-1].text and "2 commands wait" in talk[-1].text
+        assert [m.text for m in talk if m.role == 'did'] == ["Backup is a new page"]
+        assert not app.approvals.allowed(UP)
+        ask = next(m for m in self.ask(app) if m.role == 'ask')
+        assert [d[0] for d in ask.details] == [UP.command, COUNT.command] and not app.approvals.allowed(UP)
+        assert "Every 10 min" in ask.details[0][1] and "can't read your files" in ask.details[0][1]
+        assert "Every 1 h" in ask.details[1][1] and "/mnt/nas" in ask.details[1][1] and "hidden" in ask.details[1][1]
+        app.chat.answer(ask.id, True)
+        assert all(app.approvals.allowed(a) and not app.approvals.readable(a) for a in (UP, COUNT))
+        assert "Nothing" in app.commands.run(["view", "allow", "backup", mark([UP, COUNT])])['text']
+
+    def test_what_changed_meanwhile(self, made):
+        ask = next(m for m in self.ask(made) if m.role == 'ask')
+        other = {**BACKUP, "blocks": [{"type": "text", "command": "id"}]}
+        made.commands.run(["view", "change", "backup", json.dumps(other)])
+        made.chat.answer(ask.id, True)
+        assert not any(made.approvals.allowed(a) for a in (UP, COUNT, Ask("id"))) and "changed" in made.chat.talk.messages[-1].text
+
+    def test_a_no_stays_a_no(self, made):
+        ask = next(m for m in self.ask(made) if m.role == 'ask')
+        made.commands.run(["view", "change", "backup", json.dumps({**BACKUP, "blocks": BACKUP["blocks"][:1]})])
+        made.chat.answer(ask.id, False)                  # Whatever the view is by now
+        made.commands.run(["undo"])
+        talk = self.ask(made)
+        assert sum(m.role == 'ask' for m in talk) == 1 and "said no" in talk[-1].text
+        made.commands.run(["view", "change", "backup", json.dumps({**BACKUP, "blocks": [{"type": "text", "command": "id"}]})])
+        assert sum(m.role == 'ask' for m in self.ask(made, mark([Ask("id")]))) == 2            # Something else can be asked
+
+    def test_a_wrong_mark_is_no_question(self, made):
+        for words in (["00000000"], [], ["x", "y"]):
+            talk = say(made, json.dumps(["view", "allow", "backup", *words]))
+        talk = say(made, json.dumps(["VIEW", "Allow", "backup", "0"]))
+        assert not any(m.role == 'ask' for m in talk) and mark([UP, COUNT]) in talk[-1].text
+        assert not made.approvals.allowed(UP)
+
+    def test_everywhere_the_whole_command(self, made, qapp):
+        evil = Ask("echo '<b>x</b>'      ; " + "y" * 150)
+        made.commands.run(["view", "change", "backup", json.dumps({"name": "Backup", "blocks": [{"type": "text", "command": evil.command}]})])
+        ask = next(m for m in self.ask(made, mark([evil])) if m.role == 'ask')
+        shown = next(m for m in made.chat.snapshot()['messages'] if m['id'] == ask.id)
+        assert shown['details'][0][0] == evil.command
+        made.chat_panel.open()
+        made.chat_panel.refresh()
+        QTest.qWait(300)
+        texts = [label.text().replace("\u200b", "") for label in made.chat_panel.findChildren(QLabel)]
+        assert evil.command in texts

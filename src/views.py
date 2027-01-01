@@ -371,6 +371,22 @@ def values(blocks, data: dict, logins: bool = False, readable: Callable[[Ask], b
     return told
 
 
+def _command_rules(missing: str | None) -> list[str]:
+    """How to show what isn't among the readings."""
+    if missing != "":
+        return [f"A block can't run a command here: {missing}" if missing else "Whether a block can run a command here isn't known yet. Look again in a moment."]
+    up = json.dumps({'type': 'figure', 'title': "Backups", 'command': "ls /mnt/nas/Backups | wc -l", 'folders': ["/mnt/nas/Backups"], 'every': "1h", 'unit': "files"})
+    return [
+        "Use a reading when there is one. For anything else a figure, list or text takes a command in place of read:", f"  {up}",
+        f"  command  one line for /bin/sh, at most {LONGEST_COMMAND} plain characters. It runs in a closed box with only /usr, /sys and /proc: no network,",
+        "           no Docker or systemd, no home folder, and nothing to write to but /tmp. It has 10 seconds",
+        f"  folders  at most {MOST_FOLDERS} it may read, as whole paths without links; leave it out when it needs none",
+        "  every    from 1m to 24h; 10m when you leave it out",
+        "  unit     behind the number of a figure. A figure takes the first number of the output, with a dot for decimals",
+        "Nothing runs until a person said yes to exactly that command. Keep it short and easy to read, as they will judge it.",
+        "“view make” tells you what to ask with: view allow <page> <mark>. What it says stays private for you unless they allow that too."]
+
+
 def rules(data: dict) -> str:
     """How to describe a view on this machine, for an agent and for people."""
     there = readings.offered(data)
@@ -395,5 +411,6 @@ def rules(data: dict) -> str:
         "Readings on this machine:"]
     for kind, (about, names) in there.items():
         lines.append(f"  {kind} <{readings.KINDS[kind].thing or kind}>  {about}: {', '.join(names)}" if names else f"  {kind}  {about}")
-    lines += ["", f"A figure or chart takes only numbers: {', '.join(numbers)}.", "Try it with “view check”, then “view make”."]
+    lines += ["", *_command_rules(data.get('no_commands')), "",
+              f"A figure or chart takes only numbers: {', '.join(numbers)}.", "Try it with “view check”, then “view make”."]
     return "\n".join(lines)

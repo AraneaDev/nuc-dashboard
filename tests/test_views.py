@@ -11,7 +11,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLabel
 
 import theme
-from approved import Approvals, Ask
+from approved import Approvals, Ask, mark
 from config import ConfigManager
 from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
 from readings import Value
@@ -131,8 +131,8 @@ def test_what_is_kept_can_go_bad():
 
 def test_the_rules_are_an_example_that_works():
     said = rules(snapshot())
-    example = said[said.index("{"):said.rindex("}") + 1]
-    assert check(example, snapshot(), lambda words: None).blocks and "disk" in said and "bitcoin" in said
+    view, block = (json.loads(line) for line in said.splitlines() if line.strip().startswith("{"))
+    assert look(view).blocks and look({"name": "A", "blocks": [block]}).blocks[0].ask and "disk" in said and "bitcoin" in said
 
 
 def test_the_example_in_the_docs():
@@ -566,6 +566,35 @@ class TestApproving:
         sheet.share.setChecked(True)
         sheet.yes.click()
         assert not app.approvals.allowed(self.ASK)
+
+    def test_as_commands(self, app):
+        run = app.commands.run
+        assert "Files" in run(["view", "allow", "files", "x"])['text'] and mark([self.ASK]) in run(["view", "allow", "files", "x"])['text']
+        assert run(["view", "allow", "files", mark([self.ASK])])['ok'] and app.approvals.allowed(self.ASK)
+        run(["view", "make", json.dumps({"name": "Also", "blocks": [COUNT, UP]})])
+        assert run(["view", "forbid", "also"])['ok'] and not app.approvals.allowed(self.ASK)          # Also where another view has it
+        run(["undo"])
+        assert not app.approvals.allowed(self.ASK)
+        assert not run(["view", "forbid", "news"])['ok'] and not run(["view", "allow", "news", "x"])['ok']
+        assert app.commands.button_problem(["view", "allow", "files", mark([self.ASK])])
+
+    def test_no_more_than_eight(self, app):
+        def many(name, count):
+            return json.dumps({"name": name, "blocks": [{"type": "text", "command": f"echo {name} {i}"} for i in range(count)]})
+        assert app.commands.run(["view", "make", many("A", 7)])['ok']
+        for words in (["view", "make", many("B", 1)], ["view", "change", "a", many("A", 8)]):
+            assert "8" in app.commands.run(words)['text'] and not app.commands.run(words)['ok']
+        assert "8" in app.commands.run(["view", "check", many("B", 1)])['text']
+        assert app.commands.run(["view", "make", json.dumps({"name": "C", "blocks": [COUNT]})])['ok']          # The same one counts once
+        assert app.commands.run(["view", "change", "a", many("A", 6)])['ok']
+
+    def test_the_rules_tell_about_commands(self, app):
+        said = app.commands.run(["view", "blocks"])['text']
+        for word in ("command", "every", "folders", "unit", "view allow", "first number"):
+            assert word in said, word
+        app.update_ui(snapshot(no_commands="No sandbox here."))
+        said = app.commands.run(["view", "blocks"])['text']
+        assert "No sandbox here." in said and "folders" not in said
 
     def test_markup_and_spaces_stay(self, qapp):
         sheet = CommandDialog(Ask("echo '<b>x</b>'     ; id"), Approvals())
