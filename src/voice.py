@@ -40,7 +40,6 @@ STALE_S = 180           # News that waited longer isn't said any more
 KEPT_S, LINES_KEPT_S = 24 * 3600, 30 * 24 * 3600      # The second since a line was last expected
 LONGEST_PLAY_S = 150
 TAIL_MS = 400           # After the end: the loudspeaker is a little behind, and stopping cuts off what it still has
-LEAVING_S = 60          # A reboot also stops the dashboard: one goodbye is enough
 ANSWER_AGAIN_S = 20     # Someone who does five things in a row needn't hear five answers
 
 
@@ -125,8 +124,6 @@ class Voice(QObject):
         self._last_way: dict[tuple, str] = {}       # So the same words don't come twice in a row
         self._answered = -ANSWER_AGAIN_S            # When
         self._to_make: deque[str] = deque()         # Those that aren't there yet
-        self._go_on = None          # What waits for the last words
-        self._left = -LEAVING_S     # When it said them
         self._engine = Engine(self.folder)
         self._jobs = ThreadPoolExecutor(1, thread_name_prefix="voice")
         self._making: set[str] = set()
@@ -260,34 +257,6 @@ class Voice(QObject):
             self._make(self._to_make.popleft())
             self.changed.emit()
 
-    def last_words(self, line: str | tuple, go_on):
-        """Say it before the machine or the dashboard goes, then call go_on. When it can't be said at once, nobody waits for it."""
-        if self._go_on:
-            return      # Already leaving
-        text = self._way(line)
-        if not self.on or self._quiet() or time.monotonic() - self._left < LEAVING_S or not os.path.exists(self._file(text)):
-            go_on()
-            return
-        self.stop()
-        self._go_on, self._left = go_on, time.monotonic()
-        self._line_up(text, 'last')
-        if self._playing != 'last':     # No loudspeaker
-            self._leave()
-
-    def first_in(self, seconds: float) -> bool:
-        """Whether nobody asked this for so long. It counts across restarts."""
-        mark = os.path.join(self.folder, 'greeted')
-        if os.path.exists(mark) and time.time() - os.path.getmtime(mark) < seconds:
-            return False
-        os.makedirs(self.folder, mode=0o700, exist_ok=True)
-        with open(mark, 'w'):
-            return True
-
-    def _leave(self):
-        go_on, self._go_on = self._go_on, None
-        if go_on:
-            go_on()
-
     def answer(self, line: tuple, at_night: bool = False):
         """A short word that something arrived. Only at once, not over anything else, and not time after time."""
         if not self.on or self._playing or self._waiting or time.monotonic() - self._answered < ANSWER_AGAIN_S:
@@ -316,7 +285,7 @@ class Voice(QObject):
 
     def close(self):
         """The dashboard is leaving."""
-        self._closed, self._go_on = True, None
+        self._closed = True
         self.stop()
         self._idle.stop()
         self._jobs.shutdown(wait=False, cancel_futures=True)
@@ -419,10 +388,8 @@ class Voice(QObject):
 
     def _played(self):
         self._over.stop()
-        ended, self._playing = self._playing, ""
+        self._playing = ""
         self._player.close()
         self._next()
         if not self._playing:
             self._hub.soften(False)
-        if ended == 'last':
-            self._leave()
