@@ -339,6 +339,10 @@ class Probes:
         for reading in due[:max(0, MOST_AT_ONCE - busy)]:
             self._start(reading, now)
 
+    def look_again(self):
+        """Something was allowed or taken back: look for every kind once more, soon."""
+        self._looks, self._kinds, self._look_at = 0, tuple(LOOK), 0.0
+
     def _can(self, reading: str) -> bool:
         """Only names that were found on this machine ever get to a program."""
         kind, name = split(reading)

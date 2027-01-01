@@ -4,7 +4,7 @@ The dashboard runs as your own user and works without any of this. A part that i
 
 ## On the screen
 
-Open Settings, Lock and tap **Choose** under "What it may do". A button that isn't allowed yet opens the same sheet.
+Open Settings, Lock and tap **Choose** under "What it may do". A button on Controls or the power sheet that isn't allowed yet opens the same sheet.
 
 | Switch | What it allows |
 |--------|----------------|
@@ -20,7 +20,8 @@ Choose, type the password you log in with and tap **Change**. To take something 
 - What you allow goes in `/etc/sudoers.d/nuc-dashboard`, as whole commands. `visudo` checks it first, and when something is wrong everything stays as it was.
 - It counts for every program of your user, not only for the dashboard.
 - Anyone who may use Docker can become root on that machine. Decide whether you want that for this user.
-- When you add a service to watch, the sheet says that something new isn't allowed yet.
+- The sheet names every service and drive. When you add a service to watch, it says that this one isn't allowed yet.
+- It only changes its own file. What `/etc/sudoers` or another file allows stays allowed, and the sheet says so.
 - When your user can do everything with `sudo` without a password already, there is nothing to choose.
 
 ## With commands

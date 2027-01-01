@@ -1007,42 +1007,46 @@ class DashboardApp(QMainWindow):
         self.rights = state
         self.controls_page.show_rights(state.may)
 
-    def allowed(self, kind: str) -> bool:
-        """Whether this may be done. Opens the sheet to allow it when it may not; until it was looked up, trying is fine."""
-        if self.rights and not self.rights.may(kind):
+    def allowed(self, kind: str, command: str = "") -> bool:
+        """Whether this may be done; see State.may. Opens the sheet to allow it when it may not. Until it was looked up, trying is fine."""
+        if self.rights and not self.rights.may(kind, command):
             self.show_permissions(kind)
-        return self.rights is None or self.rights.may(kind)
+        return self.rights is None or self.rights.may(kind, command)
 
     def show_permissions(self, wanted: str | None = None):
         """The sheet with what the dashboard may do as root. wanted: one of permissions.KINDS."""
-        sheet = PermissionsDialog(self.rights or permissions.State(), self.change_rights, self, wanted)
-
-        def fresh(state):       # Someone may have changed the file by hand. Not under somebody's finger
-            if not sip.isdeleted(sheet) and not sheet.touched:
-                sheet.show_state(state)
-        self._look_at_rights(fresh)
+        sheet = PermissionsDialog(self.rights, self.change_rights, self, wanted)
+        # Someone may have changed the file by hand
+        self._look_at_rights(lambda state: sip.isdeleted(sheet) or sheet.show_state(state))
         sheet.exec()
 
     def change_rights(self, kinds: set[str], password: str, replace: bool, then):
-        """Allow exactly these kinds. then: gets the new State, or the NotAllowed that says why not."""
+        """Allow exactly these kinds. then: gets the new State, or the NotAllowed that says why not; gives whether somebody saw it."""
         before = self.rights or permissions.State()
 
         def change():
+            problem, needs = None, self._needs()
             try:
-                needs = self._needs()
                 permissions.allow(kinds, needs, password, before, replace)
-                return permissions.look(needs)
             except permissions.NotAllowed as e:
-                return e
+                problem = e
             except Exception as e:      # Its text may hold what was typed
                 logger.error(f"Changing what the dashboard may do failed: {type(e).__name__}")
-                return permissions.NotAllowed("That went wrong. Nothing was changed.")
+                problem = permissions.NotAllowed("That went wrong.")
+            state = permissions.look(needs)     # Also after a problem: this is what is true now
+            now = state.kinds | ({'docker'} if state.waiting else set())
+            if not problem and now != kinds:
+                problem = permissions.NotAllowed("It went in, but another rule of sudo on this machine decides otherwise.")
+            return problem, state
 
         def done(answer):
-            if isinstance(answer, permissions.State):
-                self._got_rights(answer)
-                self.tell("Reboot this machine, then the containers show" if answer.waiting else "Changed what the dashboard may do")
-            then(answer)
+            problem, state = answer
+            self._got_rights(state)
+            self.worker.probes.look_again()
+            if not problem:
+                self.tell("Reboot this machine, then the change for Docker counts" if state.waiting or state.leaving else "Changed what the dashboard may do")
+            if not then(problem or state) and problem:
+                self.tell(str(problem), alarm=True)
         self._load(change, done)
 
     def _welcome(self):

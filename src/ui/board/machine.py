@@ -8,7 +8,9 @@ from PyQt6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 from .controls import Tile
 from .kit import SIDE, lbl, set_tone, updates_text
 
-KIND = {'update': 'updates', 'docker': 'services', 'reboot': 'power', 'shutdown': 'power'}     # What each tile needs
+# What each tile needs: the kind, and the one command that will do
+RIGHTS = {'update': ('updates', ""), 'docker': ('services', "systemctl restart docker"), 'reboot': ('power', "reboot"),
+          'shutdown': ('power', "shutdown now")}
 
 
 class ControlsPage(QWidget):
@@ -24,7 +26,7 @@ class ControlsPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._updates = {}
-        self.allowed = lambda kind: True        # The window asks to allow it first, and says whether that happened
+        self.allowed = lambda kind, command: True        # The window asks to allow it first, and says whether that happened
         root = QVBoxLayout(self)
         root.setContentsMargins(SIDE, 22, SIDE, 40)
         root.setSpacing(26)
@@ -50,15 +52,15 @@ class ControlsPage(QWidget):
 
     # -- questions -----------------------------------------------------------
     def show_rights(self, may):
-        """may(kind): whether that is allowed now."""
-        for key, kind in KIND.items():
+        """may(kind, command): whether that is allowed now."""
+        for key, needs in RIGHTS.items():
             tile = self.tiles[key]
-            tile.detail = self._details[key] if may(kind) else "Not allowed yet"
+            tile.detail = self._details[key] if may(*needs) else "Not allowed yet"
             tile.update()
 
-    def _ask(self, wanted, title, body, action, destructive=False, kind=None):
-        """Emits the signal `wanted` after a yes. kind: what has to be allowed for it."""
-        if kind and not self.allowed(kind):
+    def _ask(self, wanted, title, body, action, destructive=False, tile=None):
+        """Emits the signal `wanted` after a yes. tile: the one that was tapped, when it needs a permission."""
+        if tile and not self.allowed(*RIGHTS[tile]):
             return
         from ui.dialogs.confirm import ask  # The dialogs are built from this package
         if ask(title, body, action, self.window(), destructive):
@@ -67,13 +69,13 @@ class ControlsPage(QWidget):
     def _confirm_docker(self):
         self._ask(self.restart_docker_requested, "Restart Docker?",
                   "Every container stops and starts again. Sites and services "
-                  "are unavailable for a minute or so.", "Restart Docker", kind='services')
+                  "are unavailable for a minute or so.", "Restart Docker", tile='docker')
 
     def _confirm_update(self):
         count = self._updates.get('count')
         what = f"Installs {count} update{'s' if count != 1 else ''}" if count else "Runs apt upgrade"
         self._ask(self.update_requested, "Install system updates?",
-                  f"{what} in the background. The dashboard keeps running while it works.", "Install updates", kind='updates')
+                  f"{what} in the background. The dashboard keeps running while it works.", "Install updates", tile='update')
 
     def _confirm_restart(self):
         self._ask(self.restart_app_requested, "Restart the dashboard?",
@@ -81,11 +83,11 @@ class ControlsPage(QWidget):
 
     def _confirm_reboot(self):
         self._ask(self.reboot_requested, "Reboot the server?",
-                  "Everything on this machine goes offline for a few minutes, including all containers.", "Reboot now", True, 'power')
+                  "Everything on this machine goes offline for a few minutes, including all containers.", "Reboot now", True, 'reboot')
 
     def _confirm_shutdown(self):
         self._ask(self.shutdown_requested, "Shut down the server?",
-                  "It stays off until someone presses its power button.", "Shut down", True, 'power')
+                  "It stays off until someone presses its power button.", "Shut down", True, 'shutdown')
 
     # -- data ----------------------------------------------------------------
     def update_data(self, data: dict):

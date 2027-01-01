@@ -37,6 +37,12 @@ class TestFile:
     def test_a_name_can_not_bring_anything_along(self, name):
         assert commands('services', Needs([name]), find) == [] == commands('drives', Needs([], [name]), find)
 
+    @pytest.mark.parametrize("name", ["debug-shell", "debug-shell.service", "emergency", "rescue.target", "reboot.target", "multi-user.target", "systemd-poweroff",
+                                      "systemd-kexec", "ssh.socket", "backup.timer", "nas.mount"])
+    def test_what_opens_a_root_shell_or_stops_the_machine_never_goes_in(self, name):
+        """An agent can suggest what is watched."""
+        assert commands('services', Needs([name, "nginx.service"]), find) == ["/usr/sbin/systemctl restart nginx"]
+
     def test_a_program_of_the_user_is_never_used(self):
         assert permissions.where('reboot', lambda path: path.startswith("/home")) is None
         assert commands('power', NEEDS, lambda program: None) == []
@@ -52,7 +58,7 @@ class TestReading:
 
     def test_only_with_a_password_is_not_allowed(self):
         assert state("(ALL : ALL) ALL") == State()
-        assert not listed(said("(root) NOPASSWD: /a, PASSWD: /b"))[1] - {"/a"}
+        assert listed(said("(root) NOPASSWD: /a, PASSWD: /b")) == [(True, "/a"), (False, "/b")]
 
     def test_everything(self):
         full = state("(ALL : ALL) ALL", "(ALL : ALL) NOPASSWD: ALL")
@@ -68,6 +74,28 @@ class TestReading:
 
     def test_something_forbidden_is_not_allowed(self):
         assert 'services' not in state("(root) NOPASSWD: /usr/sbin/systemctl restart *, !/usr/sbin/systemctl restart ssh").kinds
+
+    def test_the_last_rule_that_fits_decides(self):
+        """As in sudo itself: a file that is read later can ask for a password after all."""
+        ours = [f"(root) NOPASSWD: {c}" for c in commands('power', NEEDS, find)]
+        assert state(*ours, "(ALL : ALL) ALL") == State() and state("(ALL : ALL) ALL", *ours).kinds == {'power'}
+        assert not state("(ALL) NOPASSWD: ALL", "(ALL : ALL) ALL").everything
+        assert not state("(ALL) NOPASSWD: ALL, !/usr/sbin/reboot").everything and 'power' not in state("(ALL) NOPASSWD: ALL, !/usr/sbin/reboot").kinds
+        assert state("(ALL) NOPASSWD: ALL, !/usr/sbin/reboot").may('updates')
+
+    def test_sudo_that_never_asks(self):
+        text = "Matching Defaults entries for you on box:\n    env_reset, !authenticate\n\n" + said("(ALL : ALL) ALL")
+        assert look(NEEDS, lambda: text, lambda: (False, False), find).everything
+
+    def test_one_command_of_a_kind_is_enough_for_its_button(self):
+        some = state("(root) NOPASSWD: /usr/sbin/systemctl restart docker", "(root) NOPASSWD: /usr/sbin/reboot")
+        assert some.may('services', "systemctl restart docker") and some.may('power', "reboot")
+        assert not some.may('services') and not some.may('power', "shutdown now") and some.new['services'] == ("ssh",) and some.names['services'] == ("ssh", "docker")
+
+    def test_a_program_that_is_not_there_is_not_allowed(self, monkeypatch):
+        monkeypatch.setattr(permissions, 'where', lambda _: None)
+        monkeypatch.setattr(permissions.shutil, 'which', lambda _: None)
+        assert not permissions.allowed(['smartctl', '-H'])
 
     def test_only_as_another_user(self):
         assert state("(backup) NOPASSWD: ALL") == State()
@@ -95,16 +123,25 @@ class TestAsking:
 
     def test_it_only_goes_to_the_input_of_sudo(self, monkeypatch):
         seen = {}
-        monkeypatch.setattr(permissions.subprocess, 'run', lambda command, **more: seen.update(more, command=command) or subprocess.CompletedProcess(command, 0))
+
+        class Sudo:
+            returncode = 0
+
+            def __init__(self, command, **more):
+                seen.update(more, command=command)
+
+            def communicate(self, data, timeout):
+                seen['input'] = data
+        monkeypatch.setattr(permissions.subprocess, 'Popen', Sudo)
         assert real_sudo(["text", "", "", "you"], PASSWORD) == 0
         assert seen['input'] == f"{PASSWORD}\n".encode() and seen['stdout'] == seen['stderr'] == subprocess.DEVNULL
         assert PASSWORD not in str(seen['command']) + str(seen['env']) and seen['command'][:2] == ['sudo', '-k']
 
-    @pytest.mark.parametrize("code, kind", [(1, NotAllowed), (43, SomebodysOwn), (44, NotAllowed), (45, NotAllowed)])
+    @pytest.mark.parametrize("code, kind", [(1, NotAllowed), (43, SomebodysOwn), (44, NotAllowed), (45, NotAllowed), (47, NotAllowed), (48, NotAllowed)])
     def test_what_goes_wrong_is_told(self, code, kind):
         with pytest.raises(kind) as caught:
             self.ask(code)
-        assert type(caught.value) is kind and PASSWORD not in str(caught.value)
+        assert type(caught.value) is kind and PASSWORD not in str(caught.value) and ("password" in str(caught.value)) == (code == 1)
 
     def test_a_password_is_in_no_exception(self):
         def slow(arguments, password):

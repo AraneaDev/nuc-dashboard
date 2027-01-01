@@ -387,11 +387,12 @@ and opens the page of what is wrong. Over the lock screen it shows nothing perso
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
 user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
 `/etc/sudoers.d/nuc-dashboard` and has `visudo` check it. No wildcards, and a name only when `NAME` fits it. Something new that runs as root needs a place in `commands()`, asks
-`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `DashboardApp.allowed(kind)`. What is allowed comes from the list of `sudo -n -l`: with a command behind it,
+`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `DashboardApp.allowed(kind)`. The sheet shows every name that goes in: an agent can suggest
+what is watched. What is allowed comes from the list of `sudo -n -l`, where the last rule that fits decides: with a command behind it,
 it also says yes to what still asks for a password. Tests never run `sudo`; `scripts/try-permissions.sh` tries the real one in containers, also Ubuntu's own (`sudo-rs`). Away from home needs full sudo.
 
 ### Other people's machines
-Nothing may be taken for granted: `SystemControl.available`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
+Nothing may be taken for granted: `permissions.look`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
 find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
 `SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question, which gets everything through `Offers` and never knows the window.
 What someone chooses counts at once. `ui.setup` is the step they are at, `ui.welcomed` that it is over; a new step fits the sheet in both text sizes. Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`

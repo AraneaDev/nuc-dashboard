@@ -29,7 +29,7 @@ class Worker(QObject):
 
     def __init__(self, *_args, parent=None, **_kwargs):
         super().__init__(parent)
-        self.running = True
+        self.running, self.probes = True, MagicMock()
 
     def start(self): pass
     def wait(self, _ms): return True
