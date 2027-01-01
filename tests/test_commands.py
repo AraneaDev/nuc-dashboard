@@ -16,7 +16,7 @@ from pagebook import PageBook, parse_time, time_text
 from ui.board.home import FIGURES
 from ui.dialogs import SettingsDialog
 
-from .app import make_app
+from .app import make_app, turned
 
 CLI = os.path.join(os.path.dirname(__file__), '..', 'scripts', 'nucdash')
 
@@ -322,7 +322,7 @@ class TestCommands:
         tell("page move remote after logs")
         assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'remote', 'calendar']
         tell("page open markets")
-        QTest.qWait(500)
+        turned(app)
         assert app.stack.currentIndex() == app.book.number('markets') and app.rotation.held
         assert "hidden" in tell("page list")['text']
         for wrong in ("page move home 3", "page hide home", "page time news 5s", "page open what", "page what", "page move news up",

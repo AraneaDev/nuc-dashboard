@@ -16,6 +16,7 @@ from .find import PlaceDialog, StationDialog
 from .music import FolderDialog, MusicDialog
 from .network import NetworkInfoDetailDialog
 from .news import NewsDetailDialog
+from .orders import OrderDialog, OrdersDialog
 from .own import OwnPageDialog, UsageDialog, WidgetDialog
 from .pairing import PairingDialog
 from .photo import PhotoDialog
@@ -50,6 +51,8 @@ __all__ = [
     'NetworkInfoDetailDialog',
     'NewsDetailDialog',
     'NoteDialog',
+    'OrderDialog',
+    'OrdersDialog',
     'OwnPageDialog',
     'PairingDialog',
     'PhotoDialog',

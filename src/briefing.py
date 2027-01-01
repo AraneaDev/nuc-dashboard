@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 
 from calendars import on_day, time_words
 from context import fenced
+from lines import alert
 from ui.board.home import rain_outlook
 from ui.board.status import assess
 from ui.board.wording import day_temps, updates_text, weather_icon, weather_text
@@ -28,9 +29,11 @@ def is_time(now: datetime, night_end: int, last: str) -> bool:
     return min(night_end, LATEST_HOUR - 1) <= now.hour < LATEST_HOUR and last != str(now.date())
 
 
-def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now: float, thresholds: dict, remarks: list) -> dict:
+def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now: float, thresholds: dict, remarks: list,
+         private: frozenset = frozenset()) -> dict:
     """
-    What the sheet shows. alerts: friendly text and unix time, newest first; remarks: what Attention has to say.
+    What the sheet shows. alerts: friendly text and unix time, newest first; remarks: what Attention has to say;
+    private: the texts among those alerts that aren't for an agent.
     """
     here = datetime.fromtimestamp(now)
     today, end = here.date(), datetime.combine(here.date() + timedelta(days=1), datetime.min.time()).timestamp()
@@ -39,13 +42,15 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
               for e in events]
     agenda += [{'time': f"{datetime.fromtimestamp(r['at']):%H:%M}", 'text': r['text'], 'place': "", 'at': r['at'], 'event': False}
                for r in reminders if r['at'] < end]
+    orders = [r for r in remarks if r.key.startswith('order:')]
     evening = datetime.combine(today - timedelta(days=1), datetime.min.time()).timestamp() + 21 * 3600
-    night, seen = [], set()
+    night, seen, secret = [], set(), []
     for text, at in alerts:
         about = text.partition(":")[0]
-        if evening <= at <= now and about not in seen:       # The same limit passed five times is one thing
+        if evening <= at <= now and about not in seen and text not in [r.text for r in orders]:       # The same limit passed five times is one thing
             seen.add(about)
             night.append(f"{datetime.fromtimestamp(at):%H:%M}  {text}")
+            secret += [night[-1]] if text in private else []
     findings = assess(data, thresholds)
     return {
         'hello': greeting(here.hour), 'day': f"{here:%A} {here.day} {here:%B}",
@@ -55,7 +60,8 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
         'server': list(dict.fromkeys([*(f.text for f in findings), *(r.text for r in remarks if r.tone == 'fault')])),
         # A remark about the updates says it already
         'updates': "" if any(r.key in ('updates', 'reboot') for r in remarks) else updates_text(data.get('updates')),
-        'remarks': [r.text for r in remarks if not r.private and r.tone != 'fault'],
+        'remarks': [r.text for r in remarks if not r.private and r.tone != 'fault' and r not in orders],
+        'orders': [r.text for r in orders], 'secret': [*secret, *(r.text for r in orders if r.secret)],
     }
 
 
@@ -79,8 +85,11 @@ def _weather(weather: dict, here: datetime) -> dict | None:
 def question(brief: dict, may_read_calendar: bool, memory: str = "") -> str:
     """What an agent gets to write its few sentences from."""
     agenda = [{k: a[k] for k in ('time', 'text', 'place')} for a in brief['agenda'] if may_read_calendar or not a['event']]
+    def open_(texts):
+        return [t for t in texts if t not in brief['secret']]
+
     facts = {'day': brief['day'], 'agenda': agenda, 'weather': {k: v for k, v in (brief['weather'] or {}).items() if k != 'icon'},
-             'during the night': brief['night'], 'needs attention on the server': brief['server'], 'also': brief['remarks'],
+             'during the night': open_(brief['night']), 'needs attention on the server': brief['server'], 'also': [*open_(brief['orders']), *brief['remarks']],
              'updates': brief['updates']}
     if not may_read_calendar:
         facts['note'] = "The agenda holds reminders only. Don't say that the day is empty."
@@ -102,6 +111,7 @@ def spoken(brief: dict, said: str, appointments: bool) -> str:
     parts += [f"{a['time']}: {a['text']}." for a in agenda[:MOST_SPOKEN]]
     if len(agenda) > MOST_SPOKEN:
         parts.append("The rest is on the screen.")
+    parts += [alert(f"ORDER: {text}") for text in brief.get('orders', [])[:2]]
     parts += [f"{text}." for text in brief['server'][:2]] or (["The server had a quiet night."] if not brief['night'] else [])
     return " ".join(parts)
 

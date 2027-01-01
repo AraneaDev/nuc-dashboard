@@ -138,6 +138,19 @@ class TestWorker:
         kept = [call.args[0] for call in worker.db.save_disk_room.call_args_list]
         assert len(kept) == 2 and [d['mountpoint'] for d in kept[0]] == ['/mnt/nas']
 
+    def test_orders_are_looked_after_without_any_view(self, worker):
+        """Their commands come before those of views, which may be too many."""
+        seen = []
+        worker.outputs.refresh, worker.probes.refresh = (lambda asks: seen.append(list(asks))), (lambda readings: seen.append(readings))
+        worker.approvals.used = lambda asks: seen.append(list(asks))
+        worker._aside = lambda *_: None
+        orders = [{'id': 1, 'name': "A", 'command': "id", 'when': "is x"}, {'id': 2, 'name': "B", 'read': "service ssh", 'when': "is not running"},
+                  {'id': 3, 'name': "C", 'command': "ls", 'when': "is x", 'paused': True}]
+        worker.config.set_nested('assistant', 'orders', value=orders)
+        worker.config.set_nested('ui', 'own', value=[{'id': "own-1", 'name': "V", 'blocks': [{'type': "text", 'command': "w", 'at': [1, 1, 2, 1]}]}])
+        worker._start_side_threads()
+        assert seen[0] == {"service ssh"} and [a.command for a in seen[1]] == ["id", "w"] and {a.command for a in seen[2]} == {"id", "ls", "w"}
+
     def test_the_ping_is_kept_with_its_time(self, worker):
         worker.net_mon.check_ping.return_value, worker.net_mon.get_ping_latency.return_value = True, 12.5
         worker.check_updates = lambda: None

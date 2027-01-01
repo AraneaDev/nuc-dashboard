@@ -53,6 +53,7 @@ class Remark:
     label: str = ""             # What the button for that says
     tone: str = ""              # '' for a tip, 'warn' or 'fault'
     private: bool = False       # From the calendar: not for an agent
+    secret: bool = False        # Out of a command that only the person may read: never for an agent
 
 
 @dataclass
@@ -216,6 +217,7 @@ class Attention(QObject):
         self._path, self._enabled, self._clock, self._limits = path, enabled, clock, limits
         self.facts = Facts()
         self._remarks: list[Remark] = []
+        self._ordered: list[Remark] = []            # What people asked to hear about
         self._problems: dict[str, tuple[Remark, float]] = {}        # What was looked into, and when
         self._looked_at: dict[str, float] = {}
         self._containers: dict[str, dict] = {}      # As they were at the last look
@@ -240,8 +242,20 @@ class Attention(QObject):
 
     # -- what there is to say ---------------------------------------------------------------------
     def all(self) -> list[Remark]:
-        """Problems first."""
-        return [r for r, _ in self._problems.values()] + self._remarks if self._enabled() else []
+        """Problems first, then what people asked for, which goes on when they don't want to hear anything else."""
+        ordered = [r for r in self._ordered if not self.silent(r.key)]
+        return [*(r for r, _ in self._problems.values()), *ordered, *self._remarks] if self._enabled() else ordered
+
+    def ordered(self, remarks: list[Remark]):
+        """The standing orders that went off."""
+        if remarks != self._ordered:
+            self._ordered = remarks
+            self.changed.emit()
+
+    def welcome(self, key: str):
+        """Something new under this name: what was put away before was something else."""
+        if self._kept['away'].pop(key, None):
+            self._save()
 
     @property
     def current(self) -> Remark | None:

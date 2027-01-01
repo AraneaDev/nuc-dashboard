@@ -131,6 +131,14 @@ def make_app(tmp_path):
     return app
 
 
+def turned(app):
+    """Wait until the page that was asked for stands still. How long that takes depends on what else this machine does."""
+    until = time.monotonic() + 5
+    QTest.qWait(50)
+    while app.stack.moving and time.monotonic() < until:
+        QTest.qWait(20)
+
+
 def main_tv(tmp_path, parent):
     """A TV remote that keeps its certificate in tmp_path."""
     from tvremote import TvRemote

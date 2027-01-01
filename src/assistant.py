@@ -17,13 +17,14 @@ import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, question, read_answer, redact, room_tone
 from errands import Errands
 from options import value_of
+from orders import HIDDEN, reason
 from pagebook import Refused
 from reminders import Reminders, when_words
 from ui.alerts import friendly_alert, is_urgent, low_disk
 from ui.board.home import figure_values
 from ui.board.night import NightNews
 from ui.board.status import SERVICE_NAMES, assess, verdict
-from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, RemarkDialog, RemindersDialog
+from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, OrderDialog, OrdersDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
 
@@ -130,6 +131,7 @@ class Assistant(QObject):
         return {'remark': self.attention.snapshot(), 'next': following and following[0]}
 
     def _look(self, data: dict):
+        self._watch_orders(data)
         self.attention.look(data)
         self.reminders.read_events((data.get('calendar') or {}).get('events') or [])
         for key, up in (data.get('services') or {}).items():
@@ -138,6 +140,20 @@ class Assistant(QObject):
         if self.attention.wants_facts:
             self.attention.expect_facts()
             self._app._load(self._gather, self.attention.learn)
+
+    def _watch_orders(self, data: dict):
+        app = self._app
+        orders = app.standing_orders()
+        for order in app.orders.look(orders, data):
+            if order.loud and not self.attention.silent(f"order:{order.id}"):          # Once the snapshot that says so is the one that shows
+                QTimer.singleShot(0, lambda name=order.name: app.handle_alert(f"ORDER: {name}", datetime.now()))
+        found = []
+        for order in orders:
+            off, blind = app.orders.off(order.id), app.orders.blind(order.id)
+            if off or blind:
+                text = f"I can't check “{order.name}” any more" if blind else order.name
+                found.append(Remark(f"order:{order.id}", text, reason(order, data), tone='warn', secret=app.is_secret(order)))
+        self.attention.ordered(found)
 
     def _gather(self) -> Facts:
         """On a side thread."""
@@ -227,8 +243,11 @@ class Assistant(QObject):
         text, tone, under = verdict(findings, data)
         if self._app.lock_screen.is_open:       # The dark screen lies over the lock
             reminders = ("A reminder",) if self.reminders.due() else ()
-            private = not findings and (data.get('remark') or {}).get('private')
-            text, under = ("Everything is running normally", "") if private else (text, under)
+            remark = {} if findings else data.get('remark') or {}
+            if str(remark.get('key')).startswith('order:'):
+                text, under = HIDDEN, ""
+            elif remark.get('private'):
+                text, under = "Everything is running normally", ""
         else:
             reminders = tuple(r['text'] for r in self.reminders.due()[:2])
         figures = figure_values(data, limits)
@@ -241,7 +260,11 @@ class Assistant(QObject):
         found = {}
         for message, at in self._missed:
             head, _, about = message.partition(":")
-            if not still_wrong(message, data, limits):
+            if head == "ORDER":
+                if about.strip() not in [r.text for r in self.attention.all()]:
+                    name = HIDDEN if self._app.lock_screen.is_open else about.strip()
+                    found.setdefault(about, f"{datetime.fromtimestamp(at):%H:%M}  {name}")
+            elif not still_wrong(message, data, limits):
                 said = f"{SERVICE_NAMES.get(about.strip().lower(), about.strip().capitalize())} had stopped" if head == "SERVICE DOWN" \
                     else f"{low_disk(about)} was nearly full" if head == "DISK LOW" else WERE.get(head, friendly_alert(message))
                 found.setdefault(said, f"{datetime.fromtimestamp(at):%H:%M}  {said}")
@@ -260,14 +283,15 @@ class Assistant(QObject):
         if head == "SERVICE DOWN":
             self._service_stopped(service_of(about, self._data))
         if is_urgent(message):
-            self._say_alert(lines.alert(message))
+            self._say_alert(lines.AN_ORDER[0] if head == "ORDER" and self._app.lock_screen.is_open else lines.alert(message))
         if not screen:
             return
         self._missed.append((message, now))
         del self._missed[:-50]
         self.show_night()
-        if is_urgent(message) and now - self._flared.get(message.split(" ")[0] + head, 0) > FLARE_AGAIN_S:
-            self._flared[message.split(" ")[0] + head] = now
+        which = message if head == "ORDER" else message.split(" ")[0] + head
+        if is_urgent(message) and now - self._flared.get(which, 0) > FLARE_AGAIN_S:
+            self._flared[which] = now
             screen.flare()
 
     def _say_alert(self, words: str):
@@ -289,7 +313,7 @@ class Assistant(QObject):
         remark, app = self.attention.current, self._app
         if not remark:
             return
-        can_ask = bool(app.chat.agents) and (not remark.private or app.chat.may_read_calendar())
+        can_ask = bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
         choice = RemarkDialog(remark, can_ask, app).choose()
         if choice == 'do':
             result = app.commands.run(list(remark.does))
@@ -297,19 +321,30 @@ class Assistant(QObject):
                 app.alert_overlay.say(result['text'], alarm=True)
             elif remark.tone != 'fault':
                 self.attention.put_away(remark.key)
+        elif choice == 'show' and remark.key.startswith('order:'):
+            self.open_orders(int(remark.key.partition(":")[2]))
         elif choice == 'show':
             app.show_page(remark.page)
-        elif choice == 'ask' and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
+        elif choice == 'ask' and can_ask and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
             app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}"))
             app.chat_panel.ask(False)
         elif choice == 'later':
             self.attention.put_away(remark.key)
+        elif choice == 'never' and remark.key.startswith('order:'):
+            result = app.commands.run(["order", "pause", remark.key.partition(":")[2]])
+            app.alert_overlay.say(result['text'], alarm=not result['ok'])
         elif choice == 'never':
             self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
 
+    def open_orders(self, number: int = 0):
+        """What it watches; number: this one only."""
+        (OrderDialog(self._app, number, self._app) if number else OrdersDialog(self._app, self._app)).exec()
+
     def open_memory(self):
         """What it remembers and keeps quiet about."""
-        MemoryDialog(self.memory, self.attention, self._app).exec()
+        sheet = MemoryDialog(self.memory, self.attention, self._app)
+        sheet.orders_wanted.connect(self.open_orders)
+        sheet.exec()
 
     # ----------------------------------------------------------------- looking into problems
     def _container_stopped(self, container: str, name: str):
@@ -375,7 +410,8 @@ class Assistant(QObject):
     def _brief(self) -> dict:
         app = self._app
         alerts = [(n.text, n.at) for n in app.notices.all() if n.alarm]
-        return briefing.make(self._data, self.reminders.all(), alerts, time.time(), app.thresholds(), self.attention.all())
+        private = frozenset(n.text for n in app.notices.all() if n.order)
+        return briefing.make(self._data, self.reminders.all(), alerts, time.time(), app.thresholds(), self.attention.all(), private)
 
     def _briefing_words(self, brief: dict) -> str:
         may = self._app.voice.appointments

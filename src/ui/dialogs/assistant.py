@@ -36,7 +36,7 @@ class RemarkDialog(Readable, TouchDialog):
         """remark: a Remark of Attention."""
         super().__init__(parent, 1080, title="Something went wrong" if remark.tone == 'fault' else "Worth a look", area="Assistant")
         self.subject = "this remark" if remark.private else remark.text
-        self.tells_events = remark.private
+        self.tells_events, self.secret = remark.private, remark.secret
         self.set_alert(remark.tone == 'fault')
         text = lbl(remark.text, "lead")
         text.setWordWrap(True)
@@ -46,9 +46,10 @@ class RemarkDialog(Readable, TouchDialog):
             why.setWordWrap(True)
             self.body_layout.addWidget(why)
         self.body_layout.addSpacing(8)
+        ordered = remark.key.startswith('order:')
         for action, words, tone, there in (
-            ('never', "Not again", None, True), ('later', "Not now", None, True), ('ask', "Ask about it", None, can_ask),
-            ('show', "Show me", None if remark.does else 'signal', bool(remark.page)), ('do', remark.label, 'signal', bool(remark.does)),
+            ('never', "Stop watching" if ordered else "Not again", None, True), ('later', "Not now", None, True), ('ask', "Ask about it", None, can_ask),
+            ('show', "Show me", None if remark.does else 'signal', bool(remark.page) or ordered), ('do', remark.label, 'signal', bool(remark.does)),
         ):
             if there:
                 self.add_footer_button(words, lambda _on=False, a=action: self.pick(a), tone)
@@ -63,6 +64,7 @@ class BriefingDialog(Readable, TouchDialog):
         """brief: from briefing.make()."""
         super().__init__(parent, self.WIDEST, title=brief['day'], area=brief['hello'])
         self.subject = "the morning briefing"
+        self.secret = bool(brief['secret'])
         self.said = lbl(said, "lead")
         self.said.setWordWrap(True)
         self.said.setVisible(bool(said))
@@ -130,8 +132,10 @@ class BriefingDialog(Readable, TouchDialog):
             col.addWidget(lbl(text, "text", elided=True))
         for text in brief['server'][:2]:
             col.addLayout(self._dotted('fault', text))
-        if not brief['night'] and not brief['server']:
+        if not brief['night'] and not brief['server'] and not brief['orders']:
             col.addLayout(self._dotted('rise', "Nothing happened, everything runs normally"))
+        for text in brief['orders'][:2]:
+            col.addLayout(self._dotted('warn', text))
         for text in [*brief['remarks'][:2], *([brief['updates']] if brief['updates'] else [])]:
             col.addLayout(self._dotted('live', text))
         col.addStretch()
@@ -152,11 +156,13 @@ class MemoryDialog(TouchDialog):
     """What the assistant remembers, and what it no longer points out."""
 
     changed = pyqtSignal()
+    orders_wanted = pyqtSignal()        # The list of standing orders
     LEAST = 360
 
     def __init__(self, memory, attention, parent=None):
         super().__init__(parent, self.WIDEST, title="What I remember", area="Assistant")
         self._memory, self._attention = memory, attention
+        self.orders = self.add_header_button("What I watch", self.orders_wanted.emit)
         across = QHBoxLayout()
         across.setSpacing(48)
         self._columns = []

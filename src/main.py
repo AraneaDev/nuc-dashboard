@@ -50,6 +50,8 @@ from memory import Memory
 from music import Library
 from night import NightWatch
 from options import value_of
+from orders import HIDDEN, Order, Orders
+from orders import read as read_orders
 from pagebook import PageBook, Refused
 from phone_link import PhoneLink
 from phone_state import build_state
@@ -201,6 +203,7 @@ class DashboardApp(QMainWindow):
         self.photos = Photos()
         self.approvals = Approvals()
         self.memory = Memory()
+        self.orders = Orders()
         self.attention = Attention(enabled=lambda: value_of(self.config, 'assistant.remarks'), parent=self, limits=self.thresholds)
         self.reminders = Reminders(before=lambda: value_of(self.config, 'reminders.before'), parent=self)
         self.boot.step(0.4, "Building the pages")
@@ -453,6 +456,8 @@ class DashboardApp(QMainWindow):
             sheets = [s for s in open_slabs(self) if hasattr(s, 'about')]
             if sheets:
                 name, shown = sheets[-1].about()
+                if getattr(sheets[-1], 'secret', False):
+                    return "a sheet", "It shows what a command said, and the person keeps that private."
                 hidden = getattr(sheets[-1], 'tells_events', False) and not self.chat.may_read_calendar()
                 return name, NO_CALENDAR if hidden else shown
             page = self.book.ids[self.stack.currentIndex()]
@@ -463,6 +468,14 @@ class DashboardApp(QMainWindow):
             return about_page(self.book, page, state, self.view_values(page))
         except Refused:
             return None
+
+    def standing_orders(self) -> list[Order]:
+        """What people asked to keep an eye on."""
+        return read_orders(self.config.get_nested('assistant', 'orders'))
+
+    def is_secret(self, order: Order) -> bool:
+        """Whether an agent may not know how it stands."""
+        return bool(order.ask) and not self.approvals.readable(order.ask)
 
     def view_values(self, page: str) -> list[dict] | None:
         """What the blocks of a view show, as far as an agent may know; None for another page."""
@@ -1053,7 +1066,8 @@ class DashboardApp(QMainWindow):
         if self._night_screen:
             self.notices.add(message, alarm=alarm)
         else:
-            self.alert_overlay.say(message, alarm=alarm)
+            private = message.startswith("ORDER:") and self.lock_screen.is_open
+            self.alert_overlay.say(message, alarm=alarm, instead=HIDDEN if private else "")
 
     def restart_app(self):
         """Leave with the exit code that makes run.sh start again."""

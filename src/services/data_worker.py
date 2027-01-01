@@ -25,6 +25,9 @@ from logic.network import NetworkMonitor
 from logic.sites import SiteMonitor, read_sites
 from logic.system import SystemMonitor
 from logic.usage import UsageMonitor
+from orders import asks as order_asks
+from orders import read as read_orders
+from orders import wanted as order_readings
 from outputs import Outputs
 from pagebook import PageBook
 from photos import Photos
@@ -128,9 +131,10 @@ class DataWorker(QThread):
             self._aside('calendars', self.calendar.refresh)
         if self.photos.due:
             self._aside('photos', self.photos.refresh)
-        self.probes.refresh(self._readings())
-        self.outputs.refresh(asks(self._blocks()))
-        self.approvals.used(asks(b for page in PageBook(self.config).own if page.blocks for b in read_view(page.blocks)))
+        orders = read_orders(self.config.get_nested('assistant', 'orders'))
+        self.probes.refresh(self._readings() | order_readings(orders))
+        self.outputs.refresh([*order_asks(orders), *asks(self._blocks())])
+        self.approvals.used([o.ask for o in orders if o.ask] + asks(b for page in PageBook(self.config).own if page.blocks for b in read_view(page.blocks)))
 
     def _coins(self) -> tuple[str, ...]:
         return coins(self.config.get_nested('crypto', 'coins'))

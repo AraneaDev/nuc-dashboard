@@ -20,6 +20,7 @@ UPDATED = ("The updates are installed.", "All updates are in.")
 NOT_UPDATED = ("The updates didn't install. The screen says more.",)
 TIMER_OVER = ("Your timer is done.", "Time's up. Your timer is done.", "That was your timer.")
 A_REMINDER = ("There is a reminder for you.",)
+AN_ORDER = ("Something you asked me to watch needs a look.",)       # Over the lock screen
 # Answers to what someone asks from a phone, where nothing else says that it arrived
 YES = ("Right away.", "Certainly.", "Of course.", "Very good.")
 TIMER_SET = ("The timer is running.", "Your timer has started.", "Timer set.")
@@ -35,7 +36,7 @@ TROUBLE = ("Something needs your attention. It's on your phone.",)
 DONE = ("That's done.", "All done.", "Finished.")
 FAILED = ("That didn't work. The screen says why.", "I'm afraid that didn't work. The screen says why.")
 GOOD_NIGHT = ("Good night.", "Good night. Sleep well.", "Sleep well.")
-FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN, GOODBYE,
+FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, AN_ORDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN, GOODBYE,
          UPDATED, NOT_UPDATED, NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT,
          THANKED, ALL_WELL, TROUBLE)
 MOST_CONTAINERS = 40
@@ -62,6 +63,8 @@ def alert(message: str) -> str:
     about = about.strip()
     if head == "SERVICE DOWN":
         return f"{SERVICE_NAMES.get(about.lower(), about.capitalize())} has stopped."
+    if head == "ORDER":
+        return about if about.endswith((".", "!", "?")) else f"{about}."
     if head == "DISK LOW":
         return f"{low_disk(about)} is nearly full."
     return f"{ALERT_WORDING.get(head, head.capitalize())}."

@@ -100,7 +100,7 @@ def _place(value) -> tuple[int, int, int, int] | None:
     return (column, row, wide, high) if fits else None
 
 
-def _ask(entry: dict) -> tuple[Ask | None, list[str]]:
+def read_ask(entry: dict) -> tuple[Ask | None, list[str]]:
     """The command in a block, and what is wrong with it. It stays exactly as it was written, as that is what a person says yes to."""
     command, every, folders, problems = entry['command'], entry.get('every', f"{USUAL_S // 60}m"), entry.get('folders', []), []
     if not _words(command, LONGEST_COMMAND) or len(command) > LONGEST_COMMAND or not command.isascii() or not command.isprintable():
@@ -142,7 +142,7 @@ def _block(entry, reads: Callable[[str], str | None], button: Button, no_command
     if sources and sum(k in entry for k in sources) != 1:
         problems.append("“read” is missing: what it shows." if kind == 'chart' else f"Give one of {' and '.join(f'“{k}”' for k in sources)}.")
     if 'command' in entry and 'command' in sources:
-        found['ask'], wrong = _ask(entry)
+        found['ask'], wrong = read_ask(entry)
         problems += wrong or filter(None, ["Whether commands can run here isn't known yet. Try again in a moment." if no_commands is None else no_commands])
     elif 'command' in sources:
         problems += [f"“{k}” only goes with a “command”." for k in ('every', 'folders', 'unit') if k in entry and k in FIELDS[kind]]
@@ -321,6 +321,12 @@ def asks(blocks: Iterable[Block]) -> list[Ask]:
     return list(dict.fromkeys(b.ask for b in blocks if b.ask and not b.wrong))
 
 
+def first_number(lines: Iterable[str]) -> str:
+    """As it was written; "" when there is none."""
+    number = re.search(r"-?\d+(?:\.\d+)?", " ".join(lines), re.ASCII)
+    return number[0] if number else ""
+
+
 def output(block: Block, data: dict) -> readings.Value:
     """What the command of this block said. Next to the usual states it can be asks (it waits for a yes) or broke (it failed by itself)."""
     if data.get('no_commands'):
@@ -329,10 +335,10 @@ def output(block: Block, data: dict) -> readings.Value:
     if found.state != 'ok' or block.type == 'list':
         return found
     if block.type == 'figure':
-        number = re.search(r"-?\d+(?:\.\d+)?", " ".join(found.lines), re.ASCII)
+        number = first_number(found.lines)
         if not number:
             return readings.Value(state='broke', text="No number in what it said")
-        return readings.Value(float(number[0]), f"{number[0]} {block.unit}".strip())
+        return readings.Value(float(number), f"{number} {block.unit}".strip())
     return readings.Value(text=found.lines[0]) if len(found.lines) == 1 else found
 
 
