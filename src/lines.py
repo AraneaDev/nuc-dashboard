@@ -10,12 +10,6 @@ from ui.board.status import SERVICE_NAMES
 # Each has some ways to say it, and the voice takes another one than last time. One with {name} only counts when the voice has a name.
 SAMPLE = ("Good morning. I'm {name}, and this is how I sound when I read you the briefing.",
           "Good morning. This is how I sound when I read you the briefing.")
-SERVER_IS_ON = ("The server is on again, and the dashboard is ready.", "{name} here. The server is on again, and everything is ready.")
-BACK = ("The dashboard is back.", "I'm back.", "{name} here. The dashboard is ready again.")
-RESTARTING = ("The dashboard restarts. One moment.", "One moment, I'll be right back.")
-REBOOTING = ("The server restarts now. It will be back in a few minutes.", "Restarting the server. See you in a few minutes.")
-SHUTTING_DOWN = ("The server shuts down now. Goodbye.", "Shutting down. Until next time.")
-GOODBYE = ("Goodbye.", "Until next time.")
 UPDATED = ("The updates are installed.", "All updates are in.")
 NOT_UPDATED = ("The updates didn't install. The screen says more.",)
 TIMER_OVER = ("Your timer is done.", "Time's up. Your timer is done.", "That was your timer.")
@@ -36,8 +30,8 @@ TROUBLE = ("Something needs your attention. It's on your phone.",)
 DONE = ("That's done.", "All done.", "Finished.")
 FAILED = ("That didn't work. The screen says why.", "I'm afraid that didn't work. The screen says why.")
 GOOD_NIGHT = ("Good night.", "Good night. Sleep well.", "Sleep well.")
-FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, AN_ORDER, TIMER_SET, WILL_REMIND, DONE, FAILED, RESTARTING, BACK, SERVER_IS_ON, REBOOTING, SHUTTING_DOWN, GOODBYE,
-         UPDATED, NOT_UPDATED, NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT,
+FIXED = (SAMPLE, YES, TIMER_OVER, A_REMINDER, AN_ORDER, TIMER_SET, WILL_REMIND, DONE, FAILED, UPDATED, NOT_UPDATED,
+         NOTED, SHOWN, MEASURING, WELCOME, GOOD_NIGHT,
          THANKED, ALL_WELL, TROUBLE)
 MOST_CONTAINERS = 40
 

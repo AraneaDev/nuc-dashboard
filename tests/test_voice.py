@@ -10,14 +10,13 @@ import wave
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtTest import QTest
 
 import briefing
 import speaker
 import voice as voice_module
 import voices
 from config import ConfigManager
-from lines import BACK, GOOD_NIGHT, NOTED, SAMPLE, TIMER_OVER, WILL_REMIND, YES, expected, ways
+from lines import GOOD_NIGHT, NOTED, SAMPLE, TIMER_OVER, WELCOME, WILL_REMIND, YES, expected, ways
 from tests.app import make_app
 from ui.dialogs import VoiceDialog
 from voice import Voice, ask_server, speakable
@@ -330,27 +329,6 @@ class TestLines:
         v.keep(["One.", "Two."])
         assert v.problem and not v._to_make
 
-    def test_last_words(self, v, qtbot):
-        gone = []
-        v.last_words("Bye.", lambda: gone.append(1))
-        assert gone == [1] and v.said == []         # Not made yet: nobody waits
-        v.keep(["Bye."])
-        v.last_words("Bye.", lambda: gone.append(2))
-        v.last_words("Bye.", lambda: gone.append(3))        # Tapped twice
-        assert gone == [1] and v._playing == 'last'
-        v._player.end()
-        qtbot.waitUntil(lambda: gone == [1, 2])
-        v.last_words("Bye.", lambda: gone.append(3))
-        assert gone == [1, 2, 3]            # The reboot stops the dashboard too: one goodbye
-        v._left -= 60
-        v.night = True
-        v.last_words("Bye.", lambda: gone.append(4))
-        assert gone[-1] == 4
-        v.night = False
-        v._player.has_output = lambda: False
-        v.last_words("Bye.", lambda: gone.append(5))
-        assert gone[-1] == 5
-
     def test_what_can_be_expected(self):
         found = expected({'services': {'ssh': True, 'nginx': True}, 'containers': [{'name': "web"}, {}]},
                          [{'text': "Pills", 'every': 'day'}, {'text': "Once", 'every': ""}])
@@ -389,10 +367,10 @@ class TestAnswers:
         assert v._playing == 'answer'
 
     def test_its_name(self, v, config):
-        assert not any("{" in w for w in ways(BACK)) and len(ways(BACK, "Ada")) == len(ways(BACK)) + 1
+        assert not any("{" in w for w in ways(WELCOME)) and len(ways(WELCOME, "Ada")) == len(ways(WELCOME)) + 1
         config.set_nested('voice', 'name', value="Ada")
-        v.keep([BACK, SAMPLE])
-        assert "Ada here. The dashboard is ready again." in v._engine.made
+        v.keep([WELCOME, SAMPLE])
+        assert "Welcome. I'm Ada, and your phone is connected." in v._engine.made
         v.sample()
         assert v._playing == 'sample' and "Ada (George, British)" in v.state
 
@@ -439,17 +417,6 @@ class TestWindow:
         waiting = {os.path.dirname(w[0]) for w in app.voice._waiting}
         assert known and waiting == {app.voice._lines} and len(app.voice._waiting) == 2
 
-    def test_hello(self, app, monkeypatch):
-        monkeypatch.setattr(app.night, 'at_night', lambda: True)
-        app._say_hello()
-        assert not app.voice._playing
-        monkeypatch.setattr(app.night, 'at_night', lambda: False)
-        app._say_hello()
-        assert app.voice._playing == 'hello'
-        app.voice.stop()
-        app._say_hello()        # It keeps restarting
-        assert not app.voice._playing
-
     def test_answers_a_phone(self, app):
         app.assistant._look_at_clock()
 
@@ -483,25 +450,6 @@ class TestWindow:
         app._execute_async_action(lambda: False, "Working…")
         qtbot.waitUntil(lambda: app.voice._playing == 'result')
 
-    def test_hello_comes_when_the_pages_are_ready(self, app, monkeypatch):
-        said = []
-        monkeypatch.setattr(app, '_say_hello', lambda: said.append(len(app._cold)))
-        app._cold = [0, 1]
-        for _ in range(2):
-            app._warm_up()
-            assert said == []
-        app._warm_up()
-        assert said == [0] and not app.warm_timer.isActive()
-
-    def test_quitting_waits_for_the_goodbye(self, app, qtbot, monkeypatch):
-        closed = []
-        monkeypatch.setattr(app, 'close', lambda: closed.append(1))
-        app.voice.refresh()
-        app.leave()
-        assert app.voice._playing == 'last' and not closed
-        app.voice._player.end()
-        qtbot.waitUntil(lambda: closed == [1])
-
     def test_good_night(self, app, monkeypatch):
         app.assistant._look_at_clock()
         monkeypatch.setattr(app, '_check_night', lambda: None)
@@ -511,21 +459,18 @@ class TestWindow:
             app.darken()
             assert (GOOD_NIGHT in app.voice._last_way) is wanted
 
-    def test_says_goodbye_first(self, app, qtbot, monkeypatch):
+    def test_says_nothing_about_coming_and_going(self, app, qtbot, monkeypatch):
         closed = []
         monkeypatch.setattr(app, 'close', lambda: closed.append(1))
-        app.voice.refresh()
+        app.assistant._look_at_clock()
+        app._cold = []
+        app._warm_up()
         app.restart_app()
-        assert app.voice._playing == 'last' and not closed
-        app.voice._player.end()
-        qtbot.waitUntil(lambda: closed == [1])
-        app.voice._left -= 60
-        app.sys_control.reboot.reset_mock()
+        assert closed == [1]
         app.reboot()
-        QTest.qWait(100)
-        app.sys_control.reboot.assert_not_called()
-        app.voice._player.end()
-        qtbot.waitUntil(lambda: app.sys_control.reboot.called)
+        app.shut_down()
+        qtbot.waitUntil(lambda: app.sys_control.reboot.called and app.sys_control.shutdown.called)
+        assert app.voice.said == [] and not any("restart" in line.lower() or "goodbye" in line.lower() for line in app.voice._known)
 
     def test_the_agents_words_stay_silent_when_they_may_hold_an_appointment(self, app):
         app.assistant._said, app.assistant._said_events = "Leave early for the dentist.", True

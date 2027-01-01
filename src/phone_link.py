@@ -44,7 +44,7 @@ class PhoneLink(QObject):
         bridge.sig_turn.connect(self.screen.turn)
         bridge.sig_show_page.connect(self.screen.show_page)
         bridge.sig_screen.connect(self.steer)
-        bridge.sig_quit_app.connect(app.leave)
+        bridge.sig_quit_app.connect(app.close)
         bridge.sig_container_action.connect(self._container)
         bridge.sig_system_action.connect(self._system)
         bridge.sig_speedtest.connect(self._speedtest)
@@ -93,7 +93,7 @@ class PhoneLink(QObject):
         logger.info(f"A phone asks for: {action}")
         {'reboot': self._app.reboot, 'shutdown': self._app.shut_down, 'update': self._app.start_system_update,
          'restart-docker': self._app.restart_docker, 'restart-app': self._app.restart_app}[action]()
-        if action in ('update', 'restart-docker'):      # The others say something themselves before they go
+        if action in ('update', 'restart-docker'):      # Nothing is said about coming and going
             self._app.voice.answer(lines.YES)
 
     def _speedtest(self):

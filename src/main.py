@@ -147,9 +147,7 @@ HOME_SCRIM = 0.0           # Wallpaper at full strength on Home
 PAGE_SCRIM = 0.72          # Dimmed behind charts and lists
 DAY_MS = 24 * 60 * 60 * 1000
 AGENTS_MS = 5 * 60 * 1000
-HELLO_AGAIN_S, JUST_STARTED_S = 600, 900      # When the voice says that it is there again
 A_WHILE_S = 20             # Someone may have walked away: the voice says when it is done
-LAST_WORDS = {"Rebooting…": lines.REBOOTING, "Shutting down…": lines.SHUTTING_DOWN}      # Said before it happens
 RESTART = 75               # The exit code that makes run.sh start the dashboard again
 LOG_BYTES, LOG_FILES = 2_000_000, 3     # A full log makes room for a new one; so many old ones stay
 
@@ -615,12 +613,6 @@ class DashboardApp(QMainWindow):
         self.bridge.set_action(message, 'done')
 
     # ---------------------------------------------------------------- the voice
-    def _say_hello(self):
-        """That the machine or the dashboard is there again. Not at night, and not over and over when it keeps restarting."""
-        started = 0 < ((self._last_data or {}).get('uptime') or 0) < JUST_STARTED_S
-        if self.voice.on and not self.night.at_night() and self.voice.first_in(HELLO_AGAIN_S):
-            self.voice.say(lines.SERVER_IS_ON if started else lines.BACK, 'hello')
-
     def _show_voice(self):
         self.shade.show_voice(self.voice.enabled, bool(value_of(self.config, 'voice.muted')))
 
@@ -926,7 +918,7 @@ class DashboardApp(QMainWindow):
         """The power sheet."""
         dialog = SystemControlDialog(self.sys_control, self)
         dialog.restart_app.connect(self.restart_app)
-        dialog.quit_app.connect(self.leave)
+        dialog.quit_app.connect(self.close)
         dialog.exec()
 
     def show_news_detail(self, article_data):
@@ -1025,7 +1017,7 @@ class DashboardApp(QMainWindow):
                 sorted(sheets, key=lambda s: s.layer)[-1].dismiss()
             return
         if event.key() == Qt.Key.Key_Q:
-            self.leave()
+            self.close()
         elif event.key() == Qt.Key.Key_S:
             self.show_system_menu()
         elif event.key() == Qt.Key.Key_P:
@@ -1073,15 +1065,7 @@ class DashboardApp(QMainWindow):
         """Leave with the exit code that makes run.sh start again."""
         logger.info("Restarting the dashboard")
         self.exit_code = RESTART
-        self._close_after(lines.RESTARTING, "Restarting the dashboard…")
-
-    def leave(self):
-        """Stop the dashboard, after a goodbye."""
-        self._close_after(lines.GOODBYE, "Closing the dashboard…")
-
-    def _close_after(self, line: tuple, message: str):
-        self.alert_overlay.busy(message, message)
-        self.voice.last_words(line, self.close)
+        self.close()
 
     def on_settings_saved(self):
         """Someone pressed Save on the Settings sheet."""
@@ -1144,7 +1128,6 @@ class DashboardApp(QMainWindow):
         """Lay the pages out one by one while nobody waits, so the first swipe to each is as quick as the next."""
         if not self._cold:
             self.warm_timer.stop()
-            self._say_hello()       # Only now is it done starting
             return
         self.warm_timer.start(150)
         index = self._cold.pop(0)
@@ -1237,10 +1220,7 @@ class DashboardApp(QMainWindow):
         worker = AsyncActionWorker(action, *args, done=done, parent=self)     # The window keeps it until it is done
         worker.ended.connect(finish)
         worker.finished.connect(worker.deleteLater)
-        if message in LAST_WORDS:
-            self.voice.last_words(LAST_WORDS[message], worker.start)
-        else:
-            worker.start()
+        worker.start()
 
     def _container_name(self, container_id: str) -> str:
         containers = (self._last_data or {}).get('containers', [])
@@ -1388,7 +1368,7 @@ def main():
     app.setFont(tabular(QFont(FONT, 13)))
     window = DashboardApp(chosen.window)
     window.show()
-    signal.signal(signal.SIGTERM, lambda *_: window.leave())       # systemd stops the dashboard, or the machine goes down
+    signal.signal(signal.SIGTERM, lambda *_: window.close())       # systemd stops the dashboard, or the machine goes down
     code = app.exec() or window.exit_code
     logging.shutdown()
     os._exit(code)  # Leaves without waiting for the web server or a download in progress
