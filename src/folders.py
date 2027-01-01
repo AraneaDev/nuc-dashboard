@@ -10,6 +10,8 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 
+import psutil
+
 from readings import split
 from ui.board.wording import real_disks
 
@@ -47,12 +49,23 @@ def read_du(output: bytes, mount: str) -> dict[str, int]:
     return found
 
 
+def mounted(mount: str) -> str:
+    """Which drive is there, "" when none is. Doesn't touch the drive."""
+    return next((p.device or p.fstype for p in reversed(psutil.disk_partitions(all=True)) if p.mountpoint == mount), "")
+
+
 def measure(mount: str) -> Measured | None:
     """Walk through one disk. Can take an hour. None when it failed, took too long or when the disk went away."""
+    drive = mounted(mount)
+    if not drive:
+        return None         # Only its empty folder is left, which would look like everything was removed
     try:
         done = run(['nice', '-n19', 'ionice', '-c3', 'timeout', '-k', '10', str(LONGEST_S), 'du', '-x', f'-d{LEVELS}', '-B1', '-0', '--', mount])
     except OSError as e:
         logger.warning(f"Could not measure the folders of a disk: {type(e).__name__}")
+        return None
+    if mounted(mount) != drive:
+        logger.warning("A disk went away while its folders were measured")
         return None
     errors = [line for line in done.stderr.decode(errors='replace').splitlines() if line.strip()]
     sizes = read_du(done.stdout, mount)

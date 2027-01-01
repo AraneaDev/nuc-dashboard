@@ -50,7 +50,7 @@ class Finder(QObject):
         self._found: dict[str, Found] = {}
         self._waiting: deque[tuple[Found, causes.Case]] = deque()
         self._now: Found | None = None
-        self._files: dict[str, tuple[float, str | None]] = {}        # When, and the file once it is there
+        self._files: dict[tuple[str, float | None], tuple[float, str | None]] = {}        # By problem and moment: when, and the file once it is there
         app.attention.changed.connect(self._follow)
 
     def can(self, key: str) -> bool:
@@ -71,6 +71,8 @@ class Finder(QObject):
     def look(self, key: str, at: float | None = None, by_itself: bool = False) -> bool:
         """Start, unless the answer is there or on its way. at: when it went wrong. False when there is nothing to look for."""
         at = self._moment(key) if at is None else at
+        if by_itself:
+            self._starts(key, at)
         known = self.state(key, at)
         if known and (known.busy or known.cause and self._clock() - known.done_at < AGAIN_S):
             return True
@@ -83,21 +85,32 @@ class Finder(QObject):
         self._next()
         return True
 
-    def facts(self, key: str) -> str | None:
-        """The file about it as it is now: None while it is gathered, "" when there is nothing to gather. Asks no agent."""
-        began, text = self._files.get(key, (0, ""))
+    def _starts(self, key: str, at: float):
+        """It is a problem from now on. Someone may have asked before that: about the same moment, or when nothing was wrong yet."""
+        known = self._found.get(key)
+        if known and not known.shown:
+            if known.at == at:
+                known.shown = True
+                self._explain(known)
+            else:
+                del self._found[key]
+
+    def facts(self, key: str, at: float | None = None) -> str | None:
+        """The file about it, as it is now or at that moment: None while it is gathered, "" when there is nothing to gather. Asks no agent."""
+        which = key, at
+        began, text = self._files.get(which, (0, ""))
         if self._clock() - began < AGAIN_S and (text or text is None):
             return text
-        case = causes.case(key, self._moment(key), self._world())
+        case = causes.case(key, self._moment(key) if at is None else at, self._world())
         if not case:
             return ""
         now = self._clock()
-        self._files = {k: f for k, f in self._files.items() if now - f[0] < AGAIN_S} | {key: (now, None)}
+        self._files = {k: f for k, f in self._files.items() if now - f[0] < AGAIN_S} | {which: (now, None)}
 
         def came(parts):
-            self._files[key] = now, f"{case.problem}\n{causes.file_of(case, parts)}"
-        self._app._load(lambda: causes.gather(case.first), came, lambda _error: self._files.pop(key, None))
-        return self._files.get(key, (0, None))[1]
+            self._files[which] = now, f"{case.problem}\n{causes.file_of(case, parts)}"
+        self._app._load(lambda: causes.gather(case.first), came, lambda _error: self._files.pop(which, None))
+        return self._files.get(which, (0, None))[1]
 
     # -- one look ------------------------------------------------------------------------------
     def _next(self):
@@ -123,7 +136,7 @@ class Finder(QObject):
 
         found.looked_at = [title for title, _ in parts]
         question = causes.question(case, causes.file_of(case, parts), last, self._app.memory.for_agent())
-        if self._errands.agent is agent and self._errands.ask(question, answered):
+        if self._errands.agent is agent and not self._private(found.key) and self._errands.ask(question, answered):
             found.sent = question
         else:
             self._end(found)
@@ -136,23 +149,31 @@ class Finder(QObject):
             if answer.choice:
                 found.does, _, found.label = case.choices[answer.choice]
         if self._found.get(found.key) is found:
-            if found.cause and found.sure and found.shown:
-                self._app.attention.explain(found.key, found.cause, found.does, found.label)
+            self._explain(found)
             self.changed.emit(found.key)
         self._next()
 
+    def _private(self, key: str) -> bool:
+        """An order that no agent may know of any more: that can change while a look waits for its turn."""
+        return any(f"order:{o.id}" == key and self._app.is_secret(o) for o in self._app.standing_orders())
+
     # -- along with what it is about ----------------------------------------------------------------
+    def _explain(self, found: Found):
+        if found.cause and found.sure and found.shown:
+            self._app.attention.explain(found.key, found.cause, found.does, found.label)
+
     def _remarked(self, key: str) -> bool:
         return any(r.key == key for r in self._app.attention.all())
 
     def _follow(self):
         """A problem that is over takes its cause along: the next time it can have another one."""
-        for key, found in list(self._found.items()):
-            if found.shown and not self._remarked(key):
-                del self._found[key]
-                self._files.pop(key, None)
-                self._app.attention.explain(key)
-                self.changed.emit(key)
+        over = [key for key, found in self._found.items() if found.shown and not self._remarked(key)]
+        for key in over:            # All of them first: explain() leads back here
+            del self._found[key]
+        self._files = {which: f for which, f in self._files.items() if which[0] not in over}
+        for key in over:
+            self._app.attention.explain(key)
+            self.changed.emit(key)
 
     def _moment(self, key: str) -> float:
         """When it went wrong, as far as that is known and not too long ago."""

@@ -44,5 +44,6 @@ The names of those folders go along when the agent looks into that disk. The nam
 ```bash
 scripts/nucdash why                       # What was found, and what you can ask about
 scripts/nucdash why facts cpu             # What the dashboard knows, without asking an agent
+scripts/nucdash why facts cpu 15:00       # The same about an earlier moment, up to three days back
 scripts/nucdash why look disk:/mnt/nas    # Let the agent look for the cause
 ```

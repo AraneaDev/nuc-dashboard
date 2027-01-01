@@ -34,6 +34,10 @@ def db(tmp_path):
 
 
 class TestFolders:
+    @pytest.fixture(autouse=True)
+    def there(self, monkeypatch):
+        monkeypatch.setattr(folders, 'mounted', lambda _mount: "/dev/sdb1", raising=False)
+
     def test_what_du_says(self):
         found = folders.read_du(b"100\t/m/a\x00200\t/m/two\nlines\x0050\t/m/\xff\x00x\t/m/b\x00300\t/m\x00", "/m")
         assert found == {"/m/a": 100, "/m/two\nlines": 200, "/m/\ufffd": 50, "/m": 300}
@@ -47,6 +51,16 @@ class TestFolders:
         monkeypatch.setattr(folders, 'run', lambda command: asked.append(command) or subprocess.CompletedProcess(command, code, b"5\t/m/a\x009\t/m\x00", error))
         assert folders.measure("/m") == kept
         assert asked[0][-2:] == ["--", "/m"]
+
+    @pytest.mark.parametrize("there", [["", ""], ["//nas/x", ""], ["/dev/sdb1", "/dev/sdc1"]])
+    def test_a_drive_that_went_away(self, monkeypatch, there):
+        monkeypatch.setattr(folders, 'run', lambda command: subprocess.CompletedProcess(command, 0, b"0\t/m\x00", b""))
+        monkeypatch.setattr(folders, 'mounted', lambda _mount: there.pop(0))
+        assert folders.measure("/m") is None
+
+    def test_what_is_mounted(self, monkeypatch):
+        monkeypatch.undo()
+        assert folders.mounted("/") and not folders.mounted("/no/such/drive")
 
     def test_no_du(self):
         assert folders.measure("/m") is None        # The stand-in of conftest.py
@@ -207,6 +221,13 @@ class TestFile:
         file = told(world, 'service:ssh')[1]
         assert "Bind to port 22 failed" in file and "zz" not in file and "10.0.0.9" not in file
 
+    def test_why_a_container_cannot_log_in(self, world):
+        kept = ['FATAL: password authentication failed for user "app"', "connection to db refused by peer", "dsn host=db user=app: timeout",
+                "Cannot open a connection to redis, waiting for it"]
+        world.docker.get_container_logs.return_value = "\n".join([*kept, "Accepted publickey for zzbob from 10.0.0.9 port 5", "session opened for user zzbob"])
+        file = told(world, 'container:jellyfin')[1]
+        assert all(line in file for line in kept) and "zzbob" not in file and "2 lines about logins are left out" in file
+
     def test_a_short_peak(self, db, world):
         fill(db, 'process_history', "process_name, cpu_percent, memory_percent", (60, "burst", 500, 1), (60, "burst", 300, 1),
              *((60 + m, "quiet", 2, 1) for m in range(1, 9)))
@@ -236,7 +257,7 @@ class TestFile:
         assert "nothing" in told(world, 'container:jellyfin')[1]
 
     def test_no_longer_than_it_may_be(self, world):
-        world.docker.get_container_logs.return_value = "x" * 20000 + "THE END"
+        world.docker.get_container_logs.return_value = "\n".join(["x" * 400] * 50) + "THE END"
         case = causes.case('container:jellyfin', time.time(), world)
         parts = causes.gather(case.first)
         assert len(parts[0][1]) == causes.LONGEST_LOG and parts[0][1].endswith("THE END")
@@ -258,8 +279,16 @@ def test_secrets(line):
     assert "geheim1" not in causes.redact(line)
 
 
+def test_a_password_where_a_line_is_cut():
+    for n in range(470, 505):
+        assert "geheim" not in causes.redact("x" * n + " ftp://me:geheimgeheimgeheimgeheim@host/"), n
+
+
 def test_a_very_long_line_takes_no_time():
     began = time.monotonic()
+    causes.redact("token" * 20_000)
+    causes.without_logins("connection " * 20_000)
+    causes.redact("\n".join(["secret" * 1500] * 60))
     causes.redact("x" * 200_000 + " " + "ab-" * 50_000 + "token" + " " * 50_000)
     assert time.monotonic() - began < 2
 
@@ -383,6 +412,56 @@ class TestLooking:
         QApplication.processEvents()
         app.asked[0][1](cause("Something old"))
         assert app.attention.current.cause == ""
+
+    @pytest.mark.parametrize("answered", [True, False])
+    def test_what_was_found_before_it_broke(self, app, answered):
+        finder = app.assistant.finder
+        finder.look('container:grafana')
+        if answered:
+            app.asked[0][1](cause("It runs fine."))
+        app.update_ui(stopped())
+        QApplication.processEvents()
+        if not answered:
+            app.asked[0][1](cause("It runs fine."))       # Too late: about before
+        assert "ended with code 1" in app.asked[1][0] and finder.state('container:grafana').busy
+        app.asked[1][1](cause("No room."))
+        assert app.attention.current.cause == "No room."
+        app.update_ui(snapshot())
+        assert finder.state('container:grafana') is None
+
+    @pytest.mark.parametrize("early", [True, False])
+    def test_a_website_someone_asked_about_already(self, app, early):
+        since = time.time() - 200
+        down = {'name': "Blog", 'url': "https://x.example", 'up': False, 'ms': 5, 'why': "x", 'since': since}
+        app.update_ui(snapshot(sites=[down]))
+        app.assistant.finder.look('site:Blog')
+        if early:
+            app.asked[0][1](cause("The proxy stopped."))
+        down['since'] = since = since - 200         # Now it counts as a problem
+        app.assistant.finder._found['site:Blog'].at = since
+        app.update_ui(snapshot(sites=[down]))
+        if not early:
+            app.asked[0][1](cause("The proxy stopped."))
+        assert app.attention.current.cause == "The proxy stopped." and len(app.asked) == 1
+
+    def test_two_that_end_together(self, app, qtbot):
+        app.config.set_nested('assistant', 'orders', value=[{'id': n, 'name': f"Busy {n}", 'read': "cpu", 'when': "over 5", 'for': "0"} for n in (1, 2)])
+        app.update_ui(snapshot())
+        for n in (1, 2):
+            app.assistant.finder.look(f'order:{n}')
+            app.asked[-1][1](cause())
+        app.config.set_nested('assistant', 'orders', value=[])
+        with qtbot.captureExceptions() as wrong:
+            app.update_ui(snapshot())
+        assert app.assistant.finder.found() == [] and not wrong
+
+    def test_an_order_that_became_private(self, app, monkeypatch):
+        app.config.set_nested('assistant', 'orders', value=[{'id': 1, 'name': "Zzz", 'read': "cpu", 'when': "over 5", 'for': "0"}])
+        finder = app.assistant.finder
+        finder.look('temp'), finder.look('order:1')
+        monkeypatch.setattr(app, 'is_secret', lambda _order: True)
+        app.asked[0][1](cause())
+        assert len(app.asked) == 1 and not finder._found['order:1'].busy
 
     def test_the_file_without_an_agent(self, app, monkeypatch):
         app.agent, waiting = None, []
@@ -608,6 +687,17 @@ class TestCommands:
         waiting[0]()
         told = app.commands.run(words)
         assert "out of space" in told['text'] and told['text'].startswith("<shown>") and not app.asked
+
+    def test_the_facts_of_earlier(self, app, db, monkeypatch):
+        monkeypatch.setattr(app, 'db', db)
+        day = datetime.now() - timedelta(days=1)
+        ago = (datetime.now() - day.replace(hour=15, minute=0)).total_seconds() / 60
+        fill(db, 'process_history', "process_name, cpu_percent, memory_percent", (ago, "handbrake", 300, 1))
+        ask = lambda *words: app.commands.run(["why", "facts", "cpu", *words])
+        assert "handbrake" in ask("yesterday", "15:00")['text'] and "handbrake" in ask(str(day.date()), "15:00")['text']
+        assert "handbrake" not in ask()['text']
+        for wrong in (("25:00",), ("2020-01-01", "15:00"), (str(date.today() + timedelta(days=1)), "15:00"), ("2027-99-01", "15:00")):
+            assert not ask(*wrong)['ok'], wrong
 
     def test_names_with_spaces_and_unknown_ones(self, app):
         app.update_ui(snapshot(sites=[{'name': "My blog", 'url': "https://x.example", 'up': True, 'ms': 5, 'why': "", 'since': 0}]))

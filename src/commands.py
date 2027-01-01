@@ -13,6 +13,7 @@ import time
 from collections import deque, namedtuple
 from contextlib import suppress
 from dataclasses import asdict
+from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QTimer
 
@@ -128,7 +129,7 @@ class Commands:
             ('change', "forget <number>", "Forget one of those", self._forget),
             ('read', "remarks", "What the dashboard points out, and what it keeps quiet about", self._remarks),
             ('read', "why", "Causes that were found, and what one can ask about", self._why),
-            ('read', "why facts <about...>", "What may explain it: programs, containers, logs and folders around that time", self._why_facts),
+            ('read', "why facts <about...> [[day] time]", "What may explain it: programs, containers, logs and folders around that time", self._why_facts),
             ('change', "why look <about...>", "Let the AI agent look for the cause of something, and show it on the screen", self._why_look),
             ('change', "mute <kind> [on|off]", "No longer point something out; “mute disk off” for after all", self._mute),
             ('change', "briefing", "Show the morning briefing now", self._briefing),
@@ -851,6 +852,26 @@ class Commands:
         """About an order that an agent may not know of."""
         return any(f"order:{o.id}" == key and self._app.is_secret(o) for o in self._app.standing_orders())
 
+    @staticmethod
+    def _moment(words: tuple[str, ...]) -> tuple[tuple[str, ...], float | None]:
+        """A time at the end, with maybe a day before it, taken off."""
+        if len(words) < 2 or not re.fullmatch(r"\d{1,2}:\d{2}", words[-1]):
+            return words, None
+        rest, now, day = words[:-1], datetime.now(), None
+        if len(rest) > 1 and rest[-1].lower() in ('today', 'yesterday'):
+            day, rest = now.date() - timedelta(days=rest[-1].lower() == 'yesterday'), rest[:-1]
+        try:
+            if len(rest) > 1 and re.fullmatch(r"\d{4}-\d\d-\d\d", rest[-1]):
+                day, rest = date.fromisoformat(rest[-1]), rest[:-1]
+            at = datetime.combine(day or now.date(), datetime.strptime(words[-1], "%H:%M").time())
+        except ValueError:
+            raise Refused("That is no time. Give it like this: 15:00, yesterday 15:00 or 2027-01-31 15:00.") from None
+        if not day and at > now:
+            at -= timedelta(days=1)
+        if at > now or now - at > timedelta(days=3):
+            raise Refused("Choose a moment in the last three days: programs are kept no longer.")
+        return rest, at.timestamp()
+
     def _why(self):
         found = [f for f in self._app.assistant.finder.found() if not self._private(f.key)]
         rows = [{'about': f.key, 'busy': f.busy, 'cause': f.cause, 'sure': f.sure} for f in found]
@@ -871,8 +892,9 @@ class Commands:
         return key
 
     def _why_facts(self, *words):
+        words, at = self._moment(words)
         key = self._why_about(words)
-        text = self._app.assistant.finder.facts(key)
+        text = self._app.assistant.finder.facts(key, at)
         if text == "":
             raise Refused(f"There is nothing to look into under “{key[:40]}”. {self._askable()}")
         return (fenced(text), {'facts': text}) if text else ("This is being gathered. Give the same command again in a few seconds.", None)

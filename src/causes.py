@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 LONGEST_ITEM, LONGEST_LOG, LONGEST_FILE, LONGEST_CAUSE = 3000, 6000, 16000, 300        # Characters
 MOST_ITEMS, MOST_PICKED, MOST_LINES = 30, 3, 15
 LOG_LINES = 60
+LONGEST_LINE = 500      # Strangers can have a web server write lines without end, and those take a search for passwords minutes
 DAY = 86400
 UNREAD = "(could not be read)"
 FIGURES = {'cpu': "The processor was very busy", 'ram': "The memory was nearly full", 'temp': "The processor was running hot"}
@@ -156,7 +157,7 @@ class _Shelf:
         self.folders = {m: Item(f"The folders that grew on {m}", lambda m=m: _folders(db, m)) for m in mounts}
         names = [c['name'] for c in data.get('containers') or [] if c.get('name')]
         self.memory = {n: Item(f"The memory of {n} for each day", lambda n=n: _memory_days(db, n)) for n in names}
-        self.logs = {n: Item(f"The end of the log of {n}", lambda n=n: without_logins(w.docker.get_container_logs(n, tail=LOG_LINES)), True) for n in names}
+        self.logs = {n: Item(f"The end of the log of {n}", lambda n=n: without_logins(w.docker.get_container_logs(n, tail=LOG_LINES), VISITOR), True) for n in names}
         watched = [n for n in data.get('services') or {} if n != 'database']
         self.journals = {n: Item(f"The end of the log of {n} (a system service)", lambda n=n: without_logins(w.net.service_log(n, LOG_LINES)), True) for n in watched}
         self._rest = [self.programs, self.containers, self.figures, Item("The busiest programs at the same time the day before", lambda: _programs(db, before)),
@@ -251,8 +252,16 @@ def _ordered(number: str, at: float, world: World, shelf: _Shelf) -> Case | None
 
 
 # ------------------------------------------------------------------------------------ the file
+def _shorter(line: str) -> str:
+    if len(line) <= LONGEST_LINE + 1:
+        return line
+    # A password in an address is known by the @ behind it, which may be gone now
+    return re.sub(r"(://[^\s/:@]*:)[^\s/@]*$", r"\1***", line[:LONGEST_LINE]) + "…"
+
+
 def redact(log: str) -> str:
     """A log without what looks like a password or a key: it goes to the company that runs the agent."""
+    log = "\n".join(map(_shorter, log.split("\n")))
     log = re.sub(r"(?i)(?<![a-z0-9_.-])([a-z0-9_.-]*(?:passw(?:or)?d|passwd|pwd|secret|token|api[_-]?key|authorization|credential)[a-z0-9_.-]*[\"']?\s*[=:]\s*)"
                  r"(?:(?:bearer|basic)\s+)?[\"']?[^\s\"',;&]+", r"\1***", log)
     return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1***@", log)
@@ -262,9 +271,15 @@ LOGIN = re.compile(r"(?i)\b(accepted|failed) \S+ for |invalid user|session (open
                    r"(connection|disconnected|disconnect|postponed|maximum).* (from|by|for) |user=")
 
 
-def without_logins(log) -> str:
-    """A log without the lines about who logged in from where."""
-    return "\n".join(line for line in str(log or "").splitlines() if not LOGIN.search(line))
+# In a container a login that fails is often the cause: a program that can't get into its database
+VISITOR = re.compile(r"(?i)\b(accepted|failed) (password|publickey|none|keyboard-interactive\S*) for |\bsession (opened|closed) for user ")
+
+
+def without_logins(log, what: re.Pattern = LOGIN) -> str:
+    """A log without the lines about who logged in from where, and how many those were."""
+    lines = [_shorter(line) for line in str(log or "").splitlines()]
+    kept = [line for line in lines if not what.search(line)]
+    return "\n".join([*([f"({len(lines) - len(kept)} lines about logins are left out)"] if len(kept) < len(lines) else []), *kept])
 
 
 def gather(items: list[Item]) -> list[tuple[str, str]]:
