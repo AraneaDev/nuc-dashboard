@@ -20,7 +20,7 @@ Sometimes there is a button for what helps, such as starting a container. Nothin
 
 For real problems, at most five times a day:
 
-- A container or a service that stopped
+- A container or a service that stopped. Containers of a build or a job, and those that are thrown away after their work, don't count
 - A website that has been down for five minutes
 - A disk, other than the system disk, that is nearly full
 - An [order](../customize/orders.md) that you asked to hear aloud
