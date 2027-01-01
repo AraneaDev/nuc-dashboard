@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.2.1...v1.3.0) (2027-01-01)
+
+
+### Features
+
+* a first start in six steps ([#40](https://github.com/AraneaDev/nuc-dashboard/issues/40)) ([fd46d5b](https://github.com/AraneaDev/nuc-dashboard/commit/fd46d5b6f750182c8b96ea1872922970309ad585))
+* choose on the screen what the dashboard may do ([#41](https://github.com/AraneaDev/nuc-dashboard/issues/41)) ([d01017d](https://github.com/AraneaDev/nuc-dashboard/commit/d01017d8643f0416977747fa58d36558da167e17))
+* make a backup and move to another machine ([#43](https://github.com/AraneaDev/nuc-dashboard/issues/43)) ([cada395](https://github.com/AraneaDev/nuc-dashboard/commit/cada3955639c8af5150806a8d8b29631bca683ca))
+* report a problem without anything private in it ([#44](https://github.com/AraneaDev/nuc-dashboard/issues/44)) ([6f3cc9a](https://github.com/AraneaDev/nuc-dashboard/commit/6f3cc9a25737a3156558d18d9bc494f7a2e83117))
+
+
+### Fixes
+
+* a command at the door always gets an answer ([#45](https://github.com/AraneaDev/nuc-dashboard/issues/45)) ([ebe997b](https://github.com/AraneaDev/nuc-dashboard/commit/ebe997b67b35c9737e057466f6e0cb1ea8cb3ab2))
+
 ## [1.2.1](https://github.com/AraneaDev/nuc-dashboard/compare/v1.2.0...v1.2.1) (2027-01-01)
 
 
