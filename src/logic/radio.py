@@ -7,6 +7,7 @@ import re
 
 import requests
 
+from theme import HIGHLIGHT, TEXT
 from version import VERSION
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,7 @@ SHORT = {"Radio Veronica": "Veronica", "BNR Nieuwsradio": "BNR", "BBC World Serv
          "NPO Klassiek": "Klassiek", "Groove Salad": "Groove", "Radio Paradise": "Paradise", "Indie Pop Rocks": "Indie Pop",
          "Deep Space One": "Deep Space", "Sonic Universe": "Sonic"}
 # Stations without a usable logo: short name, paper, ink
-LETTERS = {"Radio Paradise": ("RP", "#1d3d33", "#edf3f6"), "NPR": ("npr", "#1d2a4d", "#ffffff"), "FIP": ("fip", "#e2007a", "#ffffff"),
+LETTERS = {"Radio Paradise": ("RP", HIGHLIGHT, TEXT), "NPR": ("npr", "#1d2a4d", "#ffffff"), "FIP": ("fip", "#e2007a", "#ffffff"),
            "FIP Jazz": ("fip jazz", "#7a2d8f", "#ffffff"), "Swiss Classic": ("SC", "#8f1d1d", "#ffffff"),
            "BNR Nieuwsradio": ("BNR", "#ffd200", "#111111"), "Arrow Classic Rock": ("ARROW", "#c8102e", "#ffffff")}
 
@@ -145,4 +146,4 @@ def content_type(url: str) -> str:
 
 def letters(name: str) -> tuple[str, str, str]:
     """What stands in for a logo: a few letters, the tile's colour and the ink."""
-    return LETTERS.get(name) or ("".join(w[0] for w in name.split()[:3]).upper(), "#1d3d33", "#edf3f6")
+    return LETTERS.get(name) or ("".join(w[0] for w in name.split()[:3]).upper(), HIGHLIGHT, TEXT)

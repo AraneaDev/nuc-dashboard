@@ -7,7 +7,7 @@ The dashboard itself is under the [MIT licence](LICENSE). It comes with, or uses
 |------|------|---------|
 | Inter (`src/assets/fonts/Inter-*`) | The Inter Project Authors | [SIL Open Font License 1.1](src/assets/fonts/Inter-OFL.txt) |
 | JetBrains Mono (`src/assets/fonts/JetBrainsMono-*`) | The JetBrains Mono Project Authors | [SIL Open Font License 1.1](src/assets/fonts/JetBrainsMono-OFL.txt) |
-| The wallpaper, the spider and the look | [aranea-desktop](https://github.com/AraneaDev/aranea-desktop) | MIT |
+| The wallpapers, the spider and the look | [aranea-desktop](https://github.com/AraneaDev/aranea-desktop) | MIT |
 
 ## Installed next to it
 `install.sh` fetches these from PyPI; they aren't part of this repository. PyQt6 is under the GPL 3 (or a commercial licence): who passes

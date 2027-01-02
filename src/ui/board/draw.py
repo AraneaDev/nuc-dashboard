@@ -13,6 +13,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, QVariantAnimation
 from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import QAbstractButton, QFrame, QPushButton, QSizePolicy, QWidget
 
+from look import Look
 from theme import (
     ALERT,
     ALERT_LOW,
@@ -87,9 +88,9 @@ def draw_text(p: QPainter, area: QRectF, text: str, color, right: bool = False) 
     return p.fontMetrics().horizontalAdvance(text)
 
 
-def cut_path(rect: QRectF, cut: float = SMALL_CUT) -> QPainterPath:
+def cut_path(rect: QRectF, cut: float = SMALL_CUT, look: Look | None = None) -> QPainterPath:
     """The shape of everything Aranea draws: a rectangle without its top left and bottom right corner, or with the corners someone chose."""
-    c, shapes = corner_size(rect, cut), LOOK.shapes
+    c, shapes = corner_size(rect, cut, look), (look or LOOK).shapes
     left, top, right, foot = rect.left(), rect.top(), rect.right(), rect.bottom()
     path = QPainterPath(QPointF(left if shapes[0] == 'square' else left + c, top))
     # Clockwise: where each corner lies, where it begins and ends, and the angle a round one begins at
@@ -110,9 +111,9 @@ def cut_path(rect: QRectF, cut: float = SMALL_CUT) -> QPainterPath:
     return path
 
 
-def corner_size(rect: QRectF, cut: float) -> float:
+def corner_size(rect: QRectF, cut: float, look: Look | None = None) -> float:
     """How much really goes off a corner: as large as someone wants them, and never more than fits."""
-    return max(0.0, min(cut * LOOK.size, rect.width() / 2, rect.height() / 2))
+    return max(0.0, min(cut * (look or LOOK).size, rect.width() / 2, rect.height() / 2))
 
 
 def lit_part(rect: QRectF, cut: float) -> tuple[float, float]:

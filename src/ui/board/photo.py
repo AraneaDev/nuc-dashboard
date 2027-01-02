@@ -3,20 +3,23 @@ A photo that fills its place. Files are read on a side thread, scaled down to wh
 """
 
 import contextlib
+import os
 import threading
 import time
 
 from PyQt6.QtCore import QBuffer, QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QImageReader, QPainter, QPolygonF
+from PyQt6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QPainter, QPolygonF
 from PyQt6.QtWidgets import QSizePolicy
 
-from theme import FONT, LIGHT, SURFACE, px
+import look
+from theme import BG_DEEP, FONT, LIGHT, SURFACE, px
 
-from .draw import alpha
+from .draw import alpha, draw_text, text_font
 from .kit import Drawing
 
-HOW_TO_ADD = ("No photos yet. Send them from the phone app: open a page with this widget and tap it. "
-              "Or put pictures in ~/.nuc-dashboard/photos.")
+OURS = {name: os.path.join(look.OURS, f"{name}.jpg") for name in look.BACKGROUNDS if name not in (*look.PAINTED, look.USUAL)}
+OURS[look.USUAL] = os.path.join(os.path.dirname(look.OURS), "img", f"{look.USUAL}.jpg")       # Shown until there are photos
+ADD_YOURS = "Tap to add your own photos"
 
 
 def photo_now(keys, seconds: int, now: float | None = None) -> str | None:
@@ -59,17 +62,26 @@ class PhotoFace(Drawing):
 
     def __init__(self, cover: bool = True, parent=None):
         super().__init__(parent)
-        self._cover, self._path, self._image, self._message = cover, "", QImage(), ""
+        self._cover, self._path, self._image, self._message, self._line = cover, "", QImage(), "", ""
         self._asked = None         # The last read; one that was slower doesn't count
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.arrived.connect(self._take)
 
-    def show_photo(self, path: str):
-        """The old one stays until the new one is there."""
+    def show_photo(self, path: str, line: str = "", at_once: bool = False):
+        """The old one stays until the new one is there. line: a few words at the foot of it.
+
+        at_once is for a picture of ours that is drawn a single time, such as in a preview.
+        """
+        if line != self._line:
+            self._line = line
+            self.redraw()
         if path == self._path:
             return
         self._path, self._message = path, ""
-        self._load()
+        if at_once:
+            self._take(path, read_photo(path, self.size(), self._cover))
+        else:
+            self._load()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -131,3 +143,11 @@ class PhotoFace(Drawing):
             shown = QRectF(0, 0, w * scale, h * scale)
             shown.moveCenter(area.center())
             p.drawImage(shown, self._image)
+        if self._line:
+            foot = QRectF(0, area.height() - 64, area.width(), 64)
+            shade = QLinearGradient(foot.topLeft(), foot.bottomLeft())
+            shade.setColorAt(0, alpha(BG_DEEP, 0))
+            shade.setColorAt(1, alpha(BG_DEEP, 0.85))
+            p.fillRect(foot, shade)
+            p.setFont(text_font(px(20)))
+            draw_text(p, foot.adjusted(16, 16, -16, 0), self._line, LIGHT)

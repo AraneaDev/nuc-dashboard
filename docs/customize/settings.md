@@ -39,7 +39,7 @@ Remove every line to get the standard list back.
 
 ## Photos
 
-Put pictures in `~/.nuc-dashboard/photos`, or send them from a phone. To see them, add the page [Photos](own-pages.md#make-one) in **Arrange**, or put the Photos widget on a page of your own. They show one after the other.
+Put pictures in `~/.nuc-dashboard/photos`, or send them from a phone. To see them, add the page [Photos](own-pages.md#make-one) in **Arrange**, or put the Photos widget on a page of your own. They show one after the other. Until there is one, you see the [backgrounds](look.md#backgrounds-to-choose-from) that come with the dashboard.
 
 ## The file behind it
 

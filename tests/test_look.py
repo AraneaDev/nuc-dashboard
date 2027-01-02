@@ -150,7 +150,7 @@ class TestEverywhere:
         """One that is written out somewhere else wouldn't change along."""
         known = {c for colors in look.FAMILY.values() for c in colors}
         marks = known | {", ".join(str(v) for v in look.rgb(c)) for c in known}
-        allowed = {'look.py', 'backdrop.py', 'calendars.py', 'radio.py'}       # Calendars keep their colours, stations those of their logos
+        allowed = {'look.py', 'backdrop.py', 'calendars.py', 'scenes.py'}       # Calendars keep their colours; two draw in a look that is given
         for folder, _, files in os.walk(os.path.join(ROOT, 'src')):
             for name in files:
                 if name.endswith('.py') and name not in allowed | {'theme.py'}:

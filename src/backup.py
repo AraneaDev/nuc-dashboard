@@ -275,7 +275,7 @@ def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home
             hidden[name], contents[name], stripped = data, plain, True
     if not key:
         left_out += [*(SECRET[name] for name in hidden if SECRET.get(name)), *([LOGINS] if stripped else [])]
-    left_out += ["the picture behind the pages"] if look.read(os.path.join(home, 'look.json')).background else []
+    left_out += ["the picture behind the pages"] if look.read(os.path.join(home, 'look.json')).own else []
     photos, more = _photos(home)
     left_out += [f"{more} photos from phones"] if more else []
     about = {'format': FORMAT, 'version': version, 'made': now, 'left_out': left_out, 'sealed': bool(key), 'stripped': stripped}

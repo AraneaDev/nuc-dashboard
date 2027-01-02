@@ -1381,7 +1381,7 @@ class DashboardApp(QMainWindow):
         if self._wrong_waits:
             self._tell_wrong()
         data = {**data, 'desk': self.desk.snapshot(),
-                'photos': {'files': self.photos.all(), 'seconds': value_of(self.config, 'photos.seconds')}}
+                'photos': {'files': self.photos.all(), 'ready': self.photos.ready, 'seconds': value_of(self.config, 'photos.seconds')}}
         data.update(self.assistant.extras(data))
         # Store data for slide change updates
         first, self._last_data = self._last_data is None, data

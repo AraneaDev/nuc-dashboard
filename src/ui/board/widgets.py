@@ -42,7 +42,7 @@ from .kit import (
 )
 from .markets import change_text, change_tone
 from .news import fit_lines
-from .photo import HOW_TO_ADD, PhotoFace, photo_now
+from .photo import ADD_YOURS, OURS, PhotoFace, photo_now
 from .status import assess, verdict
 from .usage import UsageBars
 
@@ -516,8 +516,8 @@ class PhotoPart(Part):
         self._key = photo_now(photos['files'], photos['seconds'])
         if self._key:
             self.face.show_photo(photos['files'][self._key])
-        else:
-            self.face.show_message(HOW_TO_ADD)
+        elif photos.get('ready', True):       # Not before the folder was looked at, or ours would flash by
+            self.face.show_photo(OURS[photo_now(OURS, photos['seconds'])], ADD_YOURS, at_once=not self.isVisible())
 
     def behind(self):
         return 'photo', self._key

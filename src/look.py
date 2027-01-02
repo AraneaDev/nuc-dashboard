@@ -47,6 +47,13 @@ SIGNATURE = re.compile(r"polygon\((?P<off>[^;{}]+?) 0, 100% 0, 100% (?P<rest>[^;
 LIT = "left: var(--c); right: 0;"       # There, the line along the top of a sheet
 LARGEST = 64_000        # Bytes of look.json
 STANDARD = "/assets/img/black-signal.jpg"
+USUAL = "black-signal"
+# What comes with the dashboard, by the name for look.json: pictures of Aranea Desktop, and ones that are painted (ui/board/scenes.py)
+PAINTED = {'plates': "Plates", 'contours': "Contours", 'aurora': "Aurora", 'web': "Web"}
+BACKGROUNDS = {USUAL: "Black Signal", 'neural-deck': "Neural Deck", 'silent-vault': "Silent Vault", 'deep-current': "Deep Current",
+               'polar-freight': "Polar Freight", 'echo-basin': "Echo Basin", 'glass-tide': "Glass Tide", 'vector-garden': "Vector Garden",
+               'quiet-singularity': "Quiet Singularity", 'ghost-weaver': "Ghost Weaver", **PAINTED}
+OURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "backgrounds")
 PICTURES = (b"\xff\xd8\xff", b"\x89PNG\r\n", b"RIFF")
 
 
@@ -94,7 +101,7 @@ class Look:
     """How everything looks. Without a file it is the usual one."""
 
     chosen: dict[str, str] = field(default_factory=dict)        # One of FAMILY, and its colour
-    background: str = ""            # The path of a picture, or nothing for the usual one
+    background: str = ""            # The path of a picture, one of PAINTED, or nothing for the usual one
     dim: float = 0.0                # How much darker than it has to be
     corners: dict[str, str] = field(default_factory=dict)       # One of CORNERS, and its shape
     size: float = 1.0               # Of the corners
@@ -122,6 +129,11 @@ class Look:
         return (not self.background and not self.dim and self.size == 1 and self.shapes == tuple(CORNERS.values())
                 and all(BASE[name] == color for name, color in self.chosen.items()))
 
+    @property
+    def own(self) -> bool:
+        """Whether the background is somebody's own picture."""
+        return bool(self.background) and self.background not in PAINTED and os.path.dirname(self.background) != OURS
+
     @cached_property
     def shapes(self) -> tuple[str, ...]:
         """What each corner looks like, clockwise from the top left."""
@@ -143,7 +155,8 @@ class Look:
             changed = os.stat(self.background).st_mtime_ns if self.background else 0
         except OSError:
             changed = 0
-        return hashlib.sha256(repr((self.background, changed, self.dim, self.of("#3bff9e"), self.of("#050d0a"))).encode()).hexdigest()[:12]
+        return hashlib.sha256(repr((self.background, changed, self.dim, self.of("#3bff9e"), self.of("#050d0a"),
+                                    self.of("#7a5cff"), self.shapes, self.size)).encode()).hexdigest()[:12]
 
     def paint(self, text: str) -> str:
         """A drawing or stylesheet with each of our colours as it has become."""
@@ -209,8 +222,10 @@ def _color(name: str, value) -> str:
     return color
 
 
-def _picture(name, folder: str) -> str:
-    """The path of a picture in the dashboard's own folder. Only there: a drive that is off would hold up the start."""
+def read_picture(name, folder: str = ".") -> str:
+    """One of ours by its name, or the path of a picture in the dashboard's own folder. Only there: a drive that is off would hold up the start."""
+    if isinstance(name, str) and name in BACKGROUNDS:
+        return "" if name == USUAL else name if name in PAINTED else os.path.join(OURS, f"{name}.jpg")
     if not isinstance(name, str) or not name or os.path.basename(name) != name or name in ('.', '..'):
         raise ValueError(f"background has to be the name of a picture in {folder}, without a path.")
     path = os.path.join(folder, name)
@@ -218,7 +233,7 @@ def _picture(name, folder: str) -> str:
         raise ValueError(f"The background {_shown(name)} is a link. Copy the picture itself to {folder}.")
     try:
         if not os.path.isfile(path):
-            raise ValueError(f"The background {_shown(name)} isn't in {folder}.")
+            raise ValueError(f"The background {_shown(name)} isn't in {folder}, and isn't the name of one that comes with the dashboard. “nucdash look” lists those.")
         with open(path, 'rb') as f:
             if not f.read(12).startswith(PICTURES):
                 raise ValueError(f"The background {_shown(name)} isn't a JPEG, PNG or WebP picture.")
@@ -276,7 +291,7 @@ def read(path: str | None = None) -> Look:
         wrong.append("colors has to hold names and colours between { and }.")
     if told.get('background') is not None:
         try:
-            background = _picture(told['background'], os.path.dirname(path))
+            background = read_picture(told['background'], os.path.dirname(path))
         except ValueError as e:
             wrong.append(str(e))
     if type(told.get('dim', 0)) in (int, float) and 0 <= told.get('dim', 0) <= MOST_DIM:
@@ -320,13 +335,16 @@ def main(words: list[str]) -> int:
         return 1
     found = read()
     print(FILE if os.path.exists(FILE) else "Everything looks as it comes. To change it: nucdash look new")
-    print(f"\n{'background':<12}{os.path.basename(found.background) or 'the usual picture'}")
+    print(f"\n{'background':<12}{os.path.basename(found.background) if found.own else os.path.splitext(os.path.basename(found.background))[0] or USUAL}")
     for name, words_for in WORDS.items():
         print(f"{name:<12}{found.of(BASE[name])}  {words_for}")
     print()
     for name, shape in zip(CORNERS, found.shapes, strict=True):
         print(f"{name:<14}{shape}")
     print(f"{'size':<14}{found.size:g}  of all corners")
+    print("\nBackgrounds to choose from, by name or with a picture of your own:")
+    print(f"  pictures  {', '.join(name for name in BACKGROUNDS if name not in PAINTED)}")
+    print(f"  painted in your colours  {', '.join(PAINTED)}")
     for line in found.wrong:
         print(f"\nNot used: {line}")
     return 1 if found.wrong else 0
