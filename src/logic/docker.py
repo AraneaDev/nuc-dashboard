@@ -71,7 +71,7 @@ class DockerManager:
             seen = [(c['Id'], c.get('State'), c.get('Names'), c.get('Image')) for c in self.client.api.containers(all=True)]
             if seen == self._seen and not include_stats:
                 return self._known
-            containers = self.client.containers.list(all=True)
+            containers = self.client.containers.list(all=True, ignore_removed=True)     # One can go between the two questions
             running = [c for c in containers if c.status == "running"]
             if include_stats:
                 with ThreadPoolExecutor(max_workers=8) as pool:

@@ -187,6 +187,20 @@ class TestEverywhere:
         assert shown.returncode == 1 and "accent" in shown.stdout
         assert nucdash('now').returncode == 1
 
+    def test_only_a_paired_phone_gets_the_background(self, tmp_path):
+        """It may be a photo of their own."""
+        from api_server import PhoneApp
+        from bridge import RemoteBridge
+        from pairing import PairingManager
+        from tests.test_pairing import call
+        bridge = RemoteBridge()
+        bridge.pairing = PairingManager(str(tmp_path / 'devices.json'))
+        app = PhoneApp(bridge).app
+        assert call(app, 'GET', '/api/background')[0] == 401
+        cookie = bridge.pairing.confirm(*bridge.pairing.start("Phone"))
+        status, _, body = call(app, 'GET', '/api/background', cookie=cookie)
+        assert status == 200 and body.startswith(b"\xff\xd8\xff")
+
     def test_the_signs_of_the_weather_too(self, home):
         home(colors={'accent': "#ffb000"})
         code = ("from PyQt6.QtWidgets import QApplication\napp = QApplication([])\nfrom PyQt6.QtGui import QColor\nfrom ui.board.kit import WeatherIcon\n"

@@ -173,7 +173,7 @@ class LineChart(Drawing):
         fm = p.fontMetrics()
 
         all_vals = [v for s, _, _ in self._series for v in s if v is not None]
-        top_val = self._y_max if self._y_max else max([self._y_least, *all_vals])
+        top_val = self._y_max or max([self._y_least, *all_vals])
         step = _nice_step(top_val or 1)
         top_val = step * math.ceil((top_val or 1) / step)
 

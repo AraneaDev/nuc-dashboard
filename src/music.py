@@ -401,7 +401,7 @@ class Library(QObject):
 
     def browse(self, place) -> Listing:
         """What stands there. An unknown or empty place gives an empty list."""
-        kind, *names = place if place else ("",)
+        kind, *names = place or ("",)
         if kind == 'artists':
             return Listing(('artists',), "Artists", counted(len(self.bands), "artist"), [self._band_row(b) for b in self.bands])
         if kind == 'albums':
@@ -441,7 +441,7 @@ class Library(QObject):
 
     def queue(self, place, song: int = 0, shuffle: bool = False) -> tuple[list[int], int]:
         """What plays, and where it begins: everything at a place, or from this song in it."""
-        kind, *names = place if place else ("",)
+        kind, *names = place or ("",)
         if song and kind not in ('album', 'shelf'):     # Among everything found, the rest of its own album is meant
             chosen = self.song(song)
             if not chosen:

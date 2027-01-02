@@ -164,7 +164,7 @@ class TestTrouble:
 class TestVolume:
     def test_it_is_kept(self, here, tmp_path):
         assert here.now().volume == 50 and here.player.level == 50
-        here.change_volume(HERE, 20)
+        here.set_volume(HERE, 70)
         assert here.now().volume == 70 and here.player.level == 70
         here.close()
         assert json.loads((tmp_path / "speaker.json").read_text()) == {'volume': 70}

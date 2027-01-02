@@ -9,13 +9,16 @@ The speaker of this machine itself (speaker.py) stands in the same list.
 """
 
 import logging
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
+import psutil
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from away import Away
 from device import Device
 from logic.radio import LOGOS, content_type
 from speaker import HERE, Speaker
@@ -64,6 +67,11 @@ class _Listener:
             self.hub.failed.emit("The device couldn't play that")
 
 
+def _home_addresses() -> list[str]:
+    """Where to look for devices: every address of this machine but the one of the tunnel, which has only phones behind it and refuses the question."""
+    return [a.address for found in psutil.net_if_addrs().values() for a in found if a.family == socket.AF_INET and not Away.covers(a.address)]
+
+
 class CastHub(QObject):
     """Finds the devices, follows what they do and tells them what to do. Every command returns at once."""
 
@@ -104,7 +112,7 @@ class CastHub(QObject):
         try:
             import zeroconf
             from pychromecast.discovery import CastBrowser, SimpleCastListener
-            self._zeroconf = zeroconf.Zeroconf()
+            self._zeroconf = zeroconf.Zeroconf(interfaces=_home_addresses() or zeroconf.InterfaceChoice.All)
             self._browser = CastBrowser(SimpleCastListener(self._found, None, self._found), self._zeroconf)
             self._browser.start_discovery()
             zeroconf.ServiceBrowser(self._zeroconf, TV_SERVICE, handlers=[self._tv_found])
@@ -227,13 +235,6 @@ class CastHub(QObject):
         self._turns[key] = self._turns.get(key, 0) + 1  # Gives up a start as well
         self._set(key, starting="")
         self._do(key, lambda c: c.quit_app(), "stop")
-
-    def change_volume(self, key: str, by: int):
-        """by: how much louder, or quieter below zero."""
-        device = self._devices.get(key)
-        if not device:
-            return
-        self.set_volume(key, device.volume + by)
 
     def set_volume(self, key: str, level: int):
         """level: 0 to 100."""
