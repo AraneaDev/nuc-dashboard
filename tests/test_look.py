@@ -627,5 +627,3 @@ class TestLessWork:
         app._woken()
         qtbot.wait(50)
         assert page.isVisible() and page._timer.isActive() and app.stack.currentWidget() is page
-        app.darken()
-        app.close()
