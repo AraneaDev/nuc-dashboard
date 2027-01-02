@@ -11,7 +11,6 @@ from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QWidget
 from logic.radio import LOGOS, SHORT, letters
 from speaker import HERE
 from theme import BG_DEEP, LIGHT, SHEET
-from ui.sorting import SortGrid
 from ui.utils import clear_layout, hbox, vbox
 
 from .controls import Artwork, SignButton, Tab, VolumeBar
@@ -19,6 +18,7 @@ from .draw import EmptyState, alpha
 from .kit import SIDE, ElidedLabel, lbl
 from .news import Pictures
 from .shelves import Shelves
+from .sorting import SortGrid
 from .tvpanel import TvPanel
 
 COLUMNS = 5

@@ -145,7 +145,6 @@ src/
     ├── gestures.py      # TouchRouter: decides what each drag moves
     ├── pager.py         # Pager: the pages, following the finger
     ├── scrolling.py     # Kinetic: scrolling with a flick
-    ├── sorting.py       # SortGrid: hold and carry to another place
     ├── shade.py         # The shade under the top edge
     ├── chat.py          # ChatPanel: the assistant, on the right half of the screen
     ├── keyboard.py      # Keyboard and number pad
@@ -284,7 +283,7 @@ attributes: `owns_drag = True` (volume bar, arrow ring, keyboard) keeps drags to
 long press. On News only the words open a story, so the photo is free to swipe on.
 
 ### Arranging
-`SortGrid` holds things that can be carried elsewhere: containers, stations, quotes, pages and the figures on Home.
+`SortGrid` (`board/sorting.py`) holds things that can be carried elsewhere: containers, stations, quotes, pages and the figures on Home.
 
 The phone turns through them in the same order (`shown` in its state).
 

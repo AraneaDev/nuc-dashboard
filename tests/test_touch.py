@@ -15,10 +15,10 @@ from ui.base import TouchDialog
 from ui.board import AI, CALENDAR, CONTAINERS, HOME, LOGS, MARKETS, NETWORK, NEWS, REMOTE, SYSTEM
 from ui.board.home import USUAL_FIGURES, chosen_figures, short_rate
 from ui.board.nav import BACK, GROUP
+from ui.board.sorting import SortGrid
 from ui.layers import open_slabs
 from ui.lock import PinDialog
 from ui.scrolling import Kinetic
-from ui.sorting import SortGrid
 
 from .app import SPEAKER, Finger, make_app, put_devices, snapshot
 

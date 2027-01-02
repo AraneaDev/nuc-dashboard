@@ -7,12 +7,12 @@ the list in your own order.
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
-from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
 from wording import fmt_bytes
 
 from .draw import EmptyState
 from .kit import SIDE, BoardRow, Dot, TouchScroll, lbl, set_tone
+from .sorting import SortGrid
 
 
 class _ContainerRow(BoardRow):

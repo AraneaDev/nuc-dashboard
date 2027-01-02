@@ -9,12 +9,12 @@ from PyQt6.QtWidgets import QWidget
 from logic.coins import MOST, RATE, USUAL, histories, quotes
 from logic.coins import name as name_of
 from theme import TOUCH
-from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
 from wording import fmt_ago, fmt_price, stale_note
 
 from .charts import Sparkline
 from .kit import SIDE, BoardRow, ClockFace, lbl, set_tone
+from .sorting import SortGrid
 
 TODAY, HALF_YEAR = "today", "in 6 months"         # What the change covers: of a coin, of the euro
 
