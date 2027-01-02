@@ -489,7 +489,7 @@ class TestTheYes:
         assert "Nothing" in run(app, "order", "allow", "1", mark([BACKUP_ASK]))['text']
 
     def test_changed_while_the_question_was_open(self, app, monkeypatch):
-        monkeypatch.setattr('commands.mark', lambda _asks: "same")
+        monkeypatch.setattr('commands.watching.mark', lambda _asks: "same")
         add(app, BACKUP)
         words = ["order", "allow", "1", "same"]
         shown = app.commands.to_read(words)

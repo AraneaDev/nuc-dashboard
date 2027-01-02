@@ -311,7 +311,7 @@ class TestCommandsOnAView:
 
     def test_a_yes_is_for_what_was_shown(self, made, monkeypatch):
         """Also when two commands would have the same mark."""
-        monkeypatch.setattr('commands.mark', lambda asks: "same")
+        monkeypatch.setattr('commands.descriptions.mark', lambda asks: "same")
         ask = next(m for m in self.ask(made, "same") if m.role == 'ask')
         made.commands.run(["view", "change", "backup", json.dumps({**BACKUP, "blocks": [{"type": "text", "command": "id"}]})])
         made.chat.answer(ask.id, True)
