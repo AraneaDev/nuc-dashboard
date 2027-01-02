@@ -8,7 +8,7 @@ from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from music import OTHER, Listing, Row, letter_of
+from songs import OTHER, Listing, Row, letter_of
 from theme import FAINT, LIGHT, MINT, TEXT, TOUCH, px
 
 from .controls import SignButton, Tab

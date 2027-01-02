@@ -133,7 +133,7 @@ class TestOrders:
         assert not any("asked me to watch" in w.text() for w in BriefingDialog(app.assistant._brief(), "", app).findChildren(QLabel))
 
     def test_a_long_word_stays_on_the_sheet(self, app):
-        from attention import Remark
+        from remarks import Remark
         sheet = RemarkDialog(Remark("order:1", "W" * 60, "Now " + "x" * 200, tone='warn'), False, app)
         sheet.open()
         QApplication.processEvents()

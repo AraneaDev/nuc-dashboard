@@ -15,7 +15,6 @@ from PyQt6.QtWidgets import QAbstractButton, QWidget
 import theme
 from agents import look
 from approved import Approvals, Ask
-from attention import Remark
 from backup import Found as Backup
 from backups import STUCK
 from calendars import CalendarBook
@@ -30,6 +29,7 @@ from orders import Orders
 from orders import read as read_orders
 from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook, Refused
 from photos import Photos
+from remarks import Remark
 from rotation import Rotation
 from ui.alerts import AlertOverlay, Notices, is_urgent
 from ui.board import (

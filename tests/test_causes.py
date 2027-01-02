@@ -589,7 +589,7 @@ def header(dialog) -> str:
 class TestOnTheScreen:
     @pytest.fixture
     def sheet(self, app):
-        from attention import Remark
+        from remarks import Remark
         from ui.dialogs import RemarkDialog
 
         def make(key='container:paperless', at=None, **more):

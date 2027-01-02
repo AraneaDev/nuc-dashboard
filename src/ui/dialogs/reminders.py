@@ -5,6 +5,7 @@ The sheets for reminders: the list, a new one, and how much later.
 import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from datetime import time as clock
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
@@ -150,7 +151,7 @@ class ReminderDialog(TouchDialog):
 
     @property
     def _at(self) -> float:
-        return datetime.combine(self.day.day, datetime.min.time()).replace(hour=self.hour.value(), minute=self.minute.value()).timestamp()
+        return datetime.combine(self.day.day, clock(self.hour.value(), self.minute.value())).timestamp()
 
     def _look(self, *_):
         now, at, every = time.time(), self._at, self._every[self.often.checkedId()]

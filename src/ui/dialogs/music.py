@@ -8,8 +8,8 @@ from collections.abc import Callable
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from logic.shelves import MOST_SHELVES, shelf_line
-from music import Row
 from options import value_of
+from songs import Row
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton

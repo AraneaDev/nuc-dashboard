@@ -494,17 +494,12 @@ class DashboardApp(QMainWindow):
         self.stack.blockSignals(True)
         for widget in there.values():
             self.stack.removeWidget(widget)
-        self._own_pages = {}
-        for key, page in wanted.items():
-            widget = there.pop(key, None)
-            if widget is None or widget.page != page:
-                if widget:
-                    widget.deleteLater()
-                widget = self._own_page(page)
-            self._own_pages[key] = widget
+        self._own_pages = {key: there[key] if key in there and there[key].page == page else self._own_page(page) for key, page in wanted.items()}
+        for key, widget in there.items():
+            if self._own_pages.get(key) is not widget:
+                widget.deleteLater()
+        for widget in self._own_pages.values():
             self.stack.addWidget(widget)
-        for widget in there.values():
-            widget.deleteLater()
         self.pages[built_in:] = self._own_pages.values()
         for number in [n for n in self._page_data if n >= built_in]:
             del self._page_data[number]

@@ -32,7 +32,7 @@ from calendars import (
 from pagebook import Refused
 from photos import Photos
 from theme import TOUCH
-from ui.board.calendar import ChosenFace, DaysFace, Legend, MonthFace, TodayFace, away_words, bars_of, next_one, weeks_of, when_words
+from ui.board.calendar_faces import ChosenFace, DaysFace, Legend, MonthFace, TodayFace, away_words, bars_of, next_one, weeks_of, when_words
 from ui.board.photo import photo_for_phone, photo_now, read_photo
 from ui.dialogs import CalendarDialog, CalendarsDialog, PhotoDialog
 
@@ -388,8 +388,9 @@ class TestPage:
 
     def test_today_large(self, qapp, monkeypatch):
         """Few appointments get their place and two lines; many get shorter, and what is over goes."""
-        monkeypatch.setattr('ui.board.calendar.time', SimpleNamespace(time=lambda: self.NOW))
-        monkeypatch.setattr('ui.board.calendar.date', type('Day', (date,), {'today': classmethod(lambda cls: date(2026, 12, 29))}))
+        monkeypatch.setattr('ui.board.calendar_faces.time', SimpleNamespace(time=lambda: self.NOW))
+        for where in ('calendar', 'calendar_faces'):
+            monkeypatch.setattr(f'ui.board.{where}.date', type('Day', (date,), {'today': classmethod(lambda cls: date(2026, 12, 29))}))
         face, long = TodayFace(), "A review of the plans for the coming year with everyone"
         face.resize(564, 530)
 
@@ -433,7 +434,8 @@ class TestPage:
 
     def test_only_days_with_something(self, qapp, monkeypatch):
         """Empty days are left out, and what goes on for days shows once, where it begins."""
-        monkeypatch.setattr('ui.board.calendar.date', type('Day', (date,), {'today': classmethod(lambda cls: date(2026, 12, 29))}))
+        for where in ('calendar', 'calendar_faces'):
+            monkeypatch.setattr(f'ui.board.{where}.date', type('Day', (date,), {'today': classmethod(lambda cls: date(2026, 12, 29))}))
         face, midnight = DaysFace(), date(2026, 12, 30)
         face.resize(564, 618)
 

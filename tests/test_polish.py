@@ -13,10 +13,10 @@ from PyQt6.QtWidgets import QLabel, QLineEdit, QSpinBox, QWidget
 
 import briefing
 import theme
-from attention import Remark
 from config import ConfigManager
 from logic.network import _range
 from photos import Photos
+from remarks import Remark
 from styles import board_theme
 from tests.app import make_app, snapshot
 from theme import MINT

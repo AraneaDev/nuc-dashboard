@@ -481,8 +481,8 @@ class Studio:
         """Why a container stopped."""
         if not self._wants('cause'):
             return
-        from attention import Remark
         from finder import Found
+        from remarks import Remark
         from ui.dialogs import RemarkDialog
         window, key = self.window, 'container:jellyfin'
         finder = window.assistant.finder
