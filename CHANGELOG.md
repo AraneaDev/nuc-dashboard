@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/AraneaDev/nuc-dashboard/compare/v1.7.0...v1.7.1) (2027-01-02)
+
+
+### Refactoring
+
+* smaller files by subject, and one place for what stood in several ([#57](https://github.com/AraneaDev/nuc-dashboard/issues/57)) ([6c1f59b](https://github.com/AraneaDev/nuc-dashboard/commit/6c1f59b680314d202b5eaf3dc1bff9aa7df0a8ec))
+
 ## [1.7.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.6.0...v1.7.0) (2027-01-02)
 
 
