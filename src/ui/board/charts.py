@@ -6,7 +6,7 @@ import math
 import re
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
 from theme import FONT, MINT, MUTED, TEXT, px
@@ -32,20 +32,28 @@ def _short(labels: list[str]) -> list[str]:
     return labels if any("." in label for label in bare) else bare
 
 
+LINE_PIECE, FILL_PIECE = 4, 12       # Points at a time
+
+
 def draw_line(p: QPainter, points: list, pen: QPen):
     """A long line in short pieces: Qt needs several times longer for the whole of it at once."""
     p.setPen(pen)
-    for i in range(0, len(points) - 1, 12):
-        p.drawPolyline(QPolygonF(points[i:i + 13]))
+    for i in range(0, len(points) - 1, LINE_PIECE):
+        p.drawPolyline(QPolygonF(points[i:i + LINE_PIECE + 1]))
 
 
-def fill_under(p: QPainter, area: QPainterPath, color, strength: float, top: float, bottom: float):
-    """The fading colour between a line and the foot of its chart."""
+def fill_under(p: QPainter, points: list, color, strength: float, top: float, bottom: float):
+    """The fading colour between a line and the foot of its chart. In strips, for the same reason as a line."""
     fade = QLinearGradient(0, top, 0, bottom)
     fade.setColorAt(0, alpha(color, strength))
     fade.setColorAt(1, alpha(color, 0))
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)  # The line covers its edge
-    p.fillPath(area, fade)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(fade)
+    for i in range(0, len(points) - 1, FILL_PIECE):
+        strip = points[i:i + FILL_PIECE + 1]
+        p.drawPolygon(QPolygonF([*strip, QPointF(strip[-1].x(), bottom), QPointF(strip[0].x(), bottom)]))
+    p.setBrush(Qt.BrushStyle.NoBrush)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
 
@@ -113,15 +121,8 @@ class Sparkline(Drawing):
         pad = 6
         n = len(vals) - 1
         pts = [QPointF(i / n * w, pad + (1 - (v - lo) / span) * (h - 2 * pad)) for i, v in enumerate(vals)]
-        path = QPainterPath(pts[0])
-        for pt in pts[1:]:
-            path.lineTo(pt)
         if self._fill:
-            area = QPainterPath(path)
-            area.lineTo(w, h)
-            area.lineTo(0, h)
-            area.closeSubpath()
-            fill_under(p, area, self._color or MINT, 0.18, 0, h)
+            fill_under(p, pts, self._color or MINT, 0.18, 0, h)
         ink = QBrush(self._color) if self._color else QBrush(edge_gradient(0, w))
         draw_line(p, pts, QPen(ink, 3, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
         # Mark the latest value
@@ -209,27 +210,20 @@ class LineChart(Drawing):
             if len(values) < 2:
                 continue
             n = len(values) - 1
-            runs, area, start, last = [], QPainterPath(), None, None
-            for i, val in enumerate([*values, None]):
-                if val is None:  # A gap: the dashboard wasn't recording
-                    if start is not None and last.x() > start:
-                        area.lineTo(last.x(), plot.bottom())
-                        area.lineTo(start, plot.bottom())
-                        area.closeSubpath()
-                    start = None
+            runs, gap = [], True
+            for i, val in enumerate(values):
+                if val is None:  # The dashboard wasn't recording
+                    gap = True
                     continue
                 pt = QPointF(plot.left() + i / n * plot.width(),
                              plot.bottom() - min(val, top_val) / top_val * plot.height())
-                if start is None:
-                    start = pt.x()
-                    runs.append([pt])
-                    area.moveTo(pt)
-                else:
-                    runs[-1].append(pt)
-                    area.lineTo(pt)
-                last = pt
+                if gap:
+                    runs.append([])
+                runs[-1].append(pt)
+                gap = False
             if filled:
-                fill_under(p, area, color, 0.22, plot.top(), plot.bottom())
+                for run in runs:
+                    fill_under(p, run, color, 0.22, plot.top(), plot.bottom())
             pen = QPen(color, 3, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin)
             for run in runs:
                 draw_line(p, run, pen)
