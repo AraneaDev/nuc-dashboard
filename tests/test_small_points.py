@@ -212,10 +212,12 @@ class TestHowLong:
             box.orders = Orders(box.path, lambda: box.now)
             assert not box.look(70)
 
-    def test_the_window_keeps_it_when_it_closes(self, app):
+    def test_the_window_keeps_it_when_it_closes(self, app, monkeypatch):
+        from PyQt6.QtGui import QCloseEvent
         seen = []
         app.orders.close = lambda: seen.append(1)
-        app.close()
+        monkeypatch.setattr('main.QTimer.singleShot', lambda *_: None)      # It would end Qt for all tests after this one
+        app.closeEvent(QCloseEvent())
         assert seen
 
 
