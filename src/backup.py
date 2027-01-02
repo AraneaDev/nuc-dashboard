@@ -157,7 +157,7 @@ def _shaped(name: str, data: bytes) -> bytes:
 
 
 OPEN = {'config.json': "settings and pages", 'reminders.json': "reminders", 'desk.json': "the note", 'memory.json': "what the assistant remembers",
-        'attention.json': "what you don't want to hear about", 'look.json': "colours"}
+        'attention.json': "what you don't want to hear about", 'look.json': "colours and corners"}
 PAIRS = (('certs/cert.pem', 'certs/key.pem'), ('ca/ca.crt', 'ca/ca.key'), ('tv-cert.pem', 'tv-key.pem'))
 SECRET = {'calendars.json': "calendars", 'devices.json': "paired phones", 'pin.json': "the PIN", 'certs/cert.pem': "the phone app's certificate",
           'certs/key.pem': "", 'ca/ca.crt': "", 'ca/ca.key': "", 'ca/ca.srl': "", 'tv-cert.pem': "the pairing with TVs", 'tv-key.pem': ""}

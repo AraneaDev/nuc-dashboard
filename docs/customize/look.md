@@ -1,4 +1,4 @@
-# Background and colours
+# Background, colours and corners
 
 One file decides how the dashboard looks: `~/.nuc-dashboard/look.json`. It isn't there until you make it, and without it everything looks as it comes.
 
@@ -6,7 +6,7 @@ One file decides how the dashboard looks: `~/.nuc-dashboard/look.json`. It isn't
 
 ## Change it
 
-1. Make the file, with the colours as they are now:
+1. Make the file, with the colours and corners as they are now:
 
    ```bash
    cd ~/nuc-dashboard
@@ -69,6 +69,29 @@ dashboard says so when it starts, and `scripts/nucdash look` names each one.
 
 Calendars keep the colours you gave them, and stations those of their logos.
 
+## The corners
+
+Buttons and sheets come with the top left and bottom right corner cut off. Each corner can be `cut`, `round` or `square`:
+
+![The same sheet with four kinds of corners: all round, the other two cut, all square, and round and cut in turn](../images/corners.webp)
+
+```json
+{
+  "corners": {
+    "top_left": "round",
+    "top_right": "round",
+    "bottom_right": "round",
+    "bottom_left": "round",
+    "size": 1.2
+  }
+}
+```
+
+A corner you leave out stays as it comes. `size` makes all of them smaller or larger, from 0.5 to 1.5; those of a sheet are always larger than those of a button.
+
+They count for everything you press and everything that slides over the pages, also on phones. Two things differ: fields you type in on the screen can have
+round corners, but not cut ones, and the ring of the TV remote stays round.
+
 ## Back to how it was
 
-Remove `~/.nuc-dashboard/look.json` and restart the dashboard. A [backup](../help/backup.md) holds your colours and the name of the picture, but not the picture itself.
+Remove `~/.nuc-dashboard/look.json` and restart the dashboard. A [backup](../help/backup.md) holds your colours, your corners and the name of the picture, but not the picture itself.

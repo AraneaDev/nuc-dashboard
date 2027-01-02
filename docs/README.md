@@ -22,7 +22,7 @@ Each page answers one question. The [project README](../README.md) is the short 
 ## Make it yours
 
 - [Settings](customize/settings.md): what is on each tab of the Settings sheet
-- [Background and colours](customize/look.md): a picture of your own behind the pages, and other colours
+- [Background, colours and corners](customize/look.md): a picture of your own behind the pages, other colours, and round or square corners
 - [Your own pages](customize/own-pages.md): widgets, layouts, the order of the pages and how long each one stays
 - [Pages the assistant designs](customize/views.md): describe a page with figures, charts and buttons, and have it made
 - [What it watches for you](customize/orders.md): ask once, and hear it when it happens

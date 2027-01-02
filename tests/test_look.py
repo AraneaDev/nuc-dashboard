@@ -384,7 +384,7 @@ class TestOddFiles:
         (tmp_path / 'home').mkdir()
         (tmp_path / 'home' / 'config.json').write_text("{}")
         (tmp_path / 'home' / 'look.json').write_text("[" * 60_000)
-        assert "colours, as they can't be read" in make(str(tmp_path / 'out'), "1.0", None, str(tmp_path / 'home'))[1]
+        assert "colours and corners, as they can't be read" in make(str(tmp_path / 'out'), "1.0", None, str(tmp_path / 'home'))[1]
 
     def test_four_tall_photos_stay_unpacked(self, qtbot):
         """Each pushed out the one that was needed next, so the photo faded onto itself."""

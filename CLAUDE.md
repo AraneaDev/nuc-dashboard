@@ -112,7 +112,7 @@ src/
 │   └── external.py      # InfoManager (weather, crypto, FX; news through news.py)
 ├── config.py            # ConfigManager: config.json, one for the whole program
 ├── database.py          # DatabaseManager: SQLite, its tables and how long each keeps its rows
-├── look.py              # Somebody's own background and colours, out of look.json, without Qt
+├── look.py              # Somebody's own background, colours and corners, out of look.json, without Qt
 ├── styles.py            # QSS stylesheet (board_theme())
 ├── theme.py             # Colours, fonts, corner radius, touch size, text size (px())
 ├── services/
@@ -160,7 +160,7 @@ panels. Inter everywhere; JetBrains Mono only for logs, addresses, commands, rea
 
 Everything you press and everything that slides over the pages is "Straylight", the language of that desktop theme
 (its `docs/develop/visual-language.md`): green glass with the top left and bottom right corner cut, a mint outline, a
-top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM // Processes`. No round corners.
+top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM // Processes`. No round corners, unless someone asks for them in `look.json`.
 
 | Page | Module | Content |
 |------|--------|---------|
@@ -198,11 +198,14 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
 - `status.assess()` turns a DataWorker snapshot into the findings on Home and in the bar.
 - The phone app (`src/ui/templates/mobile.html`) mirrors the tokens in its `:root`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
 
-### Somebody's own colours
+### Somebody's own colours and corners
 `look.py` reads `~/.nuc-dashboard/look.json` once, when `theme.py` is imported; a change needs a restart. Seven colours can be chosen and the others follow: `look.FAMILY` lists every colour
 of ours under the one it belongs to, also those that only the phone uses. So never write a colour of ours in another file: take it from `theme.py` (`rgba()` for a stylesheet), and put a new one in `FAMILY`
 (tests check both, also for `mobile.html`, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
 until it can be read. A picture lies in `~/.nuc-dashboard` itself, as a drive that is off would hold up the start; `backdrop.artwork` darkens a bright one. Phones get it at `/api/background`, so only paired ones.
+
+Each corner can be cut, round or square (`look.CORNERS`), one set for all. `draw.cut_path` is the only place that knows the shape: draw anything with corners through it or `plate`, and a line along the top between `lit_part`.
+In `mobile.html` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
 
 ### News
 `logic/news.py` reads 17 feeds (world, tech and AI only) side by side and keeps the 8 best per topic: recent, with
@@ -578,6 +581,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_report.py`: Made-up private words in every place a report looks at, broken files, the terminal without our packages, the sheet and the message
 - `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
 - `test_look.py`: Somebody's own colours and background, on the screen, the phone and the command line
+- `test_corners.py`: Corners of somebody's own, in the drawing, on the phone, in fields and in a backup
 - `test_small_points.py`: Small things that once went wrong or said too little, in orders, looking for causes and groups
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
