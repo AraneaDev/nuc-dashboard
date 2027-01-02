@@ -60,6 +60,8 @@ src/
 ├── upgrade.py           # Bringing settings along from before 1.0
 ├── checkup.py           # What this machine offers, for the first start and `nucdash checkup`
 ├── files.py             # ~/.nuc-dashboard: kept() and write_private() (0600, swapped in whole)
+├── refusal.py           # Refused: saying no in words for people
+├── pagelist.py          # The built-in pages, and the layouts, widgets and ready-made pages people can choose from
 ├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
 ├── views.py             # Views: checking a page described in JSON, giving its blocks a place
@@ -93,7 +95,8 @@ src/
 ├── moments.py           # Times in words: reading “tomorrow 8:00” and writing it, and when something comes round again
 ├── wording.py           # Figures and states in words, for the screen and the phones
 ├── assistant.py         # Assistant: reminders, remarks, the briefing and the dark screen, tied to the window
-├── attention.py         # The rules for what is worth pointing out, and what people don't want to hear
+├── remarks.py           # The rules for what is worth pointing out: each gives a Remark
+├── attention.py         # Attention: which of those show, how often, and what people don't want to hear
 ├── briefing.py          # What the morning briefing says
 ├── causes.py            # What may explain a problem: the file for an agent, the list it may pick from, and reading its answer
 ├── finder.py            # Finder: gathers that, asks at most twice, and keeps what was found
@@ -103,6 +106,8 @@ src/
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
 ├── device.py            # Device: what the Media page knows of a TV or speaker
 ├── speaker.py           # Speaker: radio and people's own music on this machine's own output, in CastHub's list as `here`
+├── songs.py             # Song, and what a path and a file tell about it
+├── covers.py            # Covers: the pictures of that music, kept small
 ├── music.py             # Library: people's own music, its index and what stands where in it
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
 ├── lines.py             # What the voice says in the same words each time
@@ -151,7 +156,7 @@ src/
     ├── alerts.py        # AlertOverlay (toasts, in turn) and Notices (past ones)
     ├── board/           # The ten pages and their parts (see below)
     ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
-    └── templates/       # Phone app: mobile.html, sw.js, manifest.json
+    └── templates/       # Phone app: mobile.html, sw.js, manifest.json; phone/ has the style and the scripts of that page, by subject
 install.sh               # Installs, updates and removes the service; piped from the internet it fetches the program first
 scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
@@ -187,16 +192,16 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 6 News | `news.py` | One story at a time over its full-screen photo, 30 s each, with the next three to tap |
 | 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`). Only when opened |
 | 8 AI | `own.py` | What is left of the AI agents' limits, the server and a clock: a page of widgets that can't be changed |
-| 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
+| 9 Calendar | `calendar.py`, painted in `calendar_faces.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
 
-Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagebook.SHEETS` keeps its name for
+Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagelist.SHEETS` keeps its name for
 `page open controls`, messages and spoken words, so no page or group can be called that. `Sheets.controls` does what got a yes, after the PIN for power.
 
 People can add up to eight pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
-widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
+widgets and layouts are listed in `pagelist.py`. In the pager they come after the built-in ones, whose numbers never
 change. `DashboardApp._place_own_pages` rebuilds them when the page book says something else. A new widget is a `Part` that
 fits every place of every layout (`test_every_widget_in_every_place`); a tap opens what is behind it, holding it swaps it.
-`pagebook.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
+`pagelist.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
 
 - `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
   `EmptyState`, `text_font`, `draw_text`), `board/signs.py` the signs, `board/controls.py` `SignButton` and `Tile`; `board/kit.py` adds
@@ -207,23 +212,24 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
   (`draw.typeset`); `text()` stays as it was. On the phone only figures get `tabular-nums`, for the same reason.
 - `styles.board_theme()` sets the type scale through `QLabel[role=...]`. Reading text is at least 20 px, and pages
   keep a `SIDE` margin. `FAINT` is too dim for reading text.
+- Layouts come from `ui.utils.hbox()` and `vbox()` (the space between, the widget they fill, the edges), text of more lines from `lbl(wrap=True)`.
 - Set button heights through `button()`, not with `min-height` in QSS, which overrides them.
 - Pages have loading, empty and stale states: `EmptyState`, and `stale_note()` when a source hasn't
   answered for a while.
 - Fonts (OFL) are bundled in `src/assets/fonts/` and loaded by `main.load_fonts()`.
 - `status.assess()` turns a DataWorker snapshot into the findings on Home and in the bar.
-- The phone app (`src/ui/templates/mobile.html`) mirrors the tokens in its `:root`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
+- The phone app (`src/ui/templates/`) mirrors the tokens in the `:root` of `phone/style.css`. `mobile.html` puts the parts together on the server, so a phone still gets one page; tests read it with `phone_page()` of `tests/app.py`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
 
 ### Somebody's own colours and corners
 `look.py` reads `~/.nuc-dashboard/look.json` once, when `theme.py` is imported; a change needs a restart. Seven colours can be chosen and the others follow: `look.FAMILY` lists every colour
 of ours under the one it belongs to, also those that only the phone uses. So never write a colour of ours in another file: take it from `theme.py` (`rgba()` for a stylesheet), and put a new one in `FAMILY`
-(tests check both, also for `mobile.html`, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
+(tests check both, also for the phone's page, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
 until it can be read. A picture lies in `~/.nuc-dashboard` itself, as a drive that is off would hold up the start; `backdrop.artwork` darkens a bright one. Phones get it at `/api/background`, so only paired ones.
 What comes with the dashboard is in `look.BACKGROUNDS`: the usual picture, the only one shared with Aranea Desktop on purpose, and `PAINTED` ones, which `board/scenes.py` draws in the chosen colours and corners.
 They keep dark at the left and where Home has words (`_quiet`), and take less than 0.3 s. The Photos widget shows them until there are photos.
 
 Each corner can be cut, round or square (`look.CORNERS`), one set for all. `draw.cut_path` is the only place that knows the shape: draw anything with corners through it or `plate`, and a line along the top between `lit_part`.
-In `mobile.html` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
+In `phone/style.css` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
 
 ### News
 `logic/news.py` reads 17 feeds (world, tech and AI only) side by side and keeps the 8 best per topic: recent, with
@@ -441,7 +447,7 @@ it also says yes to what still asks for a password. Tests never run `sudo`; `scr
 ### Other people's machines
 Nothing may be taken for granted: `permissions.look`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
 find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
-`SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question, which gets everything through `Offers` and never knows the window.
+`SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question (`setup_steps.py`), which gets everything through `Offers` and never knows the window.
 What someone chooses counts at once. `ui.setup` is the step they are at, `ui.welcomed` that it is over; a new step fits the sheet in both text sizes. Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`
 rather than a unit or a number of degrees. Coins go through `logic/coins.py`, never by a fixed name. No name, address or place of our own in the code.
 
