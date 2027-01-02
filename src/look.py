@@ -48,12 +48,12 @@ LIT = "left: var(--c); right: 0;"       # There, the line along the top of a she
 LARGEST = 64_000        # Bytes of look.json
 STANDARD = "/assets/img/black-signal.jpg"
 USUAL = "black-signal"
-# What comes with the dashboard, by the name for look.json: pictures of Aranea Desktop, and ones that are painted (ui/board/scenes.py)
-PAINTED = {'plates': "Plates", 'contours': "Contours", 'aurora': "Aurora", 'web': "Web"}
-BACKGROUNDS = {USUAL: "Black Signal", 'neural-deck': "Neural Deck", 'silent-vault': "Silent Vault", 'deep-current': "Deep Current",
-               'polar-freight': "Polar Freight", 'echo-basin': "Echo Basin", 'glass-tide': "Glass Tide", 'vector-garden': "Vector Garden",
-               'quiet-singularity': "Quiet Singularity", 'ghost-weaver': "Ghost Weaver", **PAINTED}
-OURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "backgrounds")
+# The others that come with it are painted for this screen (ui/board/scenes.py), by the name for look.json
+PAINTED = {'plates': "panes of glass with your corners", 'contours': "the lines of a map", 'aurora': "northern lights over hills",
+           'web': "a spider web with drops", 'circuit': "a chip and its traces, which bend like your corners", 'racks': "cabinets full of servers",
+           'horizon': "a plain with a low sun", 'pulse': "measurements, line behind line", 'skyline': "a city at night by the water",
+           'orbits': "rings around a planet"}
+BACKGROUNDS = {USUAL: "a monolith in a desert", **PAINTED}
 PICTURES = (b"\xff\xd8\xff", b"\x89PNG\r\n", b"RIFF")
 
 
@@ -132,7 +132,7 @@ class Look:
     @property
     def own(self) -> bool:
         """Whether the background is somebody's own picture."""
-        return bool(self.background) and self.background not in PAINTED and os.path.dirname(self.background) != OURS
+        return bool(self.background) and self.background not in PAINTED
 
     @cached_property
     def shapes(self) -> tuple[str, ...]:
@@ -225,7 +225,7 @@ def _color(name: str, value) -> str:
 def read_picture(name, folder: str = ".") -> str:
     """One of ours by its name, or the path of a picture in the dashboard's own folder. Only there: a drive that is off would hold up the start."""
     if isinstance(name, str) and name in BACKGROUNDS:
-        return "" if name == USUAL else name if name in PAINTED else os.path.join(OURS, f"{name}.jpg")
+        return "" if name == USUAL else name
     if not isinstance(name, str) or not name or os.path.basename(name) != name or name in ('.', '..'):
         raise ValueError(f"background has to be the name of a picture in {folder}, without a path.")
     path = os.path.join(folder, name)
@@ -335,7 +335,7 @@ def main(words: list[str]) -> int:
         return 1
     found = read()
     print(FILE if os.path.exists(FILE) else "Everything looks as it comes. To change it: nucdash look new")
-    print(f"\n{'background':<12}{os.path.basename(found.background) if found.own else os.path.splitext(os.path.basename(found.background))[0] or USUAL}")
+    print(f"\n{'background':<12}{os.path.basename(found.background) or USUAL}")
     for name, words_for in WORDS.items():
         print(f"{name:<12}{found.of(BASE[name])}  {words_for}")
     print()
@@ -343,8 +343,8 @@ def main(words: list[str]) -> int:
         print(f"{name:<14}{shape}")
     print(f"{'size':<14}{found.size:g}  of all corners")
     print("\nBackgrounds to choose from, by name or with a picture of your own:")
-    print(f"  pictures  {', '.join(name for name in BACKGROUNDS if name not in PAINTED)}")
-    print(f"  painted in your colours  {', '.join(PAINTED)}")
+    for name, words_for in BACKGROUNDS.items():
+        print(f"  {name:<14}{words_for}")
     for line in found.wrong:
         print(f"\nNot used: {line}")
     return 1 if found.wrong else 0

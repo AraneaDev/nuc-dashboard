@@ -3,7 +3,6 @@ A photo that fills its place. Files are read on a side thread, scaled down to wh
 """
 
 import contextlib
-import os
 import threading
 import time
 
@@ -11,14 +10,13 @@ from PyQt6.QtCore import QBuffer, QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QPainter, QPolygonF
 from PyQt6.QtWidgets import QSizePolicy
 
-import look
-from theme import BG_DEEP, FONT, LIGHT, SURFACE, px
+from look import PAINTED
+from theme import BG_DEEP, FONT, LIGHT, LOOK, SURFACE, px
 
+from . import scenes
 from .draw import alpha, draw_text, text_font
 from .kit import Drawing
 
-OURS = {name: os.path.join(look.OURS, f"{name}.jpg") for name in look.BACKGROUNDS if name not in (*look.PAINTED, look.USUAL)}
-OURS[look.USUAL] = os.path.join(os.path.dirname(look.OURS), "img", f"{look.USUAL}.jpg")       # Shown until there are photos
 ADD_YOURS = "Tap to add your own photos"
 
 
@@ -29,7 +27,9 @@ def photo_now(keys, seconds: int, now: float | None = None) -> str | None:
 
 
 def read_photo(path: str, size: QSize, cover: bool) -> QImage:
-    """Turned the right way up, and no larger than needed."""
+    """Turned the right way up, and no larger than needed. Instead of a path it can be the name of a background that is painted."""
+    if path in PAINTED:
+        return scenes.paint(path, LOOK, size, quiet=False)
     reader = QImageReader(path)
     reader.setAutoTransform(True)
     full = reader.size()

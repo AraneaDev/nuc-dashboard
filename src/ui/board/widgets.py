@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 from logic.coins import MOST, RATE, quotes
 from logic.coins import name as name_of
+from look import PAINTED
 from pagebook import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
 
@@ -42,7 +43,7 @@ from .kit import (
 )
 from .markets import change_text, change_tone
 from .news import fit_lines
-from .photo import ADD_YOURS, OURS, PhotoFace, photo_now
+from .photo import ADD_YOURS, PhotoFace, photo_now
 from .status import assess, verdict
 from .usage import UsageBars
 
@@ -517,7 +518,7 @@ class PhotoPart(Part):
         if self._key:
             self.face.show_photo(photos['files'][self._key])
         elif photos.get('ready', True):       # Not before the folder was looked at, or ours would flash by
-            self.face.show_photo(OURS[photo_now(OURS, photos['seconds'])], ADD_YOURS, at_once=not self.isVisible())
+            self.face.show_photo(photo_now(PAINTED, photos['seconds']), ADD_YOURS, at_once=not self.isVisible())
 
     def behind(self):
         return 'photo', self._key

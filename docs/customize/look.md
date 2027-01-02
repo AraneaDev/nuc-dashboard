@@ -33,7 +33,7 @@ Phones follow when you open the app again.
 
 ## Backgrounds to choose from
 
-Fourteen come with the dashboard. Put the name of one in the file:
+Eleven come with the dashboard. Put the name of one in the file:
 
 ```json
 {
@@ -41,27 +41,24 @@ Fourteen come with the dashboard. Put the name of one in the file:
 }
 ```
 
-![The fourteen backgrounds with their names, as dark as they are behind the pages](../images/backgrounds.webp)
+![The eleven backgrounds with their names, as dark as they are behind the pages](../images/backgrounds.webp)
 
 | Name | What you see |
 | --- | --- |
-| `black-signal` | The usual one: a monolith in a desert |
-| `neural-deck` | A control room at night |
-| `silent-vault` | An archive under the ground |
-| `deep-current` | A city under water |
-| `polar-freight` | A ship in the ice |
-| `echo-basin` | Radio dishes by a salt lake |
-| `glass-tide` | A cave with a lit sea |
-| `vector-garden` | Wind turbines over dark hills |
-| `quiet-singularity` | An experiment in a dark hall |
-| `ghost-weaver` | The Aranea spider in a rock |
-| `plates` | Painted: panes of glass with your corners |
-| `contours` | Painted: the lines of a map |
-| `aurora` | Painted: northern lights over hills |
-| `web` | Painted: a spider web with drops |
+| `black-signal` | A monolith in a desert |
+| `plates` | Panes of glass with your corners |
+| `contours` | The lines of a map |
+| `aurora` | Northern lights over hills |
+| `web` | A spider web with drops |
+| `circuit` | A chip and its traces, which bend like your corners |
+| `racks` | Cabinets full of servers |
+| `horizon` | A plain with a low sun |
+| `pulse` | Measurements, line behind line |
+| `skyline` | A city at night by the water |
+| `orbits` | Rings around a planet |
 
-The painted ones are drawn in your `accent` and `second` colour, so they go with everything, and `plates` also takes your [corners](#the-corners). The pictures come from
-[Aranea Desktop](https://github.com/AraneaDev/aranea-desktop) and take on the hue of another `accent`. All of them are as dark as it takes to read text on them.
+`black-signal` is the usual one, a picture of [Aranea Desktop](https://github.com/AraneaDev/aranea-desktop). The dashboard paints the others itself, for this screen: in your `accent` and
+`second` colour, and quiet where Home has its words. In `plates`, `circuit`, `racks` and `skyline` you also see your [corners](#the-corners). All of them are as dark as it takes to read text on them.
 
 ## A picture of your own
 
@@ -221,15 +218,15 @@ The cut on the other two corners.
 }
 ```
 
-### Deep water
+### Night city
 
 Round and cut in turn.
 
-![Deep water: Home and the Settings sheet](../images/style-deep-water.webp)
+![Night city: Home and the Settings sheet](../images/style-night-city.webp)
 
 ```json
 {
-  "background": "deep-current",
+  "background": "skyline",
   "colors": {
     "accent": "#4fe3d6",
     "second": "#4a8cff"
@@ -243,15 +240,15 @@ Round and cut in turn.
 }
 ```
 
-### Spider
+### Circuit
 
-The usual colours and corners, with another picture.
+The usual colours and corners, with another background.
 
-![Spider: Home and the Settings sheet](../images/style-spider.webp)
+![Circuit: Home and the Settings sheet](../images/style-circuit.webp)
 
 ```json
 {
-  "background": "ghost-weaver"
+  "background": "circuit"
 }
 ```
 
