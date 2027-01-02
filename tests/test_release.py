@@ -24,9 +24,9 @@ from pagebook import Refused
 from services.external_data import ExternalDataService
 from tests.app import make_app, snapshot
 from ui.board.markets import MarketsPage
-from ui.board.wording import freezing, wind_text
 from ui.dialogs import AgentsDialog, PlaceDialog, SettingsDialog, StationDialog
 from upgrade import bring_along
+from wording import freezing, wind_text
 
 OSLO = {'name': "Oslo", 'where': "Oslo, Norway", 'latitude': 59.9127, 'longitude': 10.7461}
 

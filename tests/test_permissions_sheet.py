@@ -13,7 +13,7 @@ import theme
 from permissions import NotAllowed, SomebodysOwn, State
 from styles import board_theme
 from tests.app import make_app
-from ui import PermissionsDialog
+from ui.dialogs import PermissionsDialog
 from ui.keyboard import LETTERS, MORE, SIGNS, Keyboard
 
 MANY = tuple(f"a-service-of-mine-{i}" for i in range(12))

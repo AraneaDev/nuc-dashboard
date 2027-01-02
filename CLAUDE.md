@@ -89,7 +89,9 @@ src/
 ├── photos.py            # The pictures in ~/.nuc-dashboard/photos
 ├── night.py             # When the screen goes dark (NightWatch)
 ├── screen_remote.py     # ScreenRemote: the phone as a remote control for the screen, and sharing to it
-├── reminders.py         # Reminders: reading times in words, repeating, appointments ahead
+├── reminders.py         # Reminders: keeping them, being due, appointments ahead
+├── moments.py           # Times in words: reading “tomorrow 8:00” and writing it, and when something comes round again
+├── wording.py           # Figures and states in words, for the screen and the phones
 ├── assistant.py         # Assistant: reminders, remarks, the briefing and the dark screen, tied to the window
 ├── attention.py         # The rules for what is worth pointing out, and what people don't want to hear
 ├── briefing.py          # What the morning briefing says
@@ -197,9 +199,9 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
 `pagebook.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
 
 - `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
-  `EmptyState`, `text_font`, `draw_text`), `board/controls.py` the signs, `SignButton` and `Tile`; `board/kit.py` adds
+  `EmptyState`, `text_font`, `draw_text`), `board/signs.py` the signs, `board/controls.py` `SignButton` and `Tile`; `board/kit.py` adds
   `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. System and Network share `board/measured.py`. Use those rather than styling a `QFrame`.
-- `board/wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
+- `wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
   The phone uses the same ones, so both screens say the same.
 - Inter's figures stand in line, which makes its hyphen as wide as a digit. `lbl()` and `draw_text` set a narrow one while painting
   (`draw.typeset`); `text()` stays as it was. On the phone only figures get `tabular-nums`, for the same reason.
@@ -313,7 +315,7 @@ may read the remark is `secret`: no agent may hear that it went off, so anything
 `sheet.secret`). Agents add orders at once, and need a yes to change, pause or remove one; an undo that touches them is the person's.
 
 A button holds a command out of `commands.topic.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
-the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
+the button's own title.
 
 ### Command line
 `scripts/nucdash` sends words to the running dashboard over `~/.nuc-dashboard/control.sock`, which only this user can

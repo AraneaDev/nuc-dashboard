@@ -9,6 +9,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
+from options import is_over
 from theme import TEXT, rgba
 from ui.sorting import SortGrid
 
@@ -79,10 +80,10 @@ def short_rate(bytes_per_s: float) -> tuple[str, str]:
 
 def figure_values(data: dict, thresholds: dict) -> dict[str, tuple[str, str | None, str]]:
     """Every figure of FIGURES that is known: what it says, its tone, and its name."""
-    t, found = thresholds, {}
+    found = {}
     cpu, ram = data.get('cpu') or 0, (data.get('ram') or {}).get('percent') or 0
-    found['cpu'] = f"{cpu:.0f}%", 'warn' if cpu >= t.get('cpu_threshold', 90) else None
-    found['ram'] = f"{ram:.0f}%", 'warn' if ram >= t.get('ram_threshold', 95) else None
+    found['cpu'] = f"{cpu:.0f}%", 'warn' if is_over(thresholds, 'cpu', cpu) else None
+    found['ram'] = f"{ram:.0f}%", 'warn' if is_over(thresholds, 'ram', ram) else None
     disks = [d for d in real_disks(data.get('disk_detailed')) if not d['remote']]
     if disks:
         fullest = max(d.get('percent', 0) for d in disks)
@@ -91,7 +92,7 @@ def figure_values(data: dict, thresholds: dict) -> dict[str, tuple[str, str | No
     running = sum(c.get('status') == 'running' for c in containers)
     found['containers'] = f"{running}/{len(containers)}" if containers else "–", None
     temp = max_temp(data.get('temp'))
-    found['heat'] = f"{temp:.0f}°" if temp else "–", 'warn' if temp >= t.get('temp_threshold', 85) else None
+    found['heat'] = f"{temp:.0f}°" if temp else "–", 'warn' if is_over(thresholds, 'temp', temp) else None
     names = {}
     for key, source, way in (('down', 'download_speed', "down"), ('up', 'upload_speed', "up")):
         number, unit = short_rate(data.get(source) or 0)

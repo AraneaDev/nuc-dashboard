@@ -3,8 +3,9 @@ from datetime import datetime
 
 import pytest
 
+from moments import following, read_when, when_words
 from pagebook import Refused
-from reminders import Reminders, following, read_when, when_words
+from reminders import Reminders
 
 NOW = datetime(2026, 12, 29, 14, 0).timestamp()        # A Tuesday
 

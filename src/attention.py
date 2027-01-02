@@ -19,7 +19,7 @@ from itertools import pairwise
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from files import kept, write_private
-from ui.board.wording import degrees, fmt_bytes, freezing, real_disks
+from wording import degrees, fmt_bytes, freezing, real_disks
 
 logger = logging.getLogger(__name__)
 

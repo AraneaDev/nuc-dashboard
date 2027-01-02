@@ -1,6 +1,7 @@
 
 
-from ui import AlertOverlay, LogDialog
+from ui.alerts import AlertOverlay
+from ui.dialogs import LogDialog
 
 
 class TestAlertOverlay:

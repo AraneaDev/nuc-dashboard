@@ -9,7 +9,7 @@ from pagebook import Refused, time_text
 from ui.base import TouchDialog
 from ui.board.draw import Switch
 from ui.board.kit import code, lbl
-from ui.board.wording import breakable
+from wording import breakable
 
 WARNING = "Hidden files too. A script kept there can change after your yes."
 

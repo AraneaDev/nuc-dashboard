@@ -19,7 +19,7 @@ from orders import Order, reason
 from readings import split
 from ui.board.home import figure_values
 from ui.board.status import SERVICE_NAMES
-from ui.board.wording import fmt_bytes, fmt_duration, fmt_rate, real_disks
+from wording import fmt_bytes, fmt_duration, fmt_rate, real_disks
 
 logger = logging.getLogger(__name__)
 

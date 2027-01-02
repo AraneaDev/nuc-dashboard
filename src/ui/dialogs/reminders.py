@@ -10,15 +10,16 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from calendars import day_name
+from moments import EVERY, when_words
 from pagebook import Refused
-from reminders import EVERY, LONGEST_TEXT, when_words
+from reminders import LONGEST_TEXT
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState
 from ui.board.kit import Dot, button, chip, lbl
-from ui.board.wording import fmt_ago
 from ui.utils import clear_layout
+from wording import fmt_ago
 
 from .parts import Stepper, field
 

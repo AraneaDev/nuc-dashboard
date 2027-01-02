@@ -31,19 +31,6 @@ from orders import read as read_orders
 from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook, Refused
 from photos import Photos
 from rotation import Rotation
-from ui import (
-    ConfirmDialog,
-    ContainerDialog,
-    CryptoDetailDialog,
-    LogDialog,
-    NetworkInfoDetailDialog,
-    NewsDetailDialog,
-    ProcessDetailDialog,
-    SettingsDialog,
-    StorageDetailDialog,
-    SystemDetailDialog,
-    WeatherDetailDialog,
-)
 from ui.alerts import AlertOverlay, Notices, is_urgent
 from ui.board import (
     LOGS,
@@ -61,7 +48,21 @@ from ui.board import (
 )
 from ui.board.kit import ICON_DIR, WEATHER_ICONS, LineChart, stale_note, weather_icon
 from ui.board.night import NightScreen
-from ui.dialogs import ControlsDialog, RemarkDialog
+from ui.dialogs import (
+    ConfirmDialog,
+    ContainerDialog,
+    ControlsDialog,
+    CryptoDetailDialog,
+    LogDialog,
+    NetworkInfoDetailDialog,
+    NewsDetailDialog,
+    ProcessDetailDialog,
+    RemarkDialog,
+    SettingsDialog,
+    StorageDetailDialog,
+    SystemDetailDialog,
+    WeatherDetailDialog,
+)
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.backup import BackupDialog, RestoreDialog

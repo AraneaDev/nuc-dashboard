@@ -7,9 +7,9 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPaint
 from PyQt6.QtWidgets import QWidget
 
 from theme import FONT, LIGHT, MINT, MUTED, VIOLET, px
+from wording import degrees
 
 from .draw import alpha, edge_gradient
-from .wording import degrees
 
 
 class HourChart(QWidget):

@@ -14,8 +14,8 @@ from PyQt6.QtWidgets import QWidget
 
 from theme import FAULT, FONT, MINT, TEXT, WARN
 
-from .controls import paint_sign
 from .draw import alpha
+from .signs import paint_sign
 
 INK = {None: TEXT, 'warn': WARN, 'fault': FAULT, 'live': MINT}
 WIDE = 960                      # The room for the lines under the clock

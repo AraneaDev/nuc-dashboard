@@ -12,7 +12,7 @@ from context import fenced
 from lines import alert
 from ui.board.home import rain_outlook
 from ui.board.status import assess
-from ui.board.wording import day_temps, degrees, updates_text, weather_icon, weather_text
+from wording import day_temps, degrees, updates_text, weather_icon, weather_text
 
 LATEST_HOUR = 12        # A first touch after this isn't the morning any more
 MOST_LINES = 6

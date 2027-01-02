@@ -4,9 +4,9 @@ Turns a DataWorker snapshot into plain-language findings for the board.
 
 from dataclasses import dataclass
 
+from options import is_over
 from pagebook import BUILT_IN
-
-from .wording import context_line, max_temp, real_disks
+from wording import context_line, max_temp, real_disks
 
 # The built-in pages by their number in the pager; PageBook knows the order people chose
 PAGES = [p.name for p in BUILT_IN]
@@ -26,10 +26,6 @@ class Finding:
 
 def assess(data: dict, thresholds: dict | None = None) -> list[Finding]:
     """Everything that needs attention, most severe first."""
-    t = thresholds or {}
-    cpu_limit = t.get('cpu_threshold', 90)
-    ram_limit = t.get('ram_threshold', 95)
-    temp_limit = t.get('temp_threshold', 85)
     findings: list[Finding] = []
 
     if data.get('ping') is False:
@@ -49,15 +45,15 @@ def assess(data: dict, thresholds: dict | None = None) -> list[Finding]:
             findings.append(Finding('warn', f"{disk['name']} is {pct:.0f}% full", SYSTEM))
 
     temp = max_temp(data.get('temp'))
-    if temp >= temp_limit:
+    if is_over(thresholds, 'temp', temp):
         findings.append(Finding('fault', f"The processor is running hot at {temp:.0f} °C", SYSTEM))
 
     cpu = data.get('cpu') or 0
-    if cpu >= cpu_limit:
+    if is_over(thresholds, 'cpu', cpu):
         findings.append(Finding('warn', f"The processor is {cpu:.0f}% busy", SYSTEM))
 
     ram = (data.get('ram') or {}).get('percent') or 0
-    if ram >= ram_limit:
+    if is_over(thresholds, 'ram', ram):
         findings.append(Finding('warn', f"Memory is {ram:.0f}% used", SYSTEM))
 
     # What the assistant noticed itself, such as a container that crashed

@@ -1,30 +1,3 @@
 """
-The dashboard's interface: the board's pages (ui.board), the detail dialogs
-(ui.dialogs), alerts and touch gestures.
+The dashboard's interface: the board's pages (ui.board), the sheets (ui.dialogs), messages and touch.
 """
-
-from .alerts import AlertOverlay, Notices
-from .base import TouchDialog
-from .dialogs import (
-    ArrangeDialog,
-    ConfirmDialog,
-    ContainerDialog,
-    CryptoDetailDialog,
-    LogDialog,
-    NetworkInfoDetailDialog,
-    NewsDetailDialog,
-    PairingDialog,
-    PermissionsDialog,
-    ProcessDetailDialog,
-    SettingsDialog,
-    StorageDetailDialog,
-    SystemDetailDialog,
-    WeatherDetailDialog,
-)
-from .gestures import TouchRouter
-
-__all__ = [
-    'AlertOverlay', 'ArrangeDialog', 'ConfirmDialog', 'ContainerDialog', 'CryptoDetailDialog', 'LogDialog',
-    'NetworkInfoDetailDialog', 'NewsDetailDialog', 'Notices', 'PairingDialog', 'PermissionsDialog', 'ProcessDetailDialog', 'SettingsDialog',
-    'StorageDetailDialog', 'SystemDetailDialog', 'TouchDialog', 'TouchRouter', 'WeatherDetailDialog',
-]

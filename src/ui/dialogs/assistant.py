@@ -11,8 +11,8 @@ from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState
 from ui.board.kit import Dot, Rule, WeatherIcon, code, lbl
-from ui.board.wording import breakable
 from ui.utils import clear_layout
+from wording import breakable
 
 from .parts import Readable
 

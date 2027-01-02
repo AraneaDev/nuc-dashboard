@@ -129,7 +129,7 @@ class TestShape:
         """A rounded or cut rectangle that is drawn elsewhere wouldn't follow. Signs and lines that are part of a sign may."""
         for folder, _, names in os.walk(os.path.join(ROOT, 'src')):
             for name in names:
-                if name.endswith('.py') and name not in ('controls.py', 'nav.py', 'styles.py'):
+                if name.endswith('.py') and name not in ('controls.py', 'signs.py', 'nav.py', 'styles.py'):
                     with open(os.path.join(folder, name), encoding='utf-8') as f:
                         assert not re.search(r"(draw|add)RoundedRect|border-radius", f.read()), name
 

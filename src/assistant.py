@@ -18,10 +18,11 @@ import lines
 from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
 from errands import Errands
 from finder import Finder
+from moments import when_words
 from options import value_of
 from orders import HIDDEN, reason
 from pagebook import Refused
-from reminders import Reminders, when_words
+from reminders import Reminders
 from ui.alerts import friendly_alert, is_urgent, low_disk
 from ui.board.home import figure_values
 from ui.board.night import NightNews

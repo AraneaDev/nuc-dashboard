@@ -10,8 +10,8 @@ from PyQt6.QtWidgets import QLabel, QWidget
 import theme
 from config import ConfigManager
 from lock import PinStore
-from ui import TouchDialog
 from ui.alerts import AlertOverlay, Notices
+from ui.base import TouchDialog
 from ui.board import AI, CALENDAR, CONTAINERS, HOME, LOGS, MARKETS, NETWORK, NEWS, REMOTE, SYSTEM
 from ui.board.home import USUAL_FIGURES, chosen_figures, short_rate
 from ui.board.nav import BACK, GROUP

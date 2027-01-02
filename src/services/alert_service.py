@@ -11,17 +11,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from config import ConfigManager
+from options import value_of
 
 logger = logging.getLogger(__name__)
 
-# Figure -> (key in the config, usual limit, message). ui.alerts turns the messages into friendlier words.
-LIMITS = {
-    'cpu': ('cpu_threshold', 90, "HIGH CPU LOAD: {:.1f}%"),
-    'ram': ('ram_threshold', 95, "HIGH MEMORY: {:.1f}%"),
-    'disk': ('disk_threshold', 90, "DISK FULL: {:.1f}%"),
-    'temp': ('temp_threshold', 85, "HIGH CPU TEMP: {:.1f}C"),
-}
-COOLDOWN_S = 300         # Before the same alert comes again
+# What each figure gives past its limit. ui.alerts turns these into friendlier words.
+MESSAGES = {'cpu': "HIGH CPU LOAD: {:.1f}%", 'ram': "HIGH MEMORY: {:.1f}%", 'disk': "DISK FULL: {:.1f}%", 'temp': "HIGH CPU TEMP: {:.1f}C"}
 
 
 @dataclass(frozen=True)
@@ -29,7 +24,7 @@ class AlertRecord:
     """An alert as the screen, the phones and the database get it."""
 
     message: str
-    alert_type: str      # A key of LIMITS, 'service', 'site' or 'usage'
+    alert_type: str      # A key of MESSAGES, 'service', 'site' or 'usage'
     timestamp: datetime
 
 
@@ -48,17 +43,15 @@ class AlertService:
 
     def _tell_once(self, about: str, alert_type: str, message: str):
         """Unless the same was said a short while ago."""
-        wait = self._config.get_nested('alerts', 'cooldown_seconds') or COOLDOWN_S
-        if about not in self._said or self._clock() - self._said[about] >= wait:
+        if about not in self._said or self._clock() - self._said[about] >= value_of(self._config, 'alerts.cooldown_seconds'):
             self._said[about] = self._clock()
             self.tell(alert_type, message)
 
     def check(self, **figures: float):
-        """Percentages, and degrees for temp; the names are those in LIMITS."""
+        """Percentages, and degrees for temp; the names are those in MESSAGES."""
         for name, value in figures.items():
-            key, usual, message = LIMITS[name]
-            if value > (self._config.get_nested('alerts', key) or usual):
-                self._tell_once(name, name, message.format(value))
+            if value > value_of(self._config, f'alerts.{name}_threshold'):
+                self._tell_once(name, name, MESSAGES[name].format(value))
 
     def check_service(self, service: str, active: bool):
         """One that doesn't run gives an alert."""

@@ -12,9 +12,9 @@ from PyQt6.QtWidgets import QWidget
 
 from theme import FAULT, LIGHT, MINT, TEXT
 
-from .controls import paint_sign
 from .draw import INK, TONES, alpha, plate, text_font
 from .kit import SIDE
+from .signs import paint_sign
 
 RAIL_HEIGHT = 64
 TAB_PAD, TAB_PAD_LEAST = 16, 9

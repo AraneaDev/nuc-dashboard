@@ -90,7 +90,7 @@ class SettingsDialog(TouchDialog):
             self.tabs.setTab(i, page, scroll=page is phones)
         self._load_others()
         self._fields = self._find_fields()      # Once: Qt puts them in another order when someone opens another tab
-        first = [(w, w.value()) for w, *_ in self._alert_numbers()]
+        first = [(w, w.value()) for w, _ in self._alert_numbers()]
         self._load_numbers(self._alert_numbers())
         self._loaded = self._entered()
         for w, value in first:
@@ -189,29 +189,29 @@ class SettingsDialog(TouchDialog):
         return page
 
     def _alert_numbers(self):
-        """The plain numbers on the first tab: the slider or stepper, where it is kept, and what it is when nobody chose."""
+        """The plain numbers on the first tab: the slider or stepper, and the setting."""
         return (
-            (self.cpu_slider, 'alerts', 'cpu_threshold', 90),
-            (self.ram_slider, 'alerts', 'ram_threshold', 95),
-            (self.disk_slider, 'alerts', 'disk_threshold', 90),
-            (self.temp_slider, 'alerts', 'temp_threshold', 85),
-            (self.cooldown_spin, 'alerts', 'cooldown_seconds', 300),
-            (self.room_spin, 'alerts', 'room_gb', 500),
-            (self.low_room_spin, 'alerts', 'low_room_gb', 100),
+            (self.cpu_slider, 'alerts.cpu_threshold'),
+            (self.ram_slider, 'alerts.ram_threshold'),
+            (self.disk_slider, 'alerts.disk_threshold'),
+            (self.temp_slider, 'alerts.temp_threshold'),
+            (self.cooldown_spin, 'alerts.cooldown_seconds'),
+            (self.room_spin, 'alerts.room_gb'),
+            (self.low_room_spin, 'alerts.low_room_gb'),
         )
 
     def _other_numbers(self):
         """Those on the other tabs."""
         return (
-            (self.rotation_spin, 'display', 'rotation_interval', 60),
-            (self.story_spin, 'display', 'story_seconds', 30),
-            (self.hold_spin, 'display', 'hold_minutes', 60),
-            (self.weather_spin, 'throttle', 'weather_seconds', 1800),
-            (self.crypto_spin, 'throttle', 'crypto_seconds', 300),
-            (self.news_spin, 'throttle', 'news_seconds', 600),
-            (self.fx_spin, 'throttle', 'fx_seconds', 3600),
-            (self.before_spin, 'reminders', 'before', 30),
-            (self.container_spin, 'throttle', 'container_stats_seconds', 10),
+            (self.rotation_spin, 'display.rotation_interval'),
+            (self.story_spin, 'display.story_seconds'),
+            (self.hold_spin, 'display.hold_minutes'),
+            (self.weather_spin, 'throttle.weather_seconds'),
+            (self.crypto_spin, 'throttle.crypto_seconds'),
+            (self.news_spin, 'throttle.news_seconds'),
+            (self.fx_spin, 'throttle.fx_seconds'),
+            (self.before_spin, 'reminders.before'),
+            (self.container_spin, 'throttle.container_stats_seconds'),
         )
 
     def _display_tab(self):
@@ -459,9 +459,8 @@ class SettingsDialog(TouchDialog):
 
     # -- values --------------------------------------------------------------
     def _load_numbers(self, numbers):
-        for widget, section, key, usual in numbers:
-            value = self.config.get_nested(section, key)
-            widget.setValue(usual if value is None else value)
+        for widget, key in numbers:
+            widget.setValue(value_of(self.config, key))
 
     def _load_others(self):
         self._load_numbers(self._other_numbers())
@@ -490,8 +489,8 @@ class SettingsDialog(TouchDialog):
     def save_settings(self):
         """Keep everything on the tabs and close. Lines that can't be read are left out."""
         self.complete()
-        for widget, section, key, _ in (*self._alert_numbers(), *self._other_numbers()):
-            self.config.set_nested(section, key, value=widget.value())
+        for widget, key in (*self._alert_numbers(), *self._other_numbers()):
+            self.config.set_nested(*key.split("."), value=widget.value())
         self.config.set_nested('ui', 'text_size', value='large' if self.large_switch.isChecked() else 'normal')
 
         for key, switch in self.assistant_switches.items():

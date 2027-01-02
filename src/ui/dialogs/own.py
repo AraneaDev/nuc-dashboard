@@ -11,10 +11,11 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton
 from pagebook import LAYOUTS, READY, WIDGETS, Ready, Refused
 from theme import FAULT_TEXT, LIGHT, MINT, TEXT, px
 from ui.base import TouchDialog
-from ui.board.controls import paint_sign, type_of
+from ui.board.controls import type_of
 from ui.board.draw import alpha, lit, plate
 from ui.board.kit import lbl
 from ui.board.own import USUAL_HEIGHT, USUAL_WIDTH, make_part, places
+from ui.board.signs import paint_sign
 from ui.board.usage import UsageBars
 from ui.utils import picture_of
 

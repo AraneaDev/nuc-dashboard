@@ -6,14 +6,15 @@ with the busiest programs below. Tap a figure for the details behind it.
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout
 
+from options import is_over
 from theme import MINT, VIOLET
+from wording import busiest, memory_text
 
 from .kit import (
     BoardRow,
     Figure,
     LineChart,
     disk_tone,
-    fmt_bytes,
     lbl,
     max_temp,
     real_disks,
@@ -79,7 +80,7 @@ class SystemPage(MeasuredPage):
         self.cpu.show_value(f"{cpu:.0f}%")
         self.ram.show_value(f"{ram.get('percent', 0):.0f}%")
         temp = max_temp(data.get('temp'))
-        self.temp.show_value(f"{temp:.0f}°" if temp else "–", 'warn' if temp >= self._thresholds().get('temp_threshold', 85) else None)
+        self.temp.show_value(f"{temp:.0f}°" if temp else "–", 'warn' if is_over(self._thresholds(), 'temp', temp) else None)
 
         self._disk_data = list(data.get('disk_detailed') or [])
         local = [d.get('percent', 0) for d in real_disks(self._disk_data) if not d['remote']]
@@ -88,10 +89,8 @@ class SystemPage(MeasuredPage):
 
         self._show_live(data)
 
-        programs = sorted((p for p in data.get('detailed_processes') or [] if p.get('cpu_percent') or p.get('memory_percent')),
-                          key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
+        programs = busiest(data.get('detailed_processes'))
         for i, (name, share) in enumerate(self._programs):
             p = programs[i] if i < len(programs) else None
             name.setText(name.fontMetrics().elidedText(p.get('name', '?') if p else "", Qt.TextElideMode.ElideRight, 200))
-            memory = (p.get('memory_percent') or 0) / 100 * (ram.get('total') or 0) if p else 0
-            share.setText(f"{p.get('cpu_percent') or 0:.0f}%, {fmt_bytes(memory, 0)}" if p else "")
+            share.setText(f"{p.get('cpu_percent') or 0:.0f}%, {memory_text(p, ram)}" if p else "")

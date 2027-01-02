@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 from logic.coins import MOST, RATE, quotes
 from logic.coins import name as name_of
 from look import PAINTED
+from options import is_over
 from pagebook import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
 
@@ -161,9 +162,9 @@ class StatusPart(Part):
         self.dot.set_tone(tone or 'rise')
         self.more.setText(more)
         cpu, ram, heat = data.get('cpu') or 0, (data.get('ram') or {}).get('percent') or 0, max_temp(data.get('temp'))
-        self.cpu.show_value(f"{cpu:.0f}%", 'warn' if cpu >= limits.get('cpu_threshold', 90) else None)
-        self.ram.show_value(f"{ram:.0f}%", 'warn' if ram >= limits.get('ram_threshold', 90) else None)
-        self.heat.show_value(f"{heat:.0f}°" if heat else "–", 'warn' if heat >= limits.get('temp_threshold', 85) else None)
+        self.cpu.show_value(f"{cpu:.0f}%", 'warn' if is_over(limits, 'cpu', cpu) else None)
+        self.ram.show_value(f"{ram:.0f}%", 'warn' if is_over(limits, 'ram', ram) else None)
+        self.heat.show_value(f"{heat:.0f}°" if heat else "–", 'warn' if is_over(limits, 'temp', heat) else None)
 
     def behind(self):
         return 'page', BUILT_IN[self._finding.page].id if self._finding else 'system'

@@ -116,6 +116,99 @@ def read_ask(entry: dict) -> tuple[Ask | None, list[str]]:
     return (None, problems) if problems else (Ask(command, tuple(dict.fromkeys(folders)), seconds), [])
 
 
+class _Reader:
+    """Reads one block. What is right goes in `found`, what is wrong in `problems`, each part on its own."""
+
+    def __init__(self, entry: dict, kind: str, reads: Callable[[str], str | None], button: Button, no_commands: str | None):
+        self.entry, self.kind, self.problems = entry, kind, []
+        self._reads, self._button, self._no_commands = reads, button, no_commands
+        self.title, self.found = "", {}
+
+    def read(self) -> tuple[Block, list[str]]:
+        """The block, with everything that is wrong with it."""
+        self.problems += [f"“{str(k)[:30]}” means nothing on a {self.kind}." for k in self.entry if k not in {'type', 'title', 'at'} | FIELDS[self.kind]]
+        self._title_and_place()
+        self._source()
+        {'figure': self._figure, 'chart': self._chart, 'text': self._text, 'button': self._does, 'widget': self._widget}.get(self.kind, lambda: None)()
+        block = Block(self.kind, " ".join(self.title.split()) or _title(self.kind, self.found), **self.found)
+        if 'at' in self.found and any(have < need for have, need in zip(block.at[2:], block.smallest, strict=True)):
+            self.problems.append(f"It is too small: it needs {block.smallest[0]} columns and {block.smallest[1]} rows.")
+        return replace(block, wrong=BROKEN) if self.problems else block, self.problems
+
+    def _keep(self, name: str, value, otherwise: str):
+        """otherwise: what is wrong when there is no value."""
+        if value:
+            self.found[name] = value
+        else:
+            self.problems.append(otherwise)
+
+    def _one_of(self, key: str, known: Iterable[str]) -> str:
+        """What stands there when it is one of these, "" for anything else."""
+        value = self.entry.get(key)
+        return value if isinstance(value, str) and value in known else ""
+
+    def _title_and_place(self):
+        title = self.entry.get('title', "")
+        if title == "" or _words(title, LONGEST_TITLE):
+            self.title = title
+        else:
+            self.problems.append(f"“title” is a text of at most {LONGEST_TITLE} characters.")
+        if 'at' in self.entry:
+            self._keep('at', _place(self.entry['at']), f"“at” is [column, row, columns, rows], on {COLUMNS} columns and {ROWS} rows, counted from 1.")
+
+    def _source(self):
+        """Where it gets what it shows: readings, a command or a text."""
+        entry, fields = self.entry, FIELDS[self.kind]
+        if 'read' in entry:
+            self.found['reads'], wrong = _reads(self.kind, entry['read'], self._reads)
+            self.problems += wrong
+        sources = [k for k in ('read', 'text', 'command') if k in fields]
+        if sources and sum(k in entry for k in sources) != 1:
+            self.problems.append("“read” is missing: what it shows." if self.kind == 'chart' else
+                                 f"Give one of {' and '.join(f'“{k}”' for k in sources)}.")
+        if 'command' not in sources:
+            return
+        if 'command' in entry:
+            self.found['ask'], wrong = read_ask(entry)
+            waits = "Whether commands can run here isn't known yet. Try again in a moment." if self._no_commands is None else self._no_commands
+            self.problems += wrong or filter(None, [waits])
+        else:
+            self.problems += [f"“{k}” only goes with a “command”." for k in ('every', 'folders', 'unit') if k in entry and k in fields]
+
+    def _figure(self):
+        if 'unit' in self.entry and 'command' in self.entry:
+            unit = self.entry['unit']
+            self._keep('unit', _words(unit, LONGEST_UNIT) and unit.strip(), f"“unit” is a text of at most {LONGEST_UNIT} characters.")
+        if 'warn' in self.entry:
+            self._keep('warn', _warn(self.entry['warn']), "“warn” is a number, or such as \"<20\" for below it.")
+
+    def _chart(self):
+        if 'range' in self.entry:
+            chosen = self._one_of('range', RANGES)
+            self.found['hours'] = RANGES.get(chosen, 0)
+            if not chosen:
+                self.problems.append(f"“range” is one of {', '.join(RANGES)}.")
+
+    def _text(self):
+        if 'text' in self.entry:
+            text = self.entry['text']
+            self._keep('text', _words(text, LONGEST_TEXT) and text.strip(), f"“text” has at most {LONGEST_TEXT} characters.")
+
+    def _widget(self):
+        self._keep('widget', self._one_of('widget', WIDGETS), f"“widget” is one of {', '.join(WIDGETS)}.")
+
+    def _does(self):
+        """What a button does."""
+        words = self.entry.get('do')
+        if not self.title:
+            self.problems.append("A button needs a “title”.")
+        if isinstance(words, list) and words and all(_words(w, readings.LONGEST) for w in words):
+            self.found['do'] = tuple(words)
+            self.problems += filter(None, [self._button(words)])
+        else:
+            self.problems.append("“do” is a command as a list of words, such as [\"page\", \"open\", \"news\"].")
+
+
 def _block(entry, reads: Callable[[str], str | None], button: Button, no_commands: str | None = "") -> tuple[Block, list[str]]:
     """A block and everything that is wrong with it. no_commands: why commands can't run here."""
     if not isinstance(entry, dict):
@@ -123,66 +216,7 @@ def _block(entry, reads: Callable[[str], str | None], button: Button, no_command
     kind = entry.get('type')
     if not isinstance(kind, str) or kind not in SMALLEST:
         return Block('text', wrong=BROKEN), [f"“type” is one of {', '.join(SMALLEST)}."]
-    problems = [f"“{str(k)[:30]}” means nothing on a {kind}." for k in entry if k not in {'type', 'title', 'at'} | FIELDS[kind]]
-    found: dict = {}
-    title = entry.get('title', "")
-    if title != "" and not _words(title, LONGEST_TITLE):
-        problems.append(f"“title” is a text of at most {LONGEST_TITLE} characters.")
-        title = ""
-    if 'at' in entry:
-        place = _place(entry['at'])
-        if place:
-            found['at'] = place
-        else:
-            problems.append(f"“at” is [column, row, columns, rows], on {COLUMNS} columns and {ROWS} rows, counted from 1.")
-    if 'read' in entry:
-        found['reads'], wrong = _reads(kind, entry['read'], reads)
-        problems += wrong
-    sources = [k for k in ('read', 'text', 'command') if k in FIELDS[kind]]
-    if sources and sum(k in entry for k in sources) != 1:
-        problems.append("“read” is missing: what it shows." if kind == 'chart' else f"Give one of {' and '.join(f'“{k}”' for k in sources)}.")
-    if 'command' in entry and 'command' in sources:
-        found['ask'], wrong = read_ask(entry)
-        problems += wrong or filter(None, ["Whether commands can run here isn't known yet. Try again in a moment." if no_commands is None else no_commands])
-    elif 'command' in sources:
-        problems += [f"“{k}” only goes with a “command”." for k in ('every', 'folders', 'unit') if k in entry and k in FIELDS[kind]]
-    if 'unit' in entry and 'command' in entry and kind == 'figure':
-        if _words(entry['unit'], LONGEST_UNIT):
-            found['unit'] = entry['unit'].strip()
-        else:
-            problems.append(f"“unit” is a text of at most {LONGEST_UNIT} characters.")
-    if kind == 'text' and 'text' in entry:
-        if _words(entry['text'], LONGEST_TEXT):
-            found['text'] = entry['text'].strip()
-        else:
-            problems.append(f"“text” has at most {LONGEST_TEXT} characters.")
-    if 'warn' in entry and kind == 'figure':
-        found['warn'] = _warn(entry['warn'])
-        if not found['warn']:
-            problems.append("“warn” is a number, or such as \"<20\" for below it.")
-    if 'range' in entry and kind == 'chart':
-        if isinstance(entry['range'], str) and entry['range'] in RANGES:
-            found['hours'] = RANGES[entry['range']]
-        else:
-            problems.append(f"“range” is one of {', '.join(RANGES)}.")
-    if kind == 'widget':
-        if isinstance(entry.get('widget'), str) and entry['widget'] in WIDGETS:
-            found['widget'] = entry['widget']
-        else:
-            problems.append(f"“widget” is one of {', '.join(WIDGETS)}.")
-    if kind == 'button':
-        words = entry.get('do')
-        if not title:
-            problems.append("A button needs a “title”.")
-        if not isinstance(words, list) or not words or not all(_words(w, readings.LONGEST) for w in words):
-            problems.append("“do” is a command as a list of words, such as [\"page\", \"open\", \"news\"].")
-        else:
-            found['do'] = tuple(words)
-            problems += filter(None, [button(words)])
-    block = Block(kind, " ".join(title.split()) or _title(kind, found), **found)
-    if 'at' in found and any(have < need for have, need in zip(block.at[2:], block.smallest, strict=True)):
-        problems.append(f"It is too small: it needs {block.smallest[0]} columns and {block.smallest[1]} rows.")
-    return replace(block, wrong=BROKEN) if problems else block, problems
+    return _Reader(entry, kind, reads, button, no_commands).read()
 
 
 def _reads(kind: str, given, reads: Callable[[str], str | None]) -> tuple[tuple[str, ...], list[str]]:

@@ -13,6 +13,7 @@ from theme import MINT
 from ui.base import TouchDialog
 from ui.board.draw import lit
 from ui.board.kit import BoardRow, fmt_bytes, fmt_duration, lbl, set_tone
+from wording import busiest
 
 from .parts import Readable, in_columns
 
@@ -55,8 +56,7 @@ class ProcessDetailDialog(Readable, TouchDialog):
     def __init__(self, data, parent=None):
         super().__init__(parent, self.WIDEST, title="Busiest processes", area="System")
         self.data = data
-        busiest = sorted(data, key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
-        self.rows = [_Row(proc) for proc in busiest[:MOST]]
+        self.rows = [_Row(proc) for proc in busiest(data, resting=True)[:MOST]]
         for row in self.rows:
             row.clicked.connect(lambda r=row: self._choose(r))
         self.body_layout.addLayout(in_columns(self.rows))

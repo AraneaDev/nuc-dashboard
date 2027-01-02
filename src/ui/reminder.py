@@ -10,10 +10,11 @@ from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 from theme import LIGHT, MINT, TEXT, px
-from ui.board.controls import paint_sign, type_of
+from ui.board.controls import type_of
 from ui.board.draw import alpha, paint_glass, plate, typeset
 from ui.board.kit import button
 from ui.board.news import fit_lines
+from ui.board.signs import paint_sign
 from ui.layers import CARD, restack
 
 

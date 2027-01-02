@@ -20,20 +20,20 @@ from photos import Photos
 from styles import board_theme
 from tests.app import make_app, snapshot
 from theme import MINT
-from ui import SettingsDialog
 from ui.base import TouchDialog
 from ui.board.charts import LineChart, Sparkline
 from ui.board.draw import EmptyState, typeset
 from ui.board.kit import HighLow, lbl
 from ui.board.logs import LogsPage, _LogRow
 from ui.board.network import NetworkPage
-from ui.board.wording import day_temps, degrees, group_logs, plain_log
+from ui.dialogs import SettingsDialog
 from ui.dialogs.calendar import CalendarDialog, DayDialog
 from ui.dialogs.network import NetworkInfoDetailDialog
 from ui.dialogs.pairing import PairingDialog
 from ui.dialogs.parts import Stepper
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.reminders import RemindersDialog
+from wording import day_temps, degrees, group_logs, plain_log
 
 
 class TestSeconds:
@@ -387,5 +387,5 @@ def test_rows_of_the_journal_are_used_again(qapp):
 
 
 def test_a_size_has_a_decimal_only_where_it_says_something():
-    from ui.board.wording import fmt_size
+    from wording import fmt_size
     assert [fmt_size(n) for n in (0, 999, 4.29e8, 4.24e7, 1e9, 1.24e12, 3.9e11)] == ["0 B", "999 B", "429 MB", "42.4 MB", "1 GB", "1.2 TB", "390 GB"]

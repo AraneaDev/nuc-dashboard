@@ -171,6 +171,12 @@ def value_of(config, key: str):
     return option(key).usual if value is None or value == [] else value
 
 
+def is_over(limits: dict | None, figure: str, value: float) -> bool:
+    """Whether cpu, ram or temp is at its limit or past it. limits: the config section 'alerts', as far as somebody chose."""
+    key = f'{figure}_threshold'
+    return value >= (limits or {}).get(key, OPTIONS[f'alerts.{key}'].usual)
+
+
 def value_text(value) -> str:
     """The way the command line shows a value."""
     if isinstance(value, bool):

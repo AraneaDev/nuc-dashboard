@@ -23,11 +23,7 @@ from PyQt6.QtWidgets import (
 )
 
 from theme import FAINT, FONT, LOOK, MINT, MUTED, TEXT, TOUCH, rgba
-
-# Not all of these are used here: some are only passed on
-from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
-from .draw import TONES, Button, EmptyState, Switch, alpha, cut_path, display, edge_gradient, tabular, typeset  # noqa: F401
-from .wording import (  # noqa: F401
+from wording import (  # noqa: F401
     WEATHER_ICONS,
     breakable,
     compact_eur,
@@ -50,6 +46,10 @@ from .wording import (  # noqa: F401
     weather_text,
     wind_text,
 )
+
+# Not all of these are used here: some are only passed on
+from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
+from .draw import TONES, Button, EmptyState, Switch, alpha, cut_path, display, edge_gradient, tabular, typeset  # noqa: F401
 
 SIDE = 48  # Page gutter
 ICON_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "img", "weather"))

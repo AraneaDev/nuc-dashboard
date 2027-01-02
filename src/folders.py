@@ -13,7 +13,7 @@ from datetime import datetime
 import psutil
 
 from readings import split
-from ui.board.wording import real_disks
+from wording import real_disks
 
 logger = logging.getLogger(__name__)
 

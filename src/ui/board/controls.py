@@ -1,5 +1,5 @@
 """
-Painted controls: signs, buttons with a sign, action tiles, the volume bar, the arrow
+Painted controls: buttons with a sign, action tiles, the volume bar, the arrow
 ring, station tiles and device tabs.
 """
 
@@ -16,7 +16,6 @@ from PyQt6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
-    QPolygonF,
     QRadialGradient,
 )
 from PyQt6.QtWidgets import QPushButton, QWidget
@@ -24,6 +23,7 @@ from PyQt6.QtWidgets import QPushButton, QWidget
 from theme import FAULT, FAULT_TEXT, FONT, FONT_MONO, LIGHT, MINT, MUTED, SHEET, TEXT, TOUCH, VIOLET, px
 
 from .draw import INK, alpha, button_look, cut_path, plate
+from .signs import paint_sign
 
 
 def type_of(size: int, weight=QFont.Weight.DemiBold) -> QFont:
@@ -41,184 +41,6 @@ def mono_of(size: int, tracking: float = 1.0) -> QFont:
     font.setWeight(QFont.Weight.DemiBold)
     font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, tracking * 100)
     return font
-
-
-def paint_sign(p: QPainter, sign: str, center: QPointF, size: float, ink: QColor):
-    """A sign drawn in a square of about `size` around center."""
-    p.save()
-    p.translate(center)
-    p.scale(size / 2, size / 2)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(ink)
-    line = QPen(ink, 0.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-    soft = QPen(ink, 0.22, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-
-    def strokes(pen=line):
-        p.setPen(pen)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-
-    if sign == 'play':
-        p.setPen(soft)
-        p.drawPolygon(QPolygonF([QPointF(-0.5, -0.72), QPointF(0.78, 0), QPointF(-0.5, 0.72)]))
-    elif sign == 'pause':
-        p.drawRoundedRect(QRectF(-0.68, -0.8, 0.46, 1.6), 0.12, 0.12)
-        p.drawRoundedRect(QRectF(0.22, -0.8, 0.46, 1.6), 0.12, 0.12)
-    elif sign == 'stop':
-        p.drawRoundedRect(QRectF(-0.66, -0.66, 1.32, 1.32), 0.16, 0.16)
-    elif sign in ('next', 'previous'):
-        if sign == 'previous':
-            p.scale(-1, 1)
-        p.setPen(QPen(ink, 0.16, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawPolygon(QPolygonF([QPointF(-0.72, -0.66), QPointF(0.36, 0), QPointF(-0.72, 0.66)]))
-        p.drawRoundedRect(QRectF(0.58, -0.7, 0.12, 1.4), 0.05, 0.05)
-    elif sign in ('plus', 'minus'):
-        strokes()
-        p.drawLine(QPointF(-0.75, 0), QPointF(0.75, 0))
-        if sign == 'plus':
-            p.drawLine(QPointF(0, -0.75), QPointF(0, 0.75))
-    elif sign in ('up', 'down', 'left', 'right'):
-        p.rotate({'right': 0, 'down': 90, 'left': 180, 'up': 270}[sign])
-        strokes()
-        p.drawPolyline(QPolygonF([QPointF(-0.3, -0.62), QPointF(0.32, 0), QPointF(-0.3, 0.62)]))
-    elif sign == 'power':
-        strokes()
-        p.drawArc(QRectF(-0.78, -0.7, 1.56, 1.56), -235 * 16, 290 * 16)
-        p.drawLine(QPointF(0, -0.95), QPointF(0, -0.1))
-    elif sign == 'back':
-        strokes()
-        path = QPainterPath(QPointF(-0.35, -0.8))
-        path.lineTo(-0.85, -0.3)
-        path.lineTo(-0.35, 0.2)
-        path.moveTo(-0.85, -0.3)
-        path.lineTo(0.3, -0.3)
-        path.arcTo(QRectF(-0.22, -0.3, 1.04, 1.04), 90, -180)
-        path.lineTo(-0.3, 0.74)
-        p.drawPath(path)
-    elif sign == 'mic':
-        p.drawRoundedRect(QRectF(-0.3, -0.95, 0.6, 1.1), 0.3, 0.3)
-        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawArc(QRectF(-0.6, -0.75, 1.2, 1.2), 180 * 16, 180 * 16)
-        p.drawLine(QPointF(0, 0.45), QPointF(0, 0.85))
-        p.drawLine(QPointF(-0.35, 0.85), QPointF(0.35, 0.85))
-    elif sign == 'home':
-        strokes()
-        path = QPainterPath(QPointF(-0.9, -0.05))
-        path.lineTo(0, -0.82)
-        path.lineTo(0.9, -0.05)
-        path.moveTo(-0.62, -0.25)
-        path.lineTo(-0.62, 0.8)
-        path.lineTo(0.62, 0.8)
-        path.lineTo(0.62, -0.25)
-        p.drawPath(path)
-    elif sign in ('sound', 'mute'):
-        p.drawPolygon(QPolygonF([QPointF(-0.92, -0.3), QPointF(-0.55, -0.3), QPointF(-0.08, -0.72),
-                                 QPointF(-0.08, 0.72), QPointF(-0.55, 0.3), QPointF(-0.92, 0.3)]))
-        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        if sign == 'mute':
-            p.drawLine(QPointF(0.28, -0.3), QPointF(0.88, 0.3))
-            p.drawLine(QPointF(0.88, -0.3), QPointF(0.28, 0.3))
-        else:
-            for r in (0.36, 0.74):
-                p.drawArc(QRectF(0.02 - r, -r, 2 * r, 2 * r), -45 * 16, 90 * 16)
-    elif sign == 'moon':
-        moon = QPainterPath()
-        moon.addEllipse(QPointF(0, 0), 85, 85)
-        bite = QPainterPath()
-        bite.addEllipse(QPointF(42, -32), 72, 72)
-        p.scale(0.01, 0.01)  # Cutting shapes out of each other is only smooth at a large size
-        p.drawPath(moon.subtracted(bite))
-    elif sign == 'lock':
-        p.drawRoundedRect(QRectF(-0.66, -0.1, 1.32, 0.98), 0.16, 0.16)
-        strokes(QPen(ink, 0.2))
-        path = QPainterPath(QPointF(-0.4, -0.1))
-        path.lineTo(-0.4, -0.45)
-        path.arcTo(QRectF(-0.4, -0.88, 0.8, 0.8), 180, -180)
-        path.lineTo(0.4, -0.1)
-        p.drawPath(path)
-    elif sign == 'grid':
-        for x in (-0.82, 0.12):
-            for y in (-0.82, 0.12):
-                p.drawRoundedRect(QRectF(x, y, 0.7, 0.7), 0.14, 0.14)
-    elif sign == 'sliders':
-        strokes(QPen(ink, 0.16, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for y in (-0.6, 0, 0.6):
-            p.drawLine(QPointF(-0.85, y), QPointF(0.85, y))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(ink)
-        for x, y in ((0.35, -0.6), (-0.4, 0), (0.1, 0.6)):
-            p.drawEllipse(QPointF(x, y), 0.24, 0.24)
-    elif sign == 'letters':
-        for text, size, x in (("A", 1.7, -1.02), ("a", 1.25, 0.2)):
-            font = type_of(100, QFont.Weight.Bold)
-            glyph = QPainterPath()
-            glyph.addText(0, 0, font, text)
-            box = glyph.boundingRect()
-            p.save()
-            p.translate(x, 0.62)
-            p.scale(size / 100, size / 100)
-            p.translate(-box.left(), 0)
-            p.drawPath(glyph)
-            p.restore()
-    elif sign == 'bell':
-        path = QPainterPath(QPointF(-0.72, 0.46))
-        path.cubicTo(-0.42, 0.2, -0.5, -0.1, -0.46, -0.3)
-        path.cubicTo(-0.4, -0.95, 0.4, -0.95, 0.46, -0.3)
-        path.cubicTo(0.5, -0.1, 0.42, 0.2, 0.72, 0.46)
-        path.closeSubpath()
-        p.setPen(QPen(ink, 0.12, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawPath(path)
-        p.drawEllipse(QPointF(0, 0.76), 0.15, 0.11)
-    elif sign == 'close':
-        strokes()
-        p.drawLine(QPointF(-0.6, -0.6), QPointF(0.6, 0.6))
-        p.drawLine(QPointF(0.6, -0.6), QPointF(-0.6, 0.6))
-    elif sign == 'refresh':
-        strokes()
-        p.drawArc(QRectF(-0.74, -0.74, 1.48, 1.48), 50 * 16, 285 * 16)
-        p.drawPolyline(QPolygonF([QPointF(0.14, -0.62), QPointF(0.56, -0.56), QPointF(0.62, -0.98)]))
-    elif sign == 'download':
-        strokes()
-        p.drawLine(QPointF(0, -0.85), QPointF(0, 0.3))
-        p.drawPolyline(QPolygonF([QPointF(-0.46, -0.14), QPointF(0, 0.34), QPointF(0.46, -0.14)]))
-        p.drawPolyline(QPolygonF([QPointF(-0.82, 0.42), QPointF(-0.82, 0.82), QPointF(0.82, 0.82), QPointF(0.82, 0.42)]))
-    elif sign == 'network':
-        strokes(QPen(ink, 0.16, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawPolyline(QPolygonF([QPointF(-0.62, 0.5), QPointF(-0.62, 0), QPointF(0.62, 0), QPointF(0.62, 0.5)]))
-        p.drawLine(QPointF(0, -0.4), QPointF(0, 0))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(ink)
-        for x, y in ((0, -0.62), (-0.62, 0.62), (0.62, 0.62)):
-            p.drawRect(QRectF(x - 0.27, y - 0.27, 0.54, 0.54))
-    elif sign == 'box':
-        strokes(QPen(ink, 0.15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawPolygon(QPolygonF([QPointF(0, -0.9), QPointF(0.8, -0.45), QPointF(0.8, 0.45), QPointF(0, 0.9),
-                                 QPointF(-0.8, 0.45), QPointF(-0.8, -0.45)]))
-        p.drawPolyline(QPolygonF([QPointF(-0.8, -0.45), QPointF(0, 0), QPointF(0.8, -0.45)]))
-        p.drawLine(QPointF(0, 0), QPointF(0, 0.9))
-    elif sign == 'list':
-        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for y in (-0.6, 0, 0.6):
-            p.drawLine(QPointF(-0.35, y), QPointF(0.85, y))
-            p.drawPoint(QPointF(-0.8, y))
-    elif sign == 'tv':
-        strokes(QPen(ink, 0.15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawRoundedRect(QRectF(-0.95, -0.7, 1.9, 1.2), 0.14, 0.14)
-        p.drawLine(QPointF(-0.4, 0.8), QPointF(0.4, 0.8))
-    elif sign == 'search':
-        strokes(QPen(ink, 0.18, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawEllipse(QPointF(-0.15, -0.15), 0.62, 0.62)
-        p.drawLine(QPointF(0.32, 0.32), QPointF(0.85, 0.85))
-    elif sign == 'shuffle':
-        strokes(QPen(ink, 0.17, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        for y in (0.5, -0.5):
-            p.drawPolyline(QPolygonF([QPointF(-0.9, y), QPointF(-0.45, y), QPointF(0.3, -y), QPointF(0.85, -y)]))
-            p.drawPolyline(QPolygonF([QPointF(0.6, -y - 0.25), QPointF(0.88, -y), QPointF(0.6, -y + 0.25)]))
-    elif sign == 'speaker':
-        strokes(QPen(ink, 0.15))
-        p.drawRoundedRect(QRectF(-0.58, -0.95, 1.16, 1.9), 0.18, 0.18)
-        p.drawEllipse(QPointF(0, 0.3), 0.3, 0.3)
-        p.drawEllipse(QPointF(0, -0.5), 0.06, 0.06)
-    p.restore()
 
 
 class SignButton(QPushButton):

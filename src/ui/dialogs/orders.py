@@ -13,8 +13,8 @@ import orders
 from ui.base import TouchDialog
 from ui.board.draw import EmptyState, Switch
 from ui.board.kit import BoardRow, Dot, code, lbl
-from ui.board.wording import breakable
 from ui.utils import clear_layout
+from wording import breakable
 
 from .confirm import ask
 from .parts import in_columns

@@ -11,9 +11,9 @@ import orders
 from approved import Ask
 from options import OPTIONS, value_of
 from pagebook import Refused, sheet_of, whole
-from ui.board.wording import breakable
 from views import asks
 from views import read as read_view
+from wording import breakable
 
 from .assisting import Assisting
 from .changes import Changes

@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from logic import coins, probes
-from ui.board.wording import fmt_duration, fmt_price, fmt_rate, fmt_size, max_temp
+from wording import fmt_duration, fmt_price, fmt_rate, fmt_size, max_temp
 
 logger = logging.getLogger(__name__)
 

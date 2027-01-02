@@ -3,7 +3,7 @@ import os
 import tempfile
 
 from config import ConfigManager
-from ui import SettingsDialog
+from ui.dialogs import SettingsDialog
 
 
 class TestSettingsDialog:
@@ -222,3 +222,16 @@ class TestSettingsSignal:
 
         with qtbot.waitSignal(dialog.settings_saved, timeout=1000):
             dialog.save_settings()
+
+
+def test_everything_warns_at_the_same_limit(qapp):
+    """Also when nobody chose one: the widget of the server once turned amber at 90% memory, and nothing else did."""
+    from options import OPTIONS, is_over
+    from ui.board.home import figure_values
+    from ui.board.widgets import StatusPart
+    assert is_over(None, 'ram', OPTIONS['alerts.ram_threshold'].usual) and not is_over({'ram_threshold': 97}, 'ram', 96)
+    for percent, tone in ((92, None), (95, 'warn')):
+        data = {'cpu': 1, 'ram': {'percent': percent}}
+        part = StatusPart(600, True)
+        part.fill(data)
+        assert figure_values(data, {})['ram'][1] == tone and (part.ram.value.property('tone') or None) == tone

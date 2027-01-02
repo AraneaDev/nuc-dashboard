@@ -242,6 +242,17 @@ def disk_tone(percent: float) -> str | None:
     return None
 
 
+def busiest(programs: list[dict] | None, resting: bool = False) -> list[dict]:
+    """By processor and then by memory. resting: also those that use neither."""
+    return sorted((p for p in programs or [] if resting or p.get('cpu_percent') or p.get('memory_percent')),
+                  key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
+
+
+def memory_text(program: dict, ram: dict) -> str:
+    """How much of the memory a program has."""
+    return fmt_bytes((program.get('memory_percent') or 0) / 100 * (ram.get('total') or 0), 0)
+
+
 def max_temp(temps) -> float:
     """The hottest sensor in °C; 0 without any."""
     vals = [t for t in (temps or []) if isinstance(t, (int, float))]

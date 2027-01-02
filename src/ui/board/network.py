@@ -13,8 +13,6 @@ from theme import MINT, VIOLET
 from .kit import BoardRow, Figure, LineChart, button, fmt_ago, fmt_bytes, fmt_rate, lbl
 from .measured import MeasuredPage
 
-VIRTUAL_PREFIXES = ('lo', 'veth', 'br-', 'docker', 'virbr', 'tun', 'tap', 'wg')
-
 
 class NetworkPage(MeasuredPage):
     """Down and up, their chart, the addresses and the speed test."""
