@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.6.0...v1.7.0) (2027-01-02)
+
+
+### Features
+
+* the controls as a sheet in the shade instead of a page ([#55](https://github.com/AraneaDev/nuc-dashboard/issues/55)) ([7f2e2d1](https://github.com/AraneaDev/nuc-dashboard/commit/7f2e2d11262c017e2151c32942d135805f9851fa))
+
 ## [1.6.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.5.0...v1.6.0) (2027-01-02)
 
 
