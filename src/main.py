@@ -871,6 +871,8 @@ class DashboardApp(QMainWindow):
             self._night_screen = NightScreen(self)
             self._night_screen.woken.connect(self._woken)
             self._night_screen.show()
+            self.stack.settle()
+            self.backdrop.hide()        # Hidden pages rest. Whatever moves on one that shows would have the dark screen painted again
             self.assistant.went_dark()
             restack(self)
         elif not dark and self._night_screen:
@@ -904,6 +906,7 @@ class DashboardApp(QMainWindow):
         self.night.touch()
         self.alert_overlay.hide_alert()
         self.alert_overlay.layer = TOAST
+        self.backdrop.show()
         screen.hide()
         screen.deleteLater()
         if self._last_data:

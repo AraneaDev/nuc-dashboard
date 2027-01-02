@@ -610,3 +610,22 @@ class TestLessWork:
         shares.clear()
         monitor.get_detailed_processes()
         assert not monitor._met         # Nothing is kept of what ended
+
+    def test_nothing_goes_on_behind_the_dark_screen(self, tmp_path, qtbot):
+        """News went on all night: every new story and every step of a fading photo painted the dark screen again."""
+        from tests.app import make_app
+        app = make_app(tmp_path)
+        app.stack.setCurrentIndex(app.book.number('news'))
+        page = app.news_page
+        page._stories = [{'title': f"Story {i}", 'link': f"https://example.org/{i}"} for i in range(4)]
+        page._show()
+        qtbot.wait(50)
+        assert page.isVisible() and page._timer.isActive()
+        app.darken()
+        qtbot.wait(50)
+        assert app._night_screen.isVisible() and not page.isVisible() and not page._timer.isActive()
+        app._woken()
+        qtbot.wait(50)
+        assert page.isVisible() and page._timer.isActive() and app.stack.currentWidget() is page
+        app.darken()
+        app.close()
