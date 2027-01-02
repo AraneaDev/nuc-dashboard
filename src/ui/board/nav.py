@@ -85,7 +85,18 @@ class NavRail(QWidget):
         """The name of each group and its pages. Their tones follow with the next figures."""
         if [name for name, _ in groups] != [name for name, _ in self._groups]:
             self._group_tones = []
+            self._follow_names(groups)
         self._change(_groups=[(name, list(pages)) for name, pages in groups])
+
+    def _follow_names(self, groups: list[tuple[str, list[int]]]):
+        """A group that only got another name still opens the page that showed last."""
+        names = [name for name, _ in groups]
+        for old, pages in self._groups:
+            new = next((n for n, there in groups if set(there) == set(pages)), None)
+            if old not in names and old in self._last:
+                last = self._last.pop(old)
+                if new:
+                    self._last[new] = last
 
     def set_group_tones(self, tones: list[str]):
         """How the pages of each group are doing, for when their own names don't show."""

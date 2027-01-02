@@ -363,7 +363,8 @@ class Assistant(QObject):
 
     def open_orders(self, number: int = 0):
         """What it watches; number: this one only."""
-        (OrderDialog(self._app, number, self._app) if number else OrdersDialog(self._app, self._app)).exec()
+        there = any(o.id == number for o in self._app.standing_orders())        # It may have been removed meanwhile
+        (OrderDialog(self._app, number, self._app) if there else OrdersDialog(self._app, self._app)).exec()
 
     def open_memory(self):
         """What it remembers and keeps quiet about."""

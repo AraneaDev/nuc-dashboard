@@ -157,7 +157,7 @@ class PageBook:
     def _fill(widgets, layout: str) -> tuple:
         """One for each place of the layout."""
         places = len(LAYOUTS[layout].places)
-        return tuple([w if w in WIDGETS else "" for w in widgets[:places]] + [""] * (places - len(widgets)))
+        return tuple([w if isinstance(w, str) and w in WIDGETS else "" for w in widgets[:places]] + [""] * (places - len(widgets)))
 
     @property
     def ids(self) -> list[str]:
@@ -408,10 +408,17 @@ class PageBook:
             raise Refused(f"A group can't be called “{name}”. Choose another name.")
         there = self.find_group(name)
         if there and (there.id != own or not group):
-            raise Refused(f"There already is a group “{there.name}”.")
-        if self.find(name) not in (None, None if group else own):
-            raise Refused(f"There already is a page “{name}”.")
+            raise self._taken(name, "group", there.name)
+        page = self.find(name)
+        if page not in (None, None if group else own):
+            raise self._taken(name, "page", self.name(page))
         return name
+
+    @staticmethod
+    def _taken(name: str, what: str, by: str) -> Refused:
+        """One that got another name still goes by its old one in commands."""
+        return Refused(f"There already is a {what} “{by}”." if name.lower() == by.lower() else
+                       f"“{name}” still stands for the {what} “{by}” in commands. Choose another name.")
 
     def _new_id(self, name: str) -> str:
         """An id that looks like the name and that nothing else has."""

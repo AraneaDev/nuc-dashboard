@@ -18,7 +18,7 @@ Sometimes there is a button for what helps, such as starting a container. Nothin
 
 ## When it looks by itself
 
-For real problems, at most five times a day:
+For real problems, at most five times a day, and three times for the same kind:
 
 - A container or a service that stopped. Containers of a build or a job, and those that are thrown away after their work, don't count
 - A website that has been down for five minutes

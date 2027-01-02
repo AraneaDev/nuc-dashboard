@@ -544,7 +544,7 @@ class TestByItself:
         QApplication.processEvents()
         assert app.attention.current.text == "Zzz" and not app.asked and not app.assistant.finder.can('order:1')
 
-    def test_five_a_day(self, app):
+    def test_three_of_a_kind(self, app):
         names = ["grafana", "redis", "postgres", "forgejo", "pihole", "jellyfin"]
         data = snapshot()
         for c in data['containers']:
@@ -555,9 +555,9 @@ class TestByItself:
         for n in range(6):
             if n < len(app.asked):
                 app.asked[n][1]("")
-        assert len(app.asked) == 5 and len(app.attention.all()) == 6
+        assert len(app.asked) == 3 and len(app.attention.all()) == 6
         app.assistant.finder.look('container:jellyfin')          # A tap always may
-        assert len(app.asked) == 6
+        assert len(app.asked) == 4
 
     def test_in_the_briefing_but_not_aloud(self, app, monkeypatch):
         import briefing

@@ -23,7 +23,7 @@ The sliders are for this machine and its system disk. Other disks go by the [roo
 
 ## What it does by itself
 
-![Settings, Assistant: switches for remarks, the briefing and help from the agent, and buttons for the voice, the agents and what it remembers](../images/settings-assistant.webp)
+![Settings, Assistant: switches for remarks, the briefing, help from the agent and reading who logged in, and buttons for the voice, the agents and what it remembers](../images/settings-assistant.webp)
 
 **What it remembers** also has the [orders](orders.md) you gave it.
 

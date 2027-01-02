@@ -28,6 +28,7 @@ HIDDEN = "Something you asked me to watch"        # In place of its name while t
 MOST_ORDERS, LONGEST_NAME, LONGEST_TEXT, LONGEST_SHOWN = 10, 60, 60, 60
 LATEST_S, CALM_S = 86400, 300       # How long something may have to be so, and how long it is quiet at least before it is over
 LOOK_S, BLIND_S, SURE_S = 30, 86400, 600        # Between two looks; without an answer before that is said, also since the start
+GAP_S = 600         # So long the dashboard may be off for “for” to count on
 FIELDS = ('name', 'read', 'command', 'folders', 'every', 'when', 'for', 'loud')
 SIZES = {'': 1, '%': 1, '°': 1, '°c': 1, 'ms': 1, 'kb': 1e3, 'mb': 1e6, 'gb': 1e9, 'tb': 1e12, 'kb/s': 1e3, 'mb/s': 1e6, 'gb/s': 1e9}
 LISTS = ('containers', 'processes', 'failed-services')     # Readings with lines: only empty or not
@@ -142,21 +143,29 @@ def check(text: str, data: dict) -> dict:
     return {'name': found['name'], **source, 'when': " ".join(entry['when'].split()), 'for': entry.get('for', "0" if 'command' in entry else "5m"), 'loud': found['loud']}
 
 
+def numbers(entries) -> list[int]:
+    """The number of each in the config. One without a good number gets one below zero, by its place, so it can be removed."""
+    found, taken = [], set()
+    for entry in entries if isinstance(entries, list) else ():
+        number = entry.get('id') if isinstance(entry, dict) else None
+        if type(number) is not int or number <= 0 or number in taken:
+            number = min(taken | {0}) - 1
+        taken.add(number)
+        found.append(number)
+    return found
+
+
 def read(entries) -> list[Order]:
     """The ones in the config. One that makes no sense any more says so; it never raises."""
     def known(reading):
         right = isinstance(reading, str) and len(reading) <= readings.LONGEST and readings.split(reading)[0] in readings.KINDS
         return None if right else BROKEN
 
-    orders, taken = [], set()
-    for entry in entries[:MOST_ORDERS] if isinstance(entries, list) else ():
+    orders = []
+    for number, entry in list(zip(numbers(entries), entries if isinstance(entries, list) else (), strict=True))[:MOST_ORDERS]:
         entry = entry if isinstance(entry, dict) else {}
-        number = entry.get('id')
-        known_id = isinstance(number, int) and not isinstance(number, bool) and number > 0 and number not in taken
-        number = number if known_id else min(taken | {0}) - 1      # None that a person can have, so it is out of the way
-        taken.add(number)
         found, problems = _order(entry, known)
-        if problems or not known_id:
+        if problems or number < 0:
             orders.append(Order(number, found.get('name', "An order"), wrong=BROKEN))
         else:
             orders.append(Order(number, paused=entry.get('paused') is True, **found))
@@ -269,11 +278,13 @@ class Orders:
         self._kept: dict[str, dict] = {}            # By number: the rule's print, since when it is off, and since when it can't be told
         self._turning: dict[int, float] = {}        # Since when it is the other way round
         self._unseen: dict[int, float] = {}         # Since when it can't be told, as far as this run knows
+        self._before: dict[int, tuple[float, float]] = {}     # The same from before a restart, with when the dashboard stopped
         self._last, self._looked = None, -math.inf
         try:
             with open(self._path) as f:
                 found = json.load(f)
             self._kept = {str(k): {'print': str(v['print']), 'off': self._time(v['off']), 'blind': self._time(v['blind'])} for k, v in found.items()}
+            self._before = {int(k): (self._time(v['turning']), self._time(v['left'])) for k, v in found.items() if v.get('turning') and v.get('left')}
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError, KeyError, TypeError) as e:
@@ -282,6 +293,13 @@ class Orders:
     @staticmethod
     def _time(value) -> float | None:
         return None if value is None else float(value)
+
+    def close(self):
+        """The dashboard ends. What was on its way counts on when it is back soon."""
+        now = self._clock()
+        on_its_way = {**self._before, **{n: (since, now) for n, since in self._turning.items()}}
+        self._keep({k: {**v, 'turning': on_its_way[int(k)][0], 'left': on_its_way[int(k)][1]} if int(k) in on_its_way else v
+                    for k, v in self._kept.items()})
 
     def off(self, number: int) -> float | None:
         """Since when it is so."""
@@ -301,19 +319,21 @@ class Orders:
         kept, went = {}, []
         for order in orders:
             if order.wrong or order.paused:
-                self._turning.pop(order.id, None)
-                self._unseen.pop(order.id, None)
+                self._forget(order.id)
                 continue
             state = self._kept.get(str(order.id))
             if not state or state['print'] != order.print:
                 state = {'print': order.print, 'off': None, 'blind': None}
-                self._turning.pop(order.id, None)
-                self._unseen.pop(order.id, None)
+                self._forget(order.id)
             kept[str(order.id)] = state = dict(state)
             if self._judge(order, state, data, now):
                 went.append(order)
         self._keep(kept)
         return went
+
+    def _forget(self, number: int):
+        for known in (self._turning, self._unseen, self._before):
+            known.pop(number, None)
 
     def _judge(self, order: Order, state: dict, data: dict, now: float) -> bool:
         so = judge(order, data)
@@ -328,10 +348,11 @@ class Orders:
             return False
         state['blind'] = None
         self._unseen.pop(order.id, None)
+        since, left = self._before.pop(order.id, (now, now))
         if so == (state['off'] is not None):        # As it was
             self._turning.pop(order.id, None)
             return False
-        since = self._turning.setdefault(order.id, now)
+        since = self._turning.setdefault(order.id, since if since <= left <= now <= left + GAP_S else now)
         if now - since < (order.hold if so else max(order.hold, CALM_S)):
             return False
         del self._turning[order.id]

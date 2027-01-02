@@ -320,7 +320,7 @@ What helps is a button for a person.
   A container first has to stay stopped for `SETTLE_S`, and those of builds and jobs (`PASSING`) never count; the problem ends when the container is gone. A new rule is a
   function that gives a `Remark`; with `private=True` when it comes from a calendar. Disks other than `/` go by the room they have left and the pace at which that
   goes (`little_room`, `full_in`, out of the table `disk_room`), not by a percentage: `status.assess` leaves them out, and a red one gives an alert once a day (`Attention.low`).
-- `Finder` looks for causes: by itself for problems, a nearly full disk and loud orders (`LOOKS_A_DAY`), else on a tap. `causes.case` says per kind what comes first and what else there is;
+- `Finder` looks for causes: by itself for problems, a nearly full disk and loud orders (`LOOKS_A_DAY`, `LOOKS_A_KIND`), else on a tap. `causes.case` says per kind what comes first and what else there is;
   a new item is one more on `_Shelf`. The agent answers with numbers and words out of our lists, never a name, path or command that is used. Items run off the screen's thread, and each goes through
   `redact()`; logs also through `without_logins()`. Nothing of a `secret` order, a calendar or a login may be in an item, its title or the alerts. A cause it is sure of goes to `Attention.explain`,
   and ends with its problem; `Remark.cause` is for the screen only, not for the voice, the lock screen or the briefing's question. Nothing of it is written to disk or the log.
@@ -570,6 +570,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_backup.py`, `test_backups.py`: What goes in the file and what stays out, files nobody should trust, being cut off, every week, and the sheets
 - `test_report.py`: Made-up private words in every place a report looks at, broken files, the terminal without our packages, the sheet and the message
 - `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
+- `test_small_points.py`: Small things that once went wrong or said too little, in orders, looking for causes and groups
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it
 - `test_own.py`: Pages people make, widgets in every place, the AI agents' usage
 - `test_chat.py`: The chat with a stand-in agent, its limits, the panel and the phone API

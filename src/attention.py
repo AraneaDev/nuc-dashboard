@@ -24,7 +24,7 @@ from ui.board.wording import degrees, fmt_bytes, freezing, real_disks
 logger = logging.getLogger(__name__)
 
 ATTENTION_FILE = kept("attention.json")
-NEW_A_DAY, LOOKS_A_DAY = 3, 5
+NEW_A_DAY, LOOKS_A_DAY, LOOKS_A_KIND = 3, 5, 3       # Five websites that go down together leave two looks for something else
 AWAY_S = 3 * 86400              # How long "Not now" keeps something away
 FOUND_S = 24 * 3600             # How long what an agent found stays, at most
 AGAIN_S = 6 * 3600              # Before the same problem is looked into by itself once more
@@ -429,6 +429,9 @@ class Attention(QObject):
         """Whether an agent should be asked about this; counts it when so."""
         now = self._clock()
         looks = [at for at in self._kept['looks'] if at > now - 86400]
+        alike = [k for k, at in self._looked_at.items() if k.partition(":")[0] == key.partition(":")[0] and at > now - 86400]
+        if len(alike) >= LOOKS_A_KIND and key not in alike:
+            return False
         if not self._enabled() or self.silent(key) or len(looks) >= LOOKS_A_DAY or now - self._looked_at.get(key, 0) < AGAIN_S:
             return False
         self._looked_at[key] = now

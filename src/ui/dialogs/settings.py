@@ -20,6 +20,7 @@ from logic.external import place_of
 from logic.news import FEEDS, feed_line, parse_feed
 from logic.radio import MOST, STATIONS, station_line, stations
 from night import DEFAULTS as NIGHT
+from options import value_of
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
@@ -270,6 +271,7 @@ class SettingsDialog(TouchDialog):
             ('remarks', "Point things out", "On Home, a few a day: a disk that fills up, updates that wait"),
             ('briefing', "Morning briefing", "At the first touch after the night"),
             ('ai', "Let the agent help", "It writes along with the briefing and looks into problems, with the figures and logs it needs"),
+            ('logins', "Let it read who logged in", "Only on a view that shows the logins of this machine"),
         ):
             head, self.assistant_switches[key] = self._switch(name)
             note = lbl(about, "meta")
@@ -470,7 +472,7 @@ class SettingsDialog(TouchDialog):
     def _load_others(self):
         self._load_numbers(self._other_numbers())
         for key, switch in self.assistant_switches.items():
-            switch.setChecked(self.config.get_nested('assistant', key) is not False)
+            switch.setChecked(bool(value_of(self.config, f"assistant.{key}")))
         self.large_switch.setChecked(self.config.get_nested('ui', 'text_size') == 'large')
 
         self.imperial_switch.setChecked(self.config.get_nested('location', 'units') == 'imperial')
