@@ -224,7 +224,7 @@ class TestEverywhere:
         (tmp_path / 'home' / 'config.json').write_text("{}")
         (tmp_path / 'home' / 'look.json').write_text(json.dumps({'background': "hills.png", 'colors': {'accent': "#ffb000", 'evil': "x"}, 'more': 1}))
         path, left_out = make(str(tmp_path / 'out'), "1.0", None, str(tmp_path / 'home'))
-        assert json.loads(read(path).contents['look.json']) == {'colors': {'accent': "#ffb000"}}
+        assert json.loads(read(path).contents['look.json']) == {'colors': {'accent': "#ffb000"}, 'background': "hills.png"}
         assert "the picture behind the pages" in left_out
 
     def test_after_a_backup_with_other_colours_it_starts_over(self, monkeypatch):
@@ -293,3 +293,104 @@ class TestFading:
         for i in range(11, 14):
             pictures.get(f"https://news.example/{i}")
         assert pictures.get("https://news.example/10") is first         # The story on screen and the next three fit
+
+
+class TestOddFiles:
+    """What a review found: files and pictures nobody expects."""
+
+    def test_a_pipe_or_an_endless_file_doesnt_hold_up_the_start(self, tmp_path):
+        os.mkfifo(tmp_path / 'look.json')
+        assert look.read(str(tmp_path / 'look.json')).wrong
+        (tmp_path / 'zero.json').symlink_to('/dev/zero')
+        assert look.read(str(tmp_path / 'zero.json')).wrong
+        (tmp_path / 'long.json').write_text(" " * 100_000 + "{}")
+        assert look.read(str(tmp_path / 'long.json')).wrong
+
+    def test_a_link_isnt_followed(self, home):
+        picture(home.folder / 'real.png')
+        (home.folder / 'link.png').symlink_to(home.folder / 'real.png')
+        found = home(background="link.png")
+        assert not found.background and "link" in found.wrong[0]
+
+    def test_a_name_that_cant_be_printed(self, tmp_path):
+        (tmp_path / 'look.json').write_text('{"background": "\\ud800x", "\\ud800": 1}')
+        for line in look.read(str(tmp_path / 'look.json')).wrong:
+            line.encode()
+
+    def test_a_strip_takes_no_gigabytes(self, home, monkeypatch):
+        from ui.board import backdrop
+        image = QImage(2, 3000, QImage.Format.Format_RGB32)
+        image.fill(QColor("#203040"))
+        image.save(str(home.folder / 'strip.png'))
+        largest, real = [0], QImage.scaled
+
+        def scaled(self, *args):
+            done = real(self, *args)
+            largest[0] = max(largest[0], done.sizeInBytes())
+            return done
+        monkeypatch.setattr(QImage, 'scaled', scaled)
+        image = QImage(2, 100, QImage.Format.Format_RGB32)
+        image.fill(QColor("#203040"))
+        image.save(str(home.folder / 'short.png'))
+        assert backdrop.artwork(home(background="short.png"), QSize(1280, 720)).pixelColor(600, 300).name() == "#203040"
+        assert largest[0] <= 1280 * 720 * 4
+
+    def test_a_name_for_sharp_screens_still_fills_it(self, home):
+        from ui.board.backdrop import artwork
+        picture(home.folder / 'hills@2x.png')
+        assert artwork(home(background="hills@2x.png"), QSize(1280, 720)).pixelColor(1270, 710).name() == "#203040"
+
+    def test_lamps_in_the_dark_are_darkened_and_stars_are_not(self, home):
+        from PyQt6.QtGui import QPainter
+
+        from ui.board.backdrop import artwork
+        for size, dark in ((30, True), (3, False)):
+            image = QImage(1280, 720, QImage.Format.Format_RGB32)
+            image.fill(QColor("#080808"))
+            p = QPainter(image)
+            for x in range(80, 1280, 160):
+                for y in range(80, 720, 160):
+                    p.fillRect(x, y, size, size, QColor("#ffffff"))
+            p.end()
+            image.save(str(home.folder / 'lamps.png'))
+            shown = artwork(home(background="lamps.png"), QSize(1280, 720)).pixelColor(81, 81).name()
+            assert (look.contrast(shown, "#edf3f6") > 6) is dark, size
+
+    @pytest.mark.parametrize('fault', ["#ffffff", "#ffd0d0", "#ff3030"])
+    def test_words_on_an_alert_can_be_read(self, home, fault):
+        found = home(colors={'fault': fault})
+        assert all(look.contrast(found.of("#edf3f6"), found.of(glass)) >= 9 for glass in ("#2a1a18", "#0d1512"))
+
+    def test_a_colour_that_sinks_in_the_glass_is_named(self, home):
+        found = home(colors={'glass': "#3a3a3a", 'accent': "#e03030"})
+        assert "accent" in found.wrong[0] and found.of("#3bff9e") == "#3bff9e" and found.of("#122f25") == "#3a3a3a"
+
+    def test_a_new_file_with_only_another_accent(self, home):
+        assert home(colors={**look.BASE, 'accent': "#ffb000"}).of("#122f25") == home(colors={'accent': "#ffb000"}).of("#122f25")
+
+    def test_a_phone_isnt_sent_for_a_picture_that_changed_since_the_start(self, home):
+        picture(home.folder / 'hills.png')
+        found = home(background="hills.png")
+        before = found.mark
+        picture(home.folder / 'hills.png', "#ff0000")
+        os.utime(home.folder / 'hills.png', (1, 1))
+        assert found.mark == before and look.read(str(home.folder / 'look.json')).mark != before
+
+    def test_a_backup_goes_on_without_a_look_it_cant_read(self, tmp_path):
+        from backup import make
+        (tmp_path / 'home').mkdir()
+        (tmp_path / 'home' / 'config.json').write_text("{}")
+        (tmp_path / 'home' / 'look.json').write_text("[" * 60_000)
+        assert "colours, as they can't be read" in make(str(tmp_path / 'out'), "1.0", None, str(tmp_path / 'home'))[1]
+
+    def test_four_tall_photos_stay_unpacked(self, qtbot):
+        """Each pushed out the one that was needed next, so the photo faded onto itself."""
+        from PyQt6.QtGui import QPixmap
+
+        from ui.board.news import Pictures
+        pictures = Pictures(lambda: None)
+        for i in range(4):
+            pictures._have[str(i)] = b""
+            pictures._keep_open(str(i), QPixmap(1200, 1800))
+        first = [pictures.get(str(i)) for i in range(4)]
+        assert [pictures.get(str(i)) for i in range(4)] == first

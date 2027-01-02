@@ -13,7 +13,7 @@ from PyQt6.QtCore import QBuffer, QRectF, QSize, Qt, QVariantAnimation
 from PyQt6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QWidget
 
-from look import BASE, Look, contrast, hexed, luminance, rgb
+from look import BASE, Look, contrast, hexed, rgb
 from theme import BG_DEEP, LOOK
 
 from .draw import alpha
@@ -22,24 +22,28 @@ IMAGE = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "img", "bl
 
 FADE_MS = 600
 ZOOM = 1.2   # Enlarged from the left edge, so the monolith stands clear of the text
-READABLE = 7       # The contrast text gets on the brightest spot of somebody's own picture
+READABLE = 7       # The contrast text gets on a bright part of somebody's own picture
 UNREADABLE: list[str] = []      # What to tell about a picture that turned out broken
 DEEP, TINTED, PAPER = "#050d0a", "#103e2e", "#edf3f6"      # Our names of the colours used here
 
 
 def _opened(path: str, size: QSize) -> QImage:
-    """A picture, just large enough to fill the size and cut to it. Null when it can't be read."""
+    """The middle of a picture, as much as fills the size. Null when it can't be read."""
     reader = QImageReader(path)
     reader.setAutoTransform(True)
     whole = reader.size()
     if whole.isValid():
         turned = bool(reader.transformation() & QImageIOHandler.Transformation.TransformationRotate90)
-        reader.setScaledSize(whole.scaled(size.transposed() if turned else size, Qt.AspectRatioMode.KeepAspectRatioByExpanding))
+        fitting = whole.scaled(size.transposed() if turned else size, Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+        if fitting.width() < whole.width():         # A JPEG is read much quicker when it may be smaller
+            reader.setScaledSize(fitting)
     image = reader.read()
     if image.isNull():
         return image
-    image = image.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-    return image.copy((image.width() - size.width()) // 2, (image.height() - size.height()) // 2, size.width(), size.height())
+    image.setDevicePixelRatio(1)        # Qt takes another one out of names like hills@2x.png
+    part = size.scaled(image.size(), Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1, 1))     # First cut, as a strip would become gigabytes
+    image = image.copy((image.width() - part.width()) // 2, (image.height() - part.height()) // 2, part.width(), part.height())
+    return image.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
 
 def _usual(look: Look, size: QSize) -> QImage:
@@ -56,13 +60,12 @@ def _usual(look: Look, size: QSize) -> QImage:
 
 
 def _shade(image: QImage, look: Look) -> float:
-    """How much of the ground has to lie over a picture before text on it can be read, on its brightest spot."""
-    small = image.scaled(32, 18, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    spots = [small.pixelColor(x, y).getRgb()[:3] for x in range(32) for y in range(18)]
-    brightest, ground, text = max(spots, key=lambda spot: luminance(hexed(*spot))), rgb(look.of(DEEP)), look.of(PAPER)
+    """How much of the ground has to lie over a picture before text on it can be read. One percent may be brighter, such as stars."""
+    small = image.scaled(160, 90, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_Grayscale8)
+    bright = sorted(small.constBits().asstring(small.sizeInBytes()))[-145]
+    ground, text = rgb(look.of(DEEP)), look.of(PAPER)
     for step in range(20):
-        mixed = hexed(*(round(a + (b - a) * step / 20) for a, b in zip(brightest, ground, strict=True)))
-        if contrast(mixed, text) >= READABLE:
+        if contrast(hexed(*(round(bright + (part - bright) * step / 20) for part in ground)), text) >= READABLE:
             break
     return max(step / 20, look.dim)
 

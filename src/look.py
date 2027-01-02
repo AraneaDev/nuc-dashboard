@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from files import kept, write_private
 
@@ -32,9 +33,12 @@ BASE = {name: colors[0] for name, colors in FAMILY.items()}
 SMALL = ("#c7d0db", "#9aa8b0", "#849a90", "#b3a1ff", "#ff8a80")       # Words are written in these
 WORDS = {'accent': "what is on, chosen or healthy", 'second': "the other end of a lit edge, second lines in charts", 'ground': "behind everything",
          'glass': "sheets, tiles and messages", 'text': "what you read", 'warning': "needs attention", 'fault': "broken"}
+ALERTS = ("#2a1a18", "#0d1512", "#2a1513", "#170d0c", "#321a18", "#5a2521")        # Behind words, so these only take the hue of fault
 DARK = {'ground': 0.03, 'glass': 0.06}         # The most light each may give
 LIGHT = {'text': 0.5, 'accent': 0.18, 'second': 0.1, 'warning': 0.18, 'fault': 0.18}     # And the least
+SEEN = 3                # The least contrast of accent, warning and fault on the glass
 MOST_DIM = 0.9
+LARGEST = 64_000        # Bytes of look.json
 STANDARD = "/assets/img/black-signal.jpg"
 PICTURES = (b"\xff\xd8\xff", b"\x89PNG\r\n", b"RIFF")
 
@@ -89,18 +93,19 @@ class Look:
     _colors: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
-        base = {**BASE, **self.chosen}
+        base, chosen = {**BASE, **self.chosen}, {name for name, color in self.chosen.items() if color != BASE[name]}
         for one, other in (('glass', 'ground'), ('ground', 'glass')):       # Together they follow the accent, or the one that was chosen
-            if one not in self.chosen:
-                lead = other if other in self.chosen else 'accent'
+            if one not in chosen:
+                lead = other if other in chosen else 'accent'
                 if base[lead] != BASE[lead]:
                     base[one] = _moved(BASE[one], BASE[lead], base[lead], hue_only=True)
         for name, colors in FAMILY.items():
             for color in colors:
-                new = color if base[name] == BASE[name] else _moved(color, BASE[name], base[name])
+                new = color if base[name] == BASE[name] else _moved(color, BASE[name], base[name], hue_only=color in ALERTS)
                 if color in SMALL and base != BASE:
                     new = _readable(new, base['glass'])
                 self._colors[color] = new
+        _ = self.mark       # Of the picture as it is now: one that is changed later only shows after a restart
 
     @property
     def usual(self) -> bool:
@@ -116,7 +121,7 @@ class Look:
         """Words and signs on the accent."""
         return max((self.of("#06120e"), "#ffffff"), key=lambda color: contrast(color, self.of("#3bff9e")))
 
-    @property
+    @cached_property
     def mark(self) -> str:
         """Changes with everything that changes the background, so a phone fetches it again."""
         try:
@@ -143,10 +148,15 @@ class Look:
         return styles.replace(STANDARD, f"/api/background?{self.mark}") + end + rest
 
 
+def _shown(name) -> str:
+    """A name out of the file as it can be printed."""
+    return str(name)[:60].encode('utf-8', 'replace').decode()
+
+
 def _color(name: str, value) -> str:
     """The colour as #rrggbb. Raises ValueError, in words, when it can't be used."""
     if name not in FAMILY:
-        raise ValueError(f"{str(name)[:30]} isn't a colour you can set. These are: {', '.join(FAMILY)}.")
+        raise ValueError(f"{_shown(name)} isn't a colour you can set. These are: {', '.join(FAMILY)}.")
     if not isinstance(value, str) or not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
         raise ValueError(f"{name} has to be a colour like {BASE[name]}.")
     color = value.lower() if len(value) == 7 else "#" + "".join(v * 2 for v in value[1:].lower())
@@ -162,14 +172,16 @@ def _picture(name, folder: str) -> str:
     if not isinstance(name, str) or not name or os.path.basename(name) != name or name in ('.', '..'):
         raise ValueError(f"background has to be the name of a picture in {folder}, without a path.")
     path = os.path.join(folder, name)
+    if os.path.islink(path):
+        raise ValueError(f"The background {_shown(name)} is a link. Copy the picture itself to {folder}.")
     try:
         if not os.path.isfile(path):
-            raise ValueError(f"The background {name[:60]} isn't in {folder}.")
+            raise ValueError(f"The background {_shown(name)} isn't in {folder}.")
         with open(path, 'rb') as f:
             if not f.read(12).startswith(PICTURES):
-                raise ValueError(f"The background {name[:60]} isn't a JPEG, PNG or WebP picture.")
+                raise ValueError(f"The background {_shown(name)} isn't a JPEG, PNG or WebP picture.")
     except OSError:
-        raise ValueError(f"The background {name[:60]} can't be read.") from None
+        raise ValueError(f"The background {_shown(name)} can't be read.") from None
     return path
 
 
@@ -177,17 +189,19 @@ def read(path: str | None = None) -> Look:
     """The look someone chose. What is wrong in the file is left out, and named in `wrong`."""
     path = path or FILE
     try:
+        if not os.path.lexists(path):
+            return Look()
+        if not os.path.isfile(path) or os.path.getsize(path) > LARGEST:       # A pipe would hold up the start for good
+            return Look(wrong=("It isn't a file with text, or it is much too large.",))
         with open(path, encoding='utf-8') as f:
             told = json.load(f)
-    except FileNotFoundError:
-        return Look()
     except (OSError, ValueError, RecursionError) as e:
         where = f" at line {e.lineno}" if isinstance(e, json.JSONDecodeError) else ""
         return Look(wrong=(f"The file can't be read{where}.",))
     if not isinstance(told, dict):
         return Look(wrong=("The file has to hold names and values between { and }.",))
     wrong, chosen, background, dim = [], {}, "", 0.0
-    wrong += [f"{str(name)[:30]} means nothing here. You can set background, dim and colors." for name in told if name not in ('background', 'dim', 'colors')]
+    wrong += [f"{_shown(name)} means nothing here. You can set background, dim and colors." for name in told if name not in ('background', 'dim', 'colors')]
     colors = told.get('colors', {})
     if isinstance(colors, dict):
         for name, value in colors.items():
@@ -206,16 +220,22 @@ def read(path: str | None = None) -> Look:
         dim = float(told.get('dim', 0))
     else:
         wrong.append(f"dim has to be a number from 0 to {MOST_DIM}.")
+    found = Look(chosen, background, dim)
+    for name in ('accent', 'warning', 'fault'):
+        if name in chosen and contrast(found.of(BASE[name]), found.of(BASE['glass'])) < SEEN:
+            wrong.append(f"{name} {chosen.pop(name)} is too close to the glass to see on it.")
     return Look(chosen, background, dim, tuple(wrong))
 
 
-def without_picture(told: dict) -> dict:
-    """What of a look.json goes in a backup: colours that are right. The picture stays behind."""
+def for_backup(told: dict) -> dict:
+    """What of a look.json goes in a backup: colours that are right, and the name of the picture, which itself stays behind."""
     dim, colors = told.get('dim', 0), {}
     for name, value in told.get('colors', {}).items():
         with contextlib.suppress(ValueError):
             colors[name] = _color(name, value)
-    return {'colors': colors, **({'dim': dim} if type(dim) in (int, float) and 0 < dim <= MOST_DIM else {})}
+    name = told.get('background')
+    picture = {'background': name} if isinstance(name, str) and re.fullmatch(r"\w[\w .()@+-]{0,120}", name) else {}
+    return {'colors': colors, **picture, **({'dim': dim} if type(dim) in (int, float) and 0 < dim <= MOST_DIM else {})}
 
 
 def main(words: list[str]) -> int:

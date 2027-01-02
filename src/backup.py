@@ -137,7 +137,7 @@ def _shaped(name: str, data: bytes) -> bytes:
         if name == 'desk.json':
             return json.dumps({'note': str(value['note']), 'timer': {}}).encode()
         if name == 'look.json':
-            return json.dumps(look.without_picture(value), indent=2).encode()
+            return json.dumps(look.for_backup(value), indent=2).encode()
         if name == 'attention.json':
             return json.dumps({'muted': [m for m in value['muted'] if isinstance(m, str)]}).encode()
         if name == 'memory.json' and _lists_of(str)(value['lines']) or name == 'reminders.json' and _lists_of(dict)(value['reminders']) \
@@ -233,7 +233,7 @@ def _gather(home: str, names: dict[str, str]) -> tuple[dict[str, bytes], list[st
             found[name] = _shaped(name, data)
         except FileNotFoundError:
             continue
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, Refused) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, Refused) as e:
             logger.warning(f"{name} doesn't go in the backup: {type(e).__name__}")
             if name == 'config.json':       # Without it a backup is none, and it would push out the good ones
                 raise Refused("The settings can't be read, so no backup was made.") from None

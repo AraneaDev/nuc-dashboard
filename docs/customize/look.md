@@ -33,7 +33,7 @@ Phones follow when you open the app again.
 
 ## A picture of your own
 
-Copy a JPEG, PNG or WebP picture to `~/.nuc-dashboard` and put its name in the file:
+Copy a JPEG, PNG or WebP picture to `~/.nuc-dashboard` itself, not a link to it, and put its name in the file:
 
 ```json
 {
@@ -43,7 +43,7 @@ Copy a JPEG, PNG or WebP picture to `~/.nuc-dashboard` and put its name in the f
 ```
 
 The picture fills the screen, and what doesn't fit is cut off at the sides or at the top and bottom. A picture of 1280x720 or larger looks best. A bright one
-is darkened until you can read text on it. `dim` makes it darker than that, from 0 to 0.9.
+is darkened until you can read text on it; small lights, such as stars, stay. `dim` makes it darker than that, from 0 to 0.9.
 
 Only paired phones get to see the picture.
 
@@ -61,7 +61,7 @@ Write a colour as `#rrggbb`. There are seven, and all others move along with the
 | `warning` | What needs attention |
 | `fault` | What is broken |
 
-When you only set `accent`, the ground, the glass and the usual picture take on its hue. Keep `accent` well apart from `warning` and `fault`, or you can't tell
+When you leave `ground` and `glass` as they come, the ground, the glass and the usual picture take on its hue. Keep `accent` well apart from `warning` and `fault`, or you can't tell
 a healthy container from a stopped one.
 
 The dashboard stays dark: `ground` and `glass` can't be light, and `text` can't be dark. A colour that would be hard to read isn't used. The
@@ -71,4 +71,4 @@ Calendars keep the colours you gave them, and stations those of their logos.
 
 ## Back to how it was
 
-Remove `~/.nuc-dashboard/look.json` and restart the dashboard. A [backup](../help/backup.md) holds your colours, but not the picture.
+Remove `~/.nuc-dashboard/look.json` and restart the dashboard. A [backup](../help/backup.md) holds your colours and the name of the picture, but not the picture itself.

@@ -53,6 +53,7 @@ class Pictures:
     thirty times the room."""
 
     LIMIT = 30
+    LEAST_OPEN = 4               # The story on screen and the next three, however large
     OPEN_BYTES = 28_000_000      # Unpacked. Six photos that fill the screen, or hundreds of logos
 
     def __init__(self, arrived):
@@ -83,7 +84,7 @@ class Pictures:
 
     def _keep_open(self, url: str, photo: QPixmap):
         self._open[url] = photo
-        while len(self._open) > 1 and sum(p.width() * p.height() * 4 for p in self._open.values()) > self.OPEN_BYTES:
+        while len(self._open) > self.LEAST_OPEN and sum(p.width() * p.height() * 4 for p in self._open.values()) > self.OPEN_BYTES:
             self._open.pop(next(iter(self._open)))
 
     def _done(self, url, reply):
