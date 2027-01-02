@@ -27,7 +27,7 @@ def app(qapp, tmp_path, monkeypatch):
     errands, agent = window.assistant.errands, object()
     errands._agent = lambda: agent
     errands.ask = lambda prompt, then: window.asked.append((prompt, then)) or True
-    monkeypatch.setattr(window, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+    monkeypatch.setattr(window, 'load', lambda fetch, then=None, failed=None: then(fetch()))
     window.attention.expect_facts()
     window.update_ui(snapshot())
     return window
@@ -216,7 +216,7 @@ class TestHowLong:
         from PyQt6.QtGui import QCloseEvent
         seen = []
         app.orders.close = lambda: seen.append(1)
-        monkeypatch.setattr('main.QTimer.singleShot', lambda *_: None)      # It would end Qt for all tests after this one
+        monkeypatch.setattr('window.QTimer.singleShot', lambda *_: None)      # It would end Qt for all tests after this one
         app.closeEvent(QCloseEvent())
         assert seen
 

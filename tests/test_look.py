@@ -212,11 +212,11 @@ class TestEverywhere:
         assert self.run(home, code) == ["{'#ffb000'}"]
 
     def test_the_dashboard_says_what_is_wrong(self, tmp_path, monkeypatch):
-        import main
+        import window
         from tests.app import make_app
-        monkeypatch.setattr(main, 'LOOK', look.Look(wrong=("accent has to be a colour like #3bff9e.", "And more.")))
+        monkeypatch.setattr(window, 'LOOK', look.Look(wrong=("accent has to be a colour like #3bff9e.", "And more.")))
         said = []
-        monkeypatch.setattr(main.DashboardApp, 'tell', lambda _self, message, alarm=False: said.append(message))
+        monkeypatch.setattr(window.DashboardApp, 'tell', lambda _self, message, alarm=False: said.append(message))
         make_app(tmp_path)
         assert said == ["Look: accent has to be a colour like #3bff9e. More with “nucdash look”."]
 

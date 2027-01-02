@@ -32,7 +32,7 @@ class Server(Topic):
         return "The screen is dark until someone touches it", None
 
     def _speedtest(self):
-        self._app.run_speedtest()
+        self._app.measures.run_speedtest()
         return "The speed test is running. The result comes on the Network page.", None
 
     def _backup(self):
@@ -42,6 +42,7 @@ class Server(Topic):
         return f"Making a backup in {self._app.backups.folder}. The screen says when it's done.", None
 
     def container_id(self, action: str, name: str) -> str:
+        """What Docker calls it; Refused when this can't be done to it."""
         if action not in CONTAINER_ACTIONS:
             raise Refused("Choose start, stop or restart.")
         containers = {c['name']: c['id'] for c in self._state()['containers']}
@@ -52,8 +53,8 @@ class Server(Topic):
     def _container(self, action, *name):
         name = " ".join(name)
         container = self.container_id(action, name)
-        actions = {'start': (self._app.start_container, "Starting"), 'stop': (self._app.stop_container, "Stopping"),
-                   'restart': (self._app.restart_container, "Restarting")}
+        actions = {'start': (self._app.actions.start_container, "Starting"), 'stop': (self._app.actions.stop_container, "Stopping"),
+                   'restart': (self._app.actions.restart_container, "Restarting")}
         run, word = actions[action]
         run(container)
         return f"{word} {name}. The screen says when it's done.", None
@@ -66,23 +67,23 @@ class Server(Topic):
 
     def _service(self, action, name):
         self.watched(action, name)
-        self._app.restart_service(name)
+        self._app.actions.restart_service(name)
         return f"Restarting {name}. The screen says when it's done.", None
 
     def _state_services(self) -> dict:
         return (self._app.bridge.get_data() or {}).get('services') or {}
 
     def _cleanup(self):
-        self._app.clean_up_docker()
+        self._app.actions.clean_up_docker()
         return "Cleaning up Docker. The screen says how much it gave.", None
 
     def _update(self):
-        self._app.start_system_update()
+        self._app.actions.install_updates()
         return "Installing updates. The screen says when it's done.", None
 
     def _restart(self, what):
         if what == 'docker':
-            self._app.restart_docker()
+            self._app.actions.restart_docker()
             return "Restarting Docker. The screen says when it's done.", None
         if what != 'dashboard':
             raise Refused("Choose dashboard or docker.")

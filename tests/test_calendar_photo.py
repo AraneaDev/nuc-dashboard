@@ -341,9 +341,9 @@ class TestPage:
     def test_from_nothing_to_a_month(self, app, tell, finger, monkeypatch):
         opened = []
         monkeypatch.setattr(CalendarsDialog, 'exec', lambda self: opened.append("calendars"))
-        monkeypatch.setattr(app, 'show_day', opened.append)
+        monkeypatch.setattr(app.sheets, 'day', opened.append)
         app.calendar_page.day_requested.disconnect()
-        app.calendar_page.day_requested.connect(app.show_day)
+        app.calendar_page.day_requested.connect(app.sheets.day)
         tell('page open calendar')
         page = app.calendar_page
         assert until(lambda: app.stack.currentWidget() is page and not app.stack.moving)

@@ -340,7 +340,7 @@ def app(qapp, tmp_path, monkeypatch):
     errands = window.assistant.errands
     errands._agent = lambda: window.agent
     errands.ask = lambda prompt, then: bool(window.agent) and (window.asked.append((prompt, then)) or True)
-    monkeypatch.setattr(window, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+    monkeypatch.setattr(window, 'load', lambda fetch, then=None, failed=None: then(fetch()))
     window.docker_mgr.get_container_logs.return_value = "out of space"
     window.attention.expect_facts()
     return window
@@ -467,7 +467,7 @@ class TestLooking:
     def test_the_file_without_an_agent(self, app, monkeypatch):
         app.agent, waiting = None, []
         finder = app.assistant.finder
-        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
+        monkeypatch.setattr(app, 'load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
         assert finder.facts('container:paperless') is None is finder.facts('container:paperless') and len(waiting) == 1
         waiting[0]()
         assert "out of space" in finder.facts('container:paperless') and finder.facts('updates') == ""
@@ -684,7 +684,7 @@ class TestCommands:
 
     def test_the_facts(self, app, monkeypatch):
         waiting = []
-        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
+        monkeypatch.setattr(app, 'load', lambda fetch, then=None, failed=None: waiting.append(lambda: then(fetch())))
         words = ["why", "facts", "container:paperless"]
         assert "again in a few seconds" in app.commands.run(words)['text']
         waiting[0]()

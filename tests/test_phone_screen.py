@@ -267,7 +267,7 @@ class TestSharing:
         monkeypatch.setattr(screen_remote.PhotoDialog, 'exec', lambda self: seen.append('photo'))
         screen.share("", "Milk is gone", "", "")
         assert app.desk.snapshot()['note'] == "Milk is gone"
-        monkeypatch.setattr(app, 'show_news_detail', seen.append)
+        monkeypatch.setattr(app.sheets, 'story', seen.append)
         screen.share("A story", "A story", "https://example.com/a", "")
         assert seen[-1]['source'] == "example.com" and seen[-1]['summary'] == ""
 

@@ -332,7 +332,7 @@ class TestSheet:
     def test_the_switch_downloads_the_first_time(self, app, qtbot, monkeypatch):
         fetched = MagicMock()
         monkeypatch.setattr(app.hearing, 'install', fetched)
-        sheet = VoiceDialog(app.voice, app.config, app.keep_voice, app, app.hearing, app.keep_hearing)
+        sheet = VoiceDialog(app.voice, app.config, app.sheets.keep_voice, app, app.hearing, app.sheets.keep_hearing)
         sheet.show()
         assert "670 MB" in sheet.heard.about.text() and not sheet.heard.isChecked()
         sheet.heard.click()

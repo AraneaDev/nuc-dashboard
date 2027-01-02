@@ -115,12 +115,12 @@ class Assistant(QObject):
 
     @property
     def _data(self) -> dict:
-        return self._app._last_data or {}
+        return self._app.latest
 
     def _refresh(self):
         """Something changed that the pages show."""
-        if self._app._last_data and not self._looking:
-            self._app.update_ui(self._app._last_data)
+        if self._app.last_data and not self._looking:
+            self._app.update_ui(self._app.last_data)
 
     # ------------------------------------------------------------------ with every snapshot
     def extras(self, data: dict) -> dict:
@@ -143,7 +143,7 @@ class Assistant(QObject):
                 self.attention.solved(f"service:{key}")
         if self.attention.wants_facts:
             self.attention.expect_facts()
-            self._app._load(self._gather, self.attention.learn)
+            self._app.load(self._gather, self.attention.learn)
 
     def _watch_orders(self, data: dict):
         app = self._app
@@ -217,7 +217,7 @@ class Assistant(QObject):
         """What stands under the date on Home."""
         following = self._next(self._data)
         if following and following[1]:
-            self._app._open_from_widget('calendar', None)
+            self._app.sheets.behind('calendar', None)
         else:
             self.open_reminders()
 

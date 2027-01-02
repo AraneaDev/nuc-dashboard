@@ -58,7 +58,7 @@ def app(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(agents, 'environment', lambda: {'PATH': os.environ['PATH'], 'NUCDASH_SOCKET': door})
     window = make_app(tmp_path)
     window.asked = []
-    window.restart_container = window.asked.append
+    window.actions.restart_container = window.asked.append
     window.chat.agents = {'claude': Stand('claude', "Claude"), 'codex': Stand('codex', "Codex")}
     window.chat._talks = {key: type(window.chat.talk)() for key in window.chat.agents}
     window.chat_panel = ChatPanel(window, window.chat, window.looking_at)

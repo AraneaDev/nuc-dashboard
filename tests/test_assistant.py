@@ -416,7 +416,7 @@ class TestProblems:
         agent = object()
         app.assistant.errands._agent = lambda: agent
         app.assistant.errands.ask = lambda prompt, then: asked.append((prompt, then)) or True
-        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+        monkeypatch.setattr(app, 'load', lambda fetch, then=None, failed=None: then(fetch()))
         app.docker_mgr.get_container_logs.return_value = "PASSWORD=geheim1\nout of space"
         app.attention.expect_facts()
         app.update_ui(stopped(snapshot(), 'grafana'))
@@ -448,9 +448,9 @@ class TestProblems:
         assert "database" in app.attention.current.text and not app.attention.current.does
 
     def test_restarting_docker_is_no_crash(self, app, monkeypatch):
-        import main
-        monkeypatch.setattr(main.AsyncActionWorker, 'start', lambda self: None)
-        app.restart_docker()
+        from workers import AsyncActionWorker
+        monkeypatch.setattr(AsyncActionWorker, 'start', lambda self: None)
+        app.actions.restart_docker()
         app.update_ui(stopped(snapshot(), 'grafana'))
         QApplication.processEvents()
         assert app.attention.current is None

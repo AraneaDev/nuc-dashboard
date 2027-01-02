@@ -129,7 +129,7 @@ class OrderDialog(TouchDialog):
         self.body_layout.addStretch()
         self.gone = self.add_footer_button("Remove", self._remove, 'fault')
         if self._ask:
-            self.read = self.add_footer_button("Look at the command", lambda: app.show_command(self._ask), 'signal')
+            self.read = self.add_footer_button("Look at the command", lambda: app.sheets.command(self._ask), 'signal')
         self._again = QTimer(self)
         self._again.timeout.connect(self._show)
         self._again.start(AGAIN_MS)

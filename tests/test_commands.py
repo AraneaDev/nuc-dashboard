@@ -434,7 +434,7 @@ class TestCommands:
         tell("show secrets", ok=False)
 
     def test_containers(self, app, tell):
-        app.restart_container = lambda cid: setattr(app, 'asked', cid)
+        app.actions.restart_container = lambda cid: setattr(app, 'asked', cid)
         tell("container restart redis")
         assert app.asked == 'redis'
         for wrong in ("container restart what", "container eat redis", "container restart"):

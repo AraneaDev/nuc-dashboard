@@ -440,7 +440,7 @@ class TestKeyboard:
             dialog.reject()
         typed = []
         QTimer.singleShot(0, use)
-        app.show_settings()
+        app.sheets.settings()
         assert typed == ["B1 c", True, None]
 
     def test_a_text_low_on_the_sheet_moves_up(self, app):
@@ -554,7 +554,7 @@ class TestOrder:
         app.book.set_order(['news', 'system'])
         for page in ('remote', 'markets'):
             app.book.set_hidden(page, True)
-        app._keep_pages()
+        app.keep_pages()
         assert app.stack.order == [HOME, NEWS, SYSTEM, CONTAINERS, 4, LOGS, AI, CALENDAR]
         finger.down(600, 300).to(300, 300, steps=4).up()
         settle(app)
@@ -568,7 +568,7 @@ class TestOrder:
 
     def test_arrange_moves_everything_but_home(self, app, finger, monkeypatch):
         monkeypatch.setattr(TouchDialog, 'exec', TouchDialog.open)     # Without waiting for an answer
-        app.show_arrange()
+        app.sheets.arrange()
         settle(app)
         rows, sheet = open_slabs(app)[0].rows, open_slabs(app)[0]
         assert sheet.grid.on_hold(QPointF(rows['home'].mapToGlobal(rows['home'].rect().center()))) is None
@@ -708,10 +708,10 @@ class TestSettings:
             QTimer.singleShot(100, lambda: (steps.append(len(open_slabs(app))), open_slabs(app)[-1].accept()))
             dialog.dismiss()
         QTimer.singleShot(50, push)
-        app.show_settings()
+        app.sheets.settings()
         assert steps == [2] and app.config.get_nested('display', 'hold_minutes') == 35
 
     def test_unchanged_settings_just_close(self, app):
         QTimer.singleShot(50, lambda: open_slabs(app)[-1].dismiss())
-        app.show_settings()
+        app.sheets.settings()
         assert not open_slabs(app)

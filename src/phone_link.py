@@ -84,21 +84,21 @@ class PhoneLink(QObject):
 
     # -- the server ----------------------------------------------------------------------------
     def _container(self, action: str, container: str):
-        {'start': self._app.start_container, 'stop': self._app.stop_container,
-         'restart': self._app.restart_container}[action](container)
+        {'start': self._app.actions.start_container, 'stop': self._app.actions.stop_container,
+         'restart': self._app.actions.restart_container}[action](container)
         self._app.voice.answer(lines.YES)
 
     def _system(self, action: str):
         """The phone asked for confirmation already."""
         logger.info(f"A phone asks for: {action}")
-        {'reboot': self._app.reboot, 'shutdown': self._app.shut_down, 'update': self._app.start_system_update,
-         'restart-docker': self._app.restart_docker, 'restart-app': self._app.restart_app}[action]()
+        {'reboot': self._app.actions.reboot, 'shutdown': self._app.actions.shut_down, 'update': self._app.actions.install_updates,
+         'restart-docker': self._app.actions.restart_docker, 'restart-app': self._app.restart_app}[action]()
         if action in ('update', 'restart-docker'):      # Nothing is said about coming and going
             self._app.voice.answer(lines.YES)
 
     def _speedtest(self):
         self._app.voice.answer(lines.MEASURING)
-        self._app.run_speedtest()
+        self._app.measures.run_speedtest()
 
     def control_device(self, key: str, action: str, value: str):
         """A TV or speaker. action: one of REMOTE_ACTIONS; also for the command line."""

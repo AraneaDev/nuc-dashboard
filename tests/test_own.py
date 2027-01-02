@@ -330,8 +330,8 @@ class TestReadyPages:
         assert set().union(*(r.widgets for r in READY)) >= {'photo', 'note', 'timer', 'calendar', 'weather', 'news', 'sites'}
 
     def test_one_tap_makes_it_and_goes_there(self, app, monkeypatch):
-        monkeypatch.setattr('main.NewPageDialog.exec', lambda self: self.cards[0].click() or 1)
-        app.add_page()
+        monkeypatch.setattr('sheets.NewPageDialog.exec', lambda self: self.cards[0].click() or 1)
+        app.sheets.add_page()
         made = app.book.own[-1]
         assert (made.name, made.layout, made.widgets) == ("Photos", 'one', ('photo',))
         assert app.stack.currentIndex() == app.book.number(made.id) or app.stack.moving
@@ -343,10 +343,10 @@ class TestReadyPages:
 
     def test_your_own(self, app, monkeypatch):
         asked = []
-        monkeypatch.setattr('main.NewPageDialog.exec', lambda self: self.cards[-1].click() or 1)
-        monkeypatch.setattr('main.OwnPageDialog.exec', lambda self: asked.append(self.page))
+        monkeypatch.setattr('sheets.NewPageDialog.exec', lambda self: self.cards[-1].click() or 1)
+        monkeypatch.setattr('sheets.OwnPageDialog.exec', lambda self: asked.append(self.page))
         before = len(app.book.own)
-        app.add_page()
+        app.sheets.add_page()
         assert asked == [None] and len(app.book.own) == before
 
     def test_no_room(self, app, monkeypatch):

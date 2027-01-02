@@ -376,7 +376,7 @@ class TestNight:
 @pytest.fixture
 def window(qapp):
     """The parts of the main window that night mode and rotation touch."""
-    from main import DashboardApp
+    from window import DashboardApp
 
     class Window(QWidget):
         _check_night, _wake = DashboardApp._check_night, DashboardApp._wake

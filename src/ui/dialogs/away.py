@@ -59,7 +59,7 @@ class AwayDialog(TouchDialog):
     private = True      # Nothing here is for an agent, or for a phone that works the screen
 
     def __init__(self, away, phones, public_ip, load, parent=None):
-        """phones: gives the paired ones. public_ip: gives the address the internet sees. load: DashboardApp._load."""
+        """phones: gives the paired ones. public_ip: gives the address the internet sees. load: DashboardApp.load."""
         super().__init__(parent, *self.FULL, title="Away from home", area="Phones")
         self._away, self._phones, self._public_ip, self._load = away, phones, public_ip, load
         self._busy, self._used, self._states = False, {}, {}

@@ -180,8 +180,8 @@ class TestWindow:
         return make_app(tmp_path)
 
     def test_before_it_was_looked_up_nothing_is_in_the_way(self, app):
-        app.rights = None
-        assert app.allowed('power')
+        app.rights.state = None
+        assert app.rights.allowed('power')
 
     def test_the_password_reaches_no_log(self, app, qtbot, caplog, monkeypatch):
         caplog.set_level(logging.DEBUG)
@@ -191,8 +191,8 @@ class TestWindow:
             seen.append((password, threading.current_thread() is threading.main_thread()))
             return 1
         with patch.object(permissions, '_sudo', run):
-            app.rights, app.sys_control.network_service.return_value = State(), 'networking'
-            app.change_rights({'power'}, PASSWORD, False, told.append)
+            app.rights.state, app.sys_control.network_service.return_value = State(), 'networking'
+            app.rights.change({'power'}, PASSWORD, False, told.append)
             qtbot.waitUntil(lambda: bool(told))
         assert seen == [(PASSWORD, False)] and isinstance(told[0], NotAllowed) and PASSWORD not in caplog.text + str(told[0])
 
@@ -201,7 +201,7 @@ class TestWindow:
             raise ValueError(password)
         monkeypatch.setattr(permissions, 'allow', allow)
         told = []
-        app.change_rights({'power'}, PASSWORD, False, told.append)
+        app.rights.change({'power'}, PASSWORD, False, told.append)
         qtbot.waitUntil(lambda: bool(told))
         assert isinstance(told[0], NotAllowed) and PASSWORD not in caplog.text + str(told[0])
 
@@ -217,11 +217,11 @@ class TestWindow:
     def test_settings_and_the_first_start_lead_there(self, app, monkeypatch):
         opened = []
         monkeypatch.setattr(PermissionsDialog, 'exec', lambda self: opened.append(self))
-        app.rights = State()
-        app.show_permissions()
+        app.rights.state = State()
+        app.rights.show()
         assert len(opened) == 1
         app.docker_mgr.available = False
-        step = app.setup_sheet(2).step       # The server
+        step = app.first_start.sheet(2).step       # The server
         step.allow.click()
         assert len(opened) == 2
 
@@ -229,7 +229,7 @@ class TestWindow:
         app.net_mon.is_installed = lambda name: name != 'gone'
         app.sys_control.network_service.return_value = 'NetworkManager'
         app.config.set_nested('services', 'check_list', value=['nginx', 'gone'])
-        assert list(app._needs().services) == ['nginx', 'docker', 'NetworkManager']
+        assert list(app.rights.needs().services) == ['nginx', 'docker', 'NetworkManager']
 
 
     def change(self, app, qtbot, monkeypatch, kinds, after, allow=lambda *_: None):
@@ -237,19 +237,19 @@ class TestWindow:
         monkeypatch.setattr(permissions, 'allow', allow)
         monkeypatch.setattr(permissions, 'look', lambda _needs: after)
         app.worker.probes = MagicMock()
-        app.change_rights(kinds, PASSWORD, False, lambda answer: told.append(answer) or False)
+        app.rights.change(kinds, PASSWORD, False, lambda answer: told.append(answer) or False)
         qtbot.waitUntil(lambda: bool(told))
         return told[0]
 
     def test_another_rule_that_decides_otherwise_is_told(self, app, qtbot, monkeypatch):
         answer = self.change(app, qtbot, monkeypatch, set(), State(kinds=frozenset({'power'})))
-        assert isinstance(answer, NotAllowed) and "another rule" in str(answer) and app.rights.kinds == {'power'}
+        assert isinstance(answer, NotAllowed) and "another rule" in str(answer) and app.rights.state.kinds == {'power'}
 
     def test_what_is_true_shows_after_a_failure_too(self, app, qtbot, monkeypatch):
         def allow(*_):
             raise NotAllowed("No.")
         answer = self.change(app, qtbot, monkeypatch, {'power'}, State(kinds=frozenset({'power'})), allow)
-        assert str(answer) == "No." and app.rights.kinds == {'power'} and app.alert_overlay.message == "No."
+        assert str(answer) == "No." and app.rights.state.kinds == {'power'} and app.alert_overlay.message == "No."
 
     def test_drives_are_looked_for_again(self, app, qtbot, monkeypatch):
         self.change(app, qtbot, monkeypatch, {'drives'}, State(kinds=frozenset({'drives'})))

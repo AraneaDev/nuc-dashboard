@@ -547,7 +547,7 @@ class TestSheets:
         assert app.standing_orders()[0].paused and app.standing_orders()[0].loud
         run(app, "undo")
         assert not sheet.pause.isChecked()                  # It follows
-        monkeypatch.setattr(app, 'show_command', seen.append)
+        monkeypatch.setattr(app.sheets, 'command', seen.append)
         sheet.read.click()
         assert seen == [BACKUP_ASK]
         monkeypatch.setattr('ui.dialogs.orders.ask', lambda *_args, **_more: False)

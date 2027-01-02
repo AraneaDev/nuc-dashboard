@@ -53,21 +53,21 @@ class ScreenRemote(QObject):
         self._typing = None         # The field a phone types in, and what stood before and after its words
         self._fields = 0
         self._openers = {
-            'forecast': lambda: app.show_weather_detail((app._last_data or {}).get('weather') or {}),
-            'system': lambda: app.show_system_detail(app.system_page.shown),
-            'processes': app.show_process_detail,
-            'storage': lambda: app.show_storage_detail((app._last_data or {}).get('disk_detailed') or []),
+            'forecast': lambda: app.sheets.weather(app.latest.get('weather') or {}),
+            'system': lambda: app.sheets.system(app.system_page.shown),
+            'processes': app.sheets.processes,
+            'storage': lambda: app.sheets.storage(app.latest.get('disk_detailed') or []),
             'calendar': self._open_calendar,
-            'connections': lambda: app.show_network_info_detail(app.network_page.shown),
-            'reminders': app.assistant.open_reminders, 'timer': lambda: app._open_from_widget('timer', None),
-            'briefing': app.assistant.open_briefing, 'controls': app.show_controls,
+            'connections': lambda: app.sheets.connections(app.network_page.shown),
+            'reminders': app.assistant.open_reminders, 'timer': lambda: app.sheets.behind('timer', None),
+            'briefing': app.assistant.open_briefing, 'controls': app.sheets.controls,
         }
 
     def _open_calendar(self):
         """Without one the dashboard asks for a secret link, on a sheet that no phone can use."""
         if not self._app.calendars.all():
             raise Refused("There is no calendar yet. Add one on your phone.")
-        self._app._open_from_widget('calendar', None)
+        self._app.sheets.behind('calendar', None)
 
     # -- what shows ---------------------------------------------------------------------
     @property
@@ -229,7 +229,7 @@ class ScreenRemote(QObject):
             app.photos.refresh()
             PhotoDialog(app.photos, photo, app).exec()
         elif link:
-            app.show_news_detail({'title': title or link, 'link': link, 'source': urlsplit(link).hostname or "Shared",
+            app.sheets.story({'title': title or link, 'link': link, 'source': urlsplit(link).hostname or "Shared",
                                   'published': time.time(), 'summary': text if text != title else ""})
         else:
             sheet = SharedDialog(title, text, app)

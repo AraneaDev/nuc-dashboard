@@ -133,7 +133,7 @@ class Finder(QObject):
 
         def came(parts):
             self._files[which] = now, f"{case.problem}\n{causes.file_of(case, parts)}"
-        self._app._load(lambda: causes.gather(case.first), came, lambda _error: self._files.pop(which, None))
+        self._app.load(lambda: causes.gather(case.first), came, lambda _error: self._files.pop(which, None))
         return self._files.get(which, (0, None))[1]
 
     # -- one look ------------------------------------------------------------------------------
@@ -148,7 +148,7 @@ class Finder(QObject):
         """before: what was gathered for the first question."""
         def came(parts):
             self._ask(found, case, [*parts, *before], bool(before), agent)
-        self._app._load(lambda: causes.gather(items), came, lambda _error: self._end(found))
+        self._app.load(lambda: causes.gather(items), came, lambda _error: self._end(found))
 
     def _ask(self, found: Found, case: causes.Case, parts: list, last: bool, agent):
         def answered(text):

@@ -313,7 +313,7 @@ def test_no_agent_can_get_at_it(app):
 
 
 def at_once(fetch, then=None, failed=None):
-    """Stands in for DashboardApp._load."""
+    """Stands in for DashboardApp.load."""
     found = fetch()
     if then:
         then(found)

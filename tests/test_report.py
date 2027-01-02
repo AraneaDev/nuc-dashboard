@@ -113,7 +113,7 @@ class TestUseful:
 
     def test_the_last_start(self, tmp_path):
         rows = self.log(tmp_path, line("Dashboard 1.2.1 started", "INFO") + line("x", at="2027-01-03 05:00:00,000"))
-        assert rows[0] == "Last start: 01-03 04:10" and "Dashboard {VERSION} started" in open(os.path.join(report.SRC, "main.py")).read()
+        assert rows[0] == "Last start: 01-03 04:10" and "Dashboard {VERSION} started" in open(os.path.join(report.SRC, "window.py")).read()
 
     def test_a_line_made_to_take_long(self, tmp_path):
         began = time.monotonic()
@@ -237,18 +237,17 @@ class TestBroken:
 class TestScreen:
     @pytest.fixture
     def app(self, qapp, tmp_path, monkeypatch):
-        import main
         from tests.app import make_app
         app = make_app(tmp_path)
-        monkeypatch.setattr(app, '_load', lambda work, then, failed=None: then(work()))
-        monkeypatch.setattr(main.report, 'make', lambda *_args: "## The report\n")
+        monkeypatch.setattr(app, 'load', lambda work, then, failed=None: then(work()))
+        monkeypatch.setattr('sheets.report.make', lambda *_args: "## The report\n")
         return app
 
     def test_what_shows_is_what_is_saved_and_copied(self, app, qapp, tmp_path, monkeypatch):
         sheets = []
         monkeypatch.setattr(ReportDialog, 'exec', lambda self: sheets.append(self))
         monkeypatch.setattr(report, 'FOLDER', str(tmp_path))
-        app.show_report()
+        app.sheets.report()
         sheet, = sheets
         assert sheet.shown.text() == "## The report\n" == app.bridge.report
         sheet.save_button.click()
@@ -297,7 +296,7 @@ class TestScreen:
     def test_a_mistake_gives_one_message_that_opens_it(self, app, qapp, monkeypatch):
         import main
         opened = []
-        monkeypatch.setattr(app, 'show_report', lambda: opened.append(1))
+        monkeypatch.setattr(app.sheets, 'report', lambda: opened.append(1))
         monkeypatch.setattr(main, 'WHO_TELLS', [app.went_wrong.emit])
         for _ in range(3):
             main.stay_up(ValueError, ValueError("x"), None)
@@ -340,8 +339,8 @@ class TestScreen:
     def test_a_phone_never_gets_an_older_one(self, app, monkeypatch):
         monkeypatch.setattr(ReportDialog, 'exec', lambda self: None)
         app.bridge.report = "old"
-        monkeypatch.setattr(app, '_load', lambda work, then, failed: failed("no"))
-        app.show_report()
+        monkeypatch.setattr(app, 'load', lambda work, then, failed: failed("no"))
+        app.sheets.report()
         assert app.bridge.report == ""
 
     def test_the_sheet_goes_when_it_closes(self, app, qapp):

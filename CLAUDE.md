@@ -8,7 +8,7 @@ NUC Dashboard is a fullscreen, touch-friendly PyQt6 dashboard for small home ser
 
 ### Target Display
 - **Screen:** 8" touch display
-- **Resolution:** 1280x720. Other screens get the same drawing, scaled (`main.scale_for`), so everything is laid out for this size
+- **Resolution:** 1280x720. Other screens get the same drawing, scaled (`fitting.scale_for`), so everything is laid out for this size
 - **Input:** Touch-primary (no keyboard/mouse expected)
 - UI elements should be touch-friendly: tap targets are 64 px high (`theme.TOUCH`, about 9 mm on this screen)
 
@@ -42,7 +42,14 @@ ruff check .                     # Rules in pyproject.toml (pip install -r requi
 ### Directory Structure
 ```
 src/
-├── main.py              # Entry point and DashboardApp: builds the window, starts the rest, night mode
+├── main.py              # Where the program starts: the log, fonts, and mistakes that may not end it
+├── window.py            # DashboardApp: builds the window, starts the rest, hands out each snapshot, night mode
+├── fitting.py           # The same drawing on a screen of another size
+├── sheets.py            # Sheets (`app.sheets`): opens every sheet, with what it needs
+├── actions.py           # Actions (`app.actions`): what someone does to the server, and how it went
+├── measures.py          # Measures (`app.measures`): histories for the charts, and the speed test
+├── rights.py            # Rights (`app.rights`): what the dashboard may do as root, in the window
+├── first_start.py       # FirstStart (`app.first_start`): the first start, and the certificate for phones
 ├── rotation.py          # Rotation: pages turning by themselves, and a touch that holds one
 ├── phone_link.py        # PhoneLink: does in the window what phones ask
 ├── bridge.py            # RemoteBridge between the window and the phone app, and ApiServerThread, which loads that later
@@ -65,7 +72,12 @@ src/
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
 ├── orders.py            # Standing orders: the rule, judging it on a snapshot, and what went off
 ├── options.py           # Every setting with its limits, for the command line
-├── commands.py          # Commands: what the dashboard can be told in words, with undo
+├── commands/            # Commands: what the dashboard can be told in words
+│   ├── core.py          # Commands: the table, running one, what needs a yes, buttons on a view
+│   ├── topic.py         # Topic: what the commands about one subject share
+│   ├── changes.py       # Changes: remembering what a command changed, and undo
+│   ├── pages.py, descriptions.py, watching.py    # Pages and groups, views, standing orders
+│   └── assisting.py, settings.py, sound.py, server.py
 ├── control.py           # The sockets: one for the command line, one for AI agents
 ├── agents.py            # Claude, Codex and Antigravity: how each is found, run and kept to our commands
 ├── context.py           # What a page tells an agent when someone asks about it
@@ -176,7 +188,7 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
 
 Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagebook.SHEETS` keeps its name for
-`page open controls`, messages and spoken words, so no page or group can be called that. `DashboardApp.show_controls` does what got a yes, after the PIN for power.
+`page open controls`, messages and spoken words, so no page or group can be called that. `Sheets.controls` does what got a yes, after the PIN for power.
 
 People can add up to eight pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
 widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
@@ -300,14 +312,15 @@ a command said. `Attention.ordered` shows them past the three a day and with rem
 may read the remark is `secret`: no agent may hear that it went off, so anything new that shows remarks or past messages to an agent leaves out what is `secret` (`Notice.order`, `brief['secret']`,
 `sheet.secret`). Agents add orders at once, and need a yes to change, pause or remove one; an undo that touches them is the person's.
 
-A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
+A button holds a command out of `commands.topic.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
 the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
 
 ### Command line
 `scripts/nucdash` sends words to the running dashboard over `~/.nuc-dashboard/control.sock`, which only this user can
 open. `Commands` runs them on the screen's thread, saves the config and calls `DashboardApp.apply_settings()`, so a
 change shows at once; `undo` takes back only what the command changed. A new setting goes into `options.OPTIONS`, with
-the same limits as on the Settings sheet (a test compares them). Each command has a level (`read`, `change`, `act`).
+the same limits as on the Settings sheet (a test compares them). Each command has a level (`read`, `change`, `act`);
+a new one is a line in `rows()` of its `Topic`, with `True` at the end when an agent needs a yes although the level alone doesn't ask for it.
 Rebooting, the PIN and pairing are left out on purpose. Tests set `NUCDASH_SOCKET`, so they never reach the real one.
 
 ### Assistant
@@ -352,7 +365,7 @@ What is said in the same words each time stands in `lines.py`; `Voice.keep()` ma
 A line there is a tuple of ways to say it; `{name}` is `voice.name`. `answer()` acknowledges what a phone asks: only when it is made already, one in 20 seconds, never for volume or page turns. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
 packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
 `voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
-`commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
+`commands.core.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
 
 ### Talking to it
 `Hearing` turns what a phone sends to `/api/hear` into text with Parakeet, in `scripts/listen.py`, a process with a venv of its own under `~/.nuc-dashboard/hearing`;
@@ -419,7 +432,7 @@ itself. `scripts/nucdash report` runs that file and never the socket. `main.stay
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
 user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
 `/etc/sudoers.d/nuc-dashboard` and has `visudo` check it. No wildcards, and a name only when `NAME` fits it. Something new that runs as root needs a place in `commands()`, asks
-`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `DashboardApp.allowed(kind)`. The sheet shows every name that goes in: an agent can suggest
+`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `Rights.allowed(kind)`. The sheet shows every name that goes in: an agent can suggest
 what is watched. What is allowed comes from the list of `sudo -n -l`, where the last rule that fits decides: with a command behind it,
 it also says yes to what still asks for a password. Tests never run `sudo`; `scripts/try-permissions.sh` tries the real one in containers, also Ubuntu's own (`sudo-rs`). Away from home needs full sudo.
 
@@ -461,8 +474,8 @@ dashboard running.
 - **Side threads in DataWorker (`_aside`):** downloads, the apt check, the agents' usage, websites, calendars, photos and the readings that need a program, so a slow
   answer never holds up the live figures; the loop reads what they found
 - **AsyncActionWorker (QThread):** Does something to the server (reboot, restart a container) and says how it went; start it through
-  `DashboardApp._execute_async_action`
-- **DataLoaderWorker (QThread):** Fetches something (a speed test, logs, a day of history); start it through `DashboardApp._load`,
+  `Actions.do`
+- **DataLoaderWorker (QThread):** Fetches something (a speed test, logs, a day of history); start it through `DashboardApp.load`,
   which also closes that thread's database connection
 
 Never call `terminate()` on a thread: killed while holding Python's lock, it freezes the process. `closeEvent`
