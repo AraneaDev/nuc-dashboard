@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.4.0...v1.5.0) (2027-01-02)
+
+
+### Features
+
+* a background picture and colours of your own, and less work for the machine ([#49](https://github.com/AraneaDev/nuc-dashboard/issues/49)) ([72ddb47](https://github.com/AraneaDev/nuc-dashboard/commit/72ddb471a0ceac25a1c3d3f850d4404de185f7df))
+
 ## [1.4.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.3.0...v1.4.0) (2027-01-02)
 
 
