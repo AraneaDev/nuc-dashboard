@@ -369,14 +369,17 @@ def _read(z: zipfile.ZipFile, password: str) -> Found:
             found.contents[name] = _shaped(name, data)
     found.left_out += _without_halves(sealed)
     found.contents.update({name: _shaped(name, data) for name, data in sealed.items()})
-    total = 0
-    for name in names:
-        if PHOTO.fullmatch(name):
-            data = _part(z, name, LARGEST_PHOTO)
-            total += len(data)
-            if total > ALL_PHOTOS or not data.startswith(JPEG):
-                raise Refused("This backup holds a photo that isn't one.")
-            found.contents[name] = data
+    found.contents.update(_read_photos(z))
+    return found
+
+
+def _read_photos(z: zipfile.ZipFile) -> dict[str, bytes]:
+    found, total = {}, 0
+    for name in filter(PHOTO.fullmatch, z.namelist()):
+        data = found[name] = _part(z, name, LARGEST_PHOTO)
+        total += len(data)
+        if total > ALL_PHOTOS or not data.startswith(JPEG):
+            raise Refused("This backup holds a photo that isn't one.")
     return found
 
 

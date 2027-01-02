@@ -68,6 +68,11 @@ def time_text(seconds: int) -> str:
     return " ".join(f"{n} {unit}" for n, unit in ((hours, "h"), (minutes, "min"), (rest, "s")) if n)
 
 
+def _named(key, name) -> bool:
+    """Whether the config gives a page or a group an id and a name that can be used."""
+    return isinstance(key, str) and bool(re.fullmatch(r"[a-z][a-z0-9-]*", key)) and isinstance(name, str) and bool(name.strip())
+
+
 class PageBook:
     """The pages as the config has them. Changes go into the config; saving it is up to the caller."""
 
@@ -88,8 +93,7 @@ class PageBook:
         for entry in kept if isinstance(kept, list) else []:
             entry = entry if isinstance(entry, dict) else {}
             page, name, layout, widgets = (entry.get(k) for k in ('id', 'name', 'layout', 'widgets'))
-            if isinstance(page, str) and re.fullmatch(r"[a-z][a-z0-9-]*", page) and page not in self._built_in \
-                    and isinstance(name, str) and name.strip():
+            if _named(page, name) and page not in self._built_in:
                 name, blocks = name.strip()[:LONGEST_NAME], entry.get('blocks')
                 if isinstance(blocks, list):
                     shown = tuple(b['widget'] for b in blocks if isinstance(b, dict) and isinstance(b.get('widget'), str) and b['widget'] in WIDGETS)
@@ -161,8 +165,7 @@ class PageBook:
         for entry in kept:
             entry = entry if isinstance(entry, dict) else {}
             group, name, pages = (entry.get(k) for k in ('id', 'name', 'pages'))
-            if not (isinstance(group, str) and re.fullmatch(r"[a-z][a-z0-9-]*", group) and group not in found
-                    and isinstance(name, str) and name.strip()) or len(found) == MOST_GROUPS:
+            if not _named(group, name) or group in found or len(found) == MOST_GROUPS:
                 continue
             if group in self.pages:      # That page came back with an undo
                 group = self._free_id(name, {*self.pages, *ids, *found})

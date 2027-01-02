@@ -288,6 +288,10 @@ class ServerStep(Step):
         over = len(names) - MOST
         self.more.setText(f"And {over} more. Hold one on its page to move it." if over > 0 else "")
         self.more.setVisible(over > 0)
+        self._fill_missing(checks)
+
+    def _fill_missing(self, checks: dict):
+        """At the right: what this machine lacks, and the way to what it may do."""
         clear_layout(self._right)
         missing = [c for key, c in checks.items() if key not in ('docker', 'phone') and not c.there]
         self._right.addWidget(lbl("You can add this later" if missing else "Nothing else is missing", "title"))
@@ -297,7 +301,7 @@ class ServerStep(Step):
             self._right.addWidget(lbl(check.words, "meta", wrap=True))
             self._right.addSpacing(10)
         self.allow = None
-        if any(c and not c.there for c in (docker, checks.get('sudo'))):
+        if any(c and not c.there for c in (checks.get('docker'), checks.get('sudo'))):
             self.allow = button("Choose what it may do")
             self.allow.clicked.connect(self._allow)
             self._right.addWidget(self.allow)

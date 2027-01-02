@@ -156,12 +156,19 @@ class Library(QObject):
         self._read_all_tags()
         self._tell("")
 
+    def _files(self, root: str, failed: list):
+        """The songs of each folder in turn. Folders that can't be read go in failed."""
+        skip = {folded(s) for s in value_of(self._config, 'music.skip')}
+        for place, folders, files in os.walk(root, onerror=lambda e: failed.append(e.filename)):
+            folders[:] = [f for f in folders if not f.startswith((".", "#", "@")) and folded(f) not in skip]
+            paths = (os.path.join(place, name) for name in files if os.path.splitext(name)[1].lower() in KINDS and not name.startswith("."))
+            yield [path for path in paths if path.isprintable()]
+
     def _look_in(self, root: str) -> bool:
         """False when the folder isn't there: a drive that is off mustn't empty the index."""
         failed, fresh, found = [], [], set()
         with self._open() as db:
             known = {path for path, in db.execute("SELECT path FROM songs WHERE root = ?", (root,))}
-        skip = {folded(s) for s in value_of(self._config, 'music.skip')}
 
         def keep():
             with self._open() as db:
@@ -170,15 +177,11 @@ class Library(QObject):
             fresh.clear()
         if not os.path.isdir(root):
             return False
-        for place, folders, files in os.walk(root, onerror=lambda e: failed.append(e.filename)):
+        for paths in self._files(root, failed):
             if self._closed:
                 return True
-            folders[:] = [f for f in folders if not f.startswith((".", "#", "@")) and folded(f) not in skip]
-            for name in files:
-                path = os.path.join(place, name)
-                if os.path.splitext(name)[1].lower() not in KINDS or name.startswith(".") or not path.isprintable():
-                    continue
-                found.add(path)
+            found.update(paths)
+            for path in paths:
                 if path not in known:
                     about = read_name(path, root)
                     words = folded(" ".join(about[k] for k in ('band', 'album', 'artist', 'title')))
@@ -196,6 +199,16 @@ class Library(QObject):
             db.execute("INSERT OR REPLACE INTO roots VALUES (?, ?)", (root, time.time()))
         logger.info(f"Music in {root}: {len(found)} songs, {len(found - known)} new, {len(gone)} gone, {len(failed)} folders not readable")
         return True
+
+    @staticmethod
+    def _told(path: str, tags: dict, band: str, album: str, artist: str, title: str) -> dict:
+        """What the index keeps of a song, out of its path and its own tags. The folders decide where it stands."""
+        if 'artist' in tags and 'title' in tags or not artist:
+            artist, title = tags.get('artist', artist), tags.get('title', title)
+        if not band:
+            band, album = tags.get('band', ""), tags.get('album', "")
+        return {'band': band, 'album': album, 'artist': artist, 'title': title, 'disc': tags.get('disc') or None,
+                'track': tags.get('track') or None if album else None, 'words': folded(" ".join((band, album, artist, title, os.path.basename(path))))}
 
     def _read_all_tags(self):
         with self._open() as db:
@@ -219,12 +232,7 @@ class Library(QObject):
                 if misses > 5:
                     break
                 continue
-            if 'artist' in tags and 'title' in tags or not artist:
-                artist, title = tags.get('artist', artist), tags.get('title', title)
-            if not band:
-                band, album = tags.get('band', ""), tags.get('album', "")
-            done.append({'id': number, 'band': band, 'album': album, 'artist': artist, 'title': title, 'disc': tags.get('disc') or None,
-                         'track': tags.get('track') or None if album else None, 'words': folded(" ".join((band, album, artist, title, os.path.basename(path))))})
+            done.append({'id': number, **self._told(path, tags, band, album, artist, title)})
             if time.monotonic() - told > 10:
                 keep()
                 told = time.monotonic()
@@ -350,18 +358,14 @@ class Library(QObject):
                 return [], 0
             shelf = next((name for name, root in self.shelves if name in self.flat and chosen.path.startswith(root + "/")), None)
             return self.queue(('shelf', shelf) if shelf else ('album', chosen.band, chosen.album), song)
-        if kind == 'album' and len(names) == 2:
-            songs = self.songs_of(*names)
-        elif kind == 'artist' and len(names) == 1:
-            songs = self.songs_of(names[0])
-        elif kind == 'shelf' and len(names) == 1:
-            songs = self.songs_on(names[0])
-        elif kind == 'search' and len(names) == 1:
+        if kind == 'search' and len(names) == 1:
             ids = self.match(names[0])[1]
-            return random.sample(ids, len(ids)) if shuffle else ids, 0
+        elif kind == 'album' and len(names) == 2 or kind == 'artist' and len(names) == 1:
+            ids = [s.id for s in self.songs_of(*names)]
+        elif kind == 'shelf' and len(names) == 1:
+            ids = [s.id for s in self.songs_on(names[0])]
         else:
-            songs = None
-        ids = self.all_ids() if songs is None else [s.id for s in songs]
+            ids = self.all_ids()
         if song:
             return ids, ids.index(song) if song in ids else 0
         return random.sample(ids, len(ids)) if shuffle else ids, 0

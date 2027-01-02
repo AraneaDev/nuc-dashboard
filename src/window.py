@@ -488,7 +488,7 @@ class DashboardApp(QMainWindow):
     def _place_own_pages(self):
         """Build the pages people made as the page book has them now. They come after the built-in ones."""
         wanted, there = {p.id: p for p in self.book.own}, self._own_pages
-        if list(there.items()) and [w.page for w in there.values()] == list(wanted.values()) or not there and not wanted:
+        if [w.page for w in there.values()] == list(wanted.values()):
             return
         self.stack.settle()
         index, built_in = self.stack.currentIndex(), len(PAGES)
@@ -496,10 +496,10 @@ class DashboardApp(QMainWindow):
         self.stack.blockSignals(True)
         for widget in there.values():
             self.stack.removeWidget(widget)
-        self._own_pages = {key: there[key] if key in there and there[key].page == page else self._own_page(page) for key, page in wanted.items()}
-        for key, widget in there.items():
-            if self._own_pages.get(key) is not widget:
-                widget.deleteLater()
+        same = {key: widget for key, widget in there.items() if widget.page == wanted.get(key)}
+        for key in there.keys() - same.keys():
+            there[key].deleteLater()
+        self._own_pages = {key: same.get(key) or self._own_page(page) for key, page in wanted.items()}
         for widget in self._own_pages.values():
             self.stack.addWidget(widget)
         self.pages[built_in:] = self._own_pages.values()
