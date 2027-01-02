@@ -8,7 +8,7 @@ from PyQt6.QtCore import QRect, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QWidget
 
-from pagebook import LAYOUTS, Page
+from pagelist import LAYOUTS, Page
 from theme import TEXT
 
 from .draw import alpha

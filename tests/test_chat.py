@@ -58,7 +58,7 @@ def app(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(agents, 'environment', lambda: {'PATH': os.environ['PATH'], 'NUCDASH_SOCKET': door})
     window = make_app(tmp_path)
     window.asked = []
-    window.restart_container = window.asked.append
+    window.actions.restart_container = window.asked.append
     window.chat.agents = {'claude': Stand('claude', "Claude"), 'codex': Stand('codex', "Codex")}
     window.chat._talks = {key: type(window.chat.talk)() for key in window.chat.agents}
     window.chat_panel = ChatPanel(window, window.chat, window.looking_at)
@@ -311,7 +311,7 @@ class TestCommandsOnAView:
 
     def test_a_yes_is_for_what_was_shown(self, made, monkeypatch):
         """Also when two commands would have the same mark."""
-        monkeypatch.setattr('commands.mark', lambda asks: "same")
+        monkeypatch.setattr('commands.descriptions.mark', lambda asks: "same")
         ask = next(m for m in self.ask(made, "same") if m.role == 'ask')
         made.commands.run(["view", "change", "backup", json.dumps({**BACKUP, "blocks": [{"type": "text", "command": "id"}]})])
         made.chat.answer(ask.id, True)

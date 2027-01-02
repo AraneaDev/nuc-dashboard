@@ -8,12 +8,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from backup import Found, Locked, words
-from pagebook import Refused
+from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch
-from ui.board.kit import button, fmt_ago, lbl, set_tone
-from ui.utils import clear_layout
+from ui.board.kit import button, lbl, set_tone
+from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 SHOWN = 6
 FORGET_MS = 60_000      # A password somebody typed and walked away from
@@ -59,23 +60,27 @@ class BackupDialog(TouchDialog):
         super().__init__(parent, self.WIDEST, self.TALLEST, title="Backup", area="Dashboard")
         self._backups, self._choose, self._restore = backups, choose, restore
         self.now = self.add_header_button("Make one now", self._make, 'signal')
-        across = QHBoxLayout()
-        across.setSpacing(48)
-        left, right = QVBoxLayout(), QVBoxLayout()
-        left.setSpacing(16)
-        self.state = lbl("", "note")
-        self.state.setWordWrap(True)
+        self.rows = {}
+        across = hbox(48)
+        across.addLayout(self._making(), 11)
+        across.addLayout(self._bringing_back(), 9)
+        self.body_layout.addLayout(across, 1)
+        self._show()
+        self._look()
+
+    def _making(self) -> QVBoxLayout:
+        left = vbox(16)
+        self.state = lbl("", "note", wrap=True)
         left.addWidget(self.state)
         row = QHBoxLayout()
         row.addWidget(lbl("One every week, the last five stay", "text", "paper"), 1)
         self.weekly = Switch("Every week")
-        self.weekly.setChecked(backups.weekly)
-        self.weekly.clicked.connect(lambda: backups.set_weekly(self.weekly.isChecked()))
+        self.weekly.setChecked(self._backups.weekly)
+        self.weekly.clicked.connect(lambda: self._backups.set_weekly(self.weekly.isChecked()))
         row.addWidget(self.weekly)
         left.addLayout(row)
         row = QHBoxLayout()
-        where = QVBoxLayout()
-        where.setSpacing(0)
+        where = vbox(0)
         where.addWidget(lbl("Folder, best on another machine or drive", "text", "paper"))
         self.folder = lbl("", "meta", elided=True)
         where.addWidget(self.folder)
@@ -87,11 +92,9 @@ class BackupDialog(TouchDialog):
         left.addLayout(row)
         self.sealed = lbl("", "title")
         left.addWidget(self.sealed)
-        note = lbl(SEALED, "meta")
-        note.setWordWrap(True)
+        note = lbl(SEALED, "meta", wrap=True)
         left.addWidget(note)
-        foot = QHBoxLayout()
-        foot.setSpacing(12)
+        foot = hbox(12)
         self.password = _password("A password for backups", self._set)
         self.set, self.unset = button("Set"), button("Remove", 'fault')
         for b, do in ((self.set, self._set), (self.unset, self._unset)):
@@ -102,23 +105,18 @@ class BackupDialog(TouchDialog):
         foot.addWidget(self.unset)
         left.addLayout(foot)
         left.addStretch()
-        right.setSpacing(10)
+        return left
+
+    def _bringing_back(self) -> QVBoxLayout:
+        right = vbox(10)
         right.addWidget(lbl("Bring one back", "title"))
-        self.found = lbl("", "note")
-        self.found.setWordWrap(True)
+        self.found = lbl("", "note", wrap=True)
         right.addWidget(self.found)
         box = QWidget()
-        self._list = QVBoxLayout(box)
-        self._list.setContentsMargins(0, 0, 0, 0)
-        self._list.setSpacing(10)
+        self._list = vbox(10, box)
         right.addWidget(box)
         right.addStretch()
-        across.addLayout(left, 11)
-        across.addLayout(right, 9)
-        self.body_layout.addLayout(across, 1)
-        self.rows = {}
-        self._show()
-        self._look()
+        return right
 
     def _show(self, said: str = "", wrong: bool = False):
         b = self._backups
@@ -201,20 +199,15 @@ class RestoreDialog(TouchDialog):
     def __init__(self, name: str, read: Callable, parent=None):
         super().__init__(parent, 1000, title=when_of(name), area="Backup")
         self._read, self._seen, self.found = read, None, None
-        self.state = lbl("Looking…", "title")
-        self.state.setWordWrap(True)
+        self.state = lbl("Looking…", "title", wrap=True)
         self.body_layout.addWidget(self.state)
-        self.inside = lbl("", "text")
-        self.inside.setWordWrap(True)
+        self.inside = lbl("", "text", wrap=True)
         self.body_layout.addWidget(self.inside)
-        self.without = lbl("", "meta")
-        self.without.setWordWrap(True)
+        self.without = lbl("", "meta", wrap=True)
         self.body_layout.addWidget(self.without)
         self.body_layout.addStretch()
         self._lock = QWidget()
-        row = QHBoxLayout(self._lock)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
+        row = hbox(12, self._lock)
         self.password = _password("The password of this backup", self._open)
         self.open_it = button("Open")
         self.open_it.setMinimumWidth(160)

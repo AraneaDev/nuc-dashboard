@@ -15,13 +15,15 @@ from PyQt6.QtCore import QObject, Qt, QTimer
 import briefing
 import causes
 import lines
-from attention import Attention, Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
+from attention import Attention
 from errands import Errands
 from finder import Finder
+from moments import when_words
 from options import value_of
 from orders import HIDDEN, reason
-from pagebook import Refused
-from reminders import Reminders, when_words
+from refusal import Refused
+from remarks import Facts, Remark, certificate_end, certificate_file, other_disks, room_tone
+from reminders import Reminders
 from ui.alerts import friendly_alert, is_urgent, low_disk
 from ui.board.home import figure_values
 from ui.board.night import NightNews
@@ -29,6 +31,7 @@ from ui.board.status import SERVICE_NAMES, assess, verdict
 from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, OrderDialog, OrdersDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
+from wording import ALL_FINE
 
 logger = logging.getLogger(__name__)
 
@@ -115,12 +118,12 @@ class Assistant(QObject):
 
     @property
     def _data(self) -> dict:
-        return self._app._last_data or {}
+        return self._app.latest
 
     def _refresh(self):
         """Something changed that the pages show."""
-        if self._app._last_data and not self._looking:
-            self._app.update_ui(self._app._last_data)
+        if self._app.last_data and not self._looking:
+            self._app.update_ui(self._app.last_data)
 
     # ------------------------------------------------------------------ with every snapshot
     def extras(self, data: dict) -> dict:
@@ -143,7 +146,7 @@ class Assistant(QObject):
                 self.attention.solved(f"service:{key}")
         if self.attention.wants_facts:
             self.attention.expect_facts()
-            self._app._load(self._gather, self.attention.learn)
+            self._app.load(self._gather, self.attention.learn)
 
     def _watch_orders(self, data: dict):
         app = self._app
@@ -217,7 +220,7 @@ class Assistant(QObject):
         """What stands under the date on Home."""
         following = self._next(self._data)
         if following and following[1]:
-            self._app._open_from_widget('calendar', None)
+            self._app.sheets.behind('calendar', None)
         else:
             self.open_reminders()
 
@@ -254,7 +257,7 @@ class Assistant(QObject):
             if str(remark.get('key')).startswith('order:'):
                 text, under = HIDDEN, ""
             elif remark.get('private'):
-                text, under = "Everything is running normally", ""
+                text, under = ALL_FINE, ""
             elif (data.get('remark') or {}).get('cause'):       # It can name folders and programs
                 text, tone, under = verdict(findings, {**data, 'remark': {**data['remark'], 'why': data['remark']['plain']}})
         else:
@@ -325,29 +328,36 @@ class Assistant(QObject):
         remark, app = self.attention.current, self._app
         if not remark:
             return
-        can_ask = bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
-        sheet = RemarkDialog(remark, can_ask, app, self.finder)
+
+        def can_ask():
+            return bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
+        sheet = RemarkDialog(remark, can_ask(), app, self.finder)
         choice = sheet.choose()
+        kind, _, what = remark.key.partition(":")
         if choice == 'do':
-            result = app.commands.run(list(sheet.does))
-            if not result['ok']:
-                app.alert_overlay.say(result['text'], alarm=True)
-            elif remark.tone != 'fault':
-                self.attention.put_away(remark.key)
-        elif choice == 'show' and remark.key.startswith('order:'):
-            self.open_orders(int(remark.key.partition(":")[2]))
+            self._do_about(remark, list(sheet.does))
+        elif choice == 'show' and kind == 'order':
+            self.open_orders(int(what))
         elif choice == 'show':
             app.show_page(remark.page)
-        elif choice == 'ask' and can_ask and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
+        elif choice == 'ask' and can_ask():       # The agent may be another by now
             app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}\n{remark.cause}".strip()))
             app.chat_panel.ask(False)
         elif choice == 'later':
             self.attention.put_away(remark.key)
-        elif choice == 'never' and remark.key.startswith('order:'):
-            result = app.commands.run(["order", "pause", remark.key.partition(":")[2]])
+        elif choice == 'never' and kind == 'order':
+            result = app.commands.run(["order", "pause", what])
             app.alert_overlay.say(result['text'], alarm=not result['ok'])
         elif choice == 'never':
-            self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
+            self.attention.mute(kind if remark.private or kind.startswith('frost') else remark.key)
+
+    def _do_about(self, remark, words: list[str]):
+        """Run the command that helps. A problem goes by itself once it is over; anything else is dealt with."""
+        result = self._app.commands.run(words)
+        if not result['ok']:
+            self._app.alert_overlay.say(result['text'], alarm=True)
+        elif remark.tone != 'fault':
+            self.attention.put_away(remark.key)
 
     def open_notice(self, notice):
         """A message from the past about a figure: why was that?"""

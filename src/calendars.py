@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 import requests
 
 from files import kept, write_private
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

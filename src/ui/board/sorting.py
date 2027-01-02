@@ -7,8 +7,9 @@ from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QScrollArea, QSizePolicy, QWidget
 
 from theme import HIGHLIGHT, MINT
-from ui.board.draw import alpha, plate
 from ui.utils import picture_of
+
+from .draw import alpha, plate
 
 GLIDE_MS = 180
 EDGE = 60          # Carrying something this close to the end of a list scrolls it

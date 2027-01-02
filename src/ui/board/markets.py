@@ -4,24 +4,17 @@ along the bottom and take its place when tapped.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from logic.coins import MOST, RATE, USUAL, histories, quotes
 from logic.coins import name as name_of
 from theme import TOUCH
-from ui.sorting import SortGrid
+from ui.utils import hbox, vbox
+from wording import fmt_ago, fmt_price, stale_note
 
-from .kit import (
-    SIDE,
-    BoardRow,
-    ClockFace,
-    Sparkline,
-    fmt_ago,
-    fmt_price,
-    lbl,
-    set_tone,
-    stale_note,
-)
+from .charts import Sparkline
+from .kit import SIDE, BoardRow, ClockFace, lbl, set_tone
+from .sorting import SortGrid
 
 TODAY, HALF_YEAR = "today", "in 6 months"         # What the change covers: of a coin, of the euro
 
@@ -46,16 +39,13 @@ class _Quote(BoardRow):
 
     def __init__(self, name: str):
         super().__init__(ruled=False)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 10, 0, 8)
-        v.setSpacing(2)
+        v = vbox(2, self, edges=(0, 10, 0, 8))
         self.name = lbl(name, "note")
         self.price = lbl("–", "lead")
         self.change, self.span = lbl("", "note"), lbl("", "note", "dim")
         for w in (self.name, self.price):
             v.addWidget(w)
-        line = QHBoxLayout()
-        line.setSpacing(10)
+        line = hbox(10)
         line.addWidget(self.change)
         line.addWidget(self.span, 1)
         v.addLayout(line)
@@ -77,14 +67,10 @@ class MarketsPage(QWidget):
         self._chosen = order[0]
         self._article = None
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 14, SIDE, 24)
-        root.setSpacing(0)
+        root = vbox(0, self, edges=(SIDE, 14, SIDE, 24))
         self.main = BoardRow(ruled=False)
         self.main.clicked.connect(lambda: self._payload and self.detail_requested.emit(self._payload))
-        v = QVBoxLayout(self.main)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
+        v = vbox(0, self.main)
         self.name = lbl("", "lead")
         self.price = ClockFace(132, comma=True)
         self.price.setText("–")
@@ -94,8 +80,7 @@ class MarketsPage(QWidget):
         v.addSpacing(16)
         v.addWidget(self.price)
         v.addSpacing(4)
-        line = QHBoxLayout()
-        line.setSpacing(18)
+        line = hbox(18)
         line.addWidget(self.change)
         line.addWidget(self.note, 1, Qt.AlignmentFlag.AlignBottom)
         v.addLayout(line)
@@ -114,8 +99,7 @@ class MarketsPage(QWidget):
         self.headline = BoardRow(ruled=False)
         self.headline.setMinimumHeight(TOUCH)
         self.headline.clicked.connect(lambda: self._article and self.article_clicked.emit(self._article))
-        h = QHBoxLayout(self.headline)
-        h.setContentsMargins(0, 0, 0, 0)
+        h = hbox(on=self.headline)
         self.headline_text = lbl("", "note", elided=True)
         h.addWidget(self.headline_text)
         root.addWidget(self.headline)

@@ -1,8 +1,11 @@
 """The whole main window for tests, without anything that reaches outside: no threads, devices, ports or real files."""
+import json
 import time
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from jinja2 import Environment, FileSystemLoader
 from PyQt6.QtCore import QAbstractAnimation, QEvent, QObject, QPoint, QPointF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtTest import QTest
@@ -20,6 +23,12 @@ from reminders import Reminders
 from ui.board.news import Pictures
 
 GB = 1024 ** 3
+TEMPLATES = Path(__file__).parent.parent / "src/ui/templates"
+
+
+def phone_page() -> str:
+    """The phone's page with all its parts in place, before its colours are looked at."""
+    return Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True).get_template("mobile.html").render()
 
 
 class Worker(QObject):
@@ -101,36 +110,41 @@ OPEN = []       # Windows of the test that runs; conftest puts them away
 
 def make_app(tmp_path):
     """The window with its first snapshot, keeping its files in tmp_path."""
-    import main
+    import window
     db = MagicMock()
     db.get_speedtest_history.return_value = []
     db.get_alerts_history.return_value = []
     db.get_metrics_buckets.return_value = db.get_disk_room.return_value = {}
-    with patch.object(main, 'DataWorker', Worker), patch.object(main, 'DatabaseManager', lambda: db), \
-            patch.object(main, 'DockerManager', MagicMock()), patch.object(main, 'NetworkMonitor', MagicMock()), \
-            patch.object(main, 'SystemMonitor', MagicMock()), patch.object(main, 'SystemControl', MagicMock()), \
-            patch.object(main, 'InfoManager', MagicMock()), patch.object(main, 'ApiServerThread', MagicMock()), \
-            patch.object(main, 'installed_agents', list), \
-            patch.object(main, 'PinStore', lambda: PinStore(str(tmp_path / "pin.json"))), \
-            patch.object(main, 'CalendarBook', lambda: CalendarBook(str(tmp_path / "calendars.json"))), \
-            patch.object(main, 'Photos', lambda: Photos(str(tmp_path / "photos"))), \
-            patch.object(main, 'Memory', lambda: Memory(str(tmp_path / "memory.json"))), \
-            patch.object(main, 'Attention', lambda **more: briefed(Attention(str(tmp_path / "attention.json"), **more))), \
-            patch.object(main, 'Reminders', lambda **more: Reminders(str(tmp_path / "reminders.json"), **more)), \
-            patch.object(main, 'Desk', lambda: Desk(str(tmp_path / "desk.json"))), \
-            patch.object(main, 'TvRemote', lambda parent: main_tv(tmp_path, parent)), \
+    with patch.object(window, 'DataWorker', Worker), patch.object(window, 'DatabaseManager', lambda: db), \
+            patch.object(window, 'DockerManager', MagicMock()), patch.object(window, 'NetworkMonitor', MagicMock()), \
+            patch.object(window, 'SystemMonitor', MagicMock()), patch.object(window, 'SystemControl', MagicMock()), \
+            patch.object(window, 'InfoManager', MagicMock()), patch.object(window, 'ApiServerThread', MagicMock()), \
+            patch.object(window, 'installed_agents', list), \
+            patch.object(window, 'PinStore', lambda: PinStore(str(tmp_path / "pin.json"))), \
+            patch.object(window, 'CalendarBook', lambda: CalendarBook(str(tmp_path / "calendars.json"))), \
+            patch.object(window, 'Photos', lambda: Photos(str(tmp_path / "photos"))), \
+            patch.object(window, 'Memory', lambda: Memory(str(tmp_path / "memory.json"))), \
+            patch.object(window, 'Attention', lambda **more: briefed(Attention(str(tmp_path / "attention.json"), **more))), \
+            patch.object(window, 'Reminders', lambda **more: Reminders(str(tmp_path / "reminders.json"), **more)), \
+            patch.object(window, 'Desk', lambda: Desk(str(tmp_path / "desk.json"))), \
+            patch.object(window, 'TvRemote', lambda parent: main_tv(tmp_path, parent)), \
             patch.object(Pictures, 'get', lambda self, url: None), \
             patch.object(CastHub, 'start', lambda self: None):
-        app = main.DashboardApp()
+        app = window.DashboardApp()
     OPEN.append(app)
     app.night.is_dark = lambda: app.night._asked      # Whatever the clock says while the tests run
     app.remote_page._logos.get = app.remote_page._covers.get = app.news_page._pictures.get = lambda url: None
-    app._welcome = lambda: None                        # It waits a moment, and would open over the test that comes after this one
+    app.first_start.welcome = lambda: None                        # It waits a moment, and would open over the test that comes after this one
     app.update_ui(snapshot())
-    del app._welcome
+    del app.first_start.welcome
     app.boot.hide()
     QApplication.processEvents()
     return app
+
+
+def run(app, *line):
+    """A command as it comes in; what isn't text goes as JSON."""
+    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
 
 
 def turned(app):

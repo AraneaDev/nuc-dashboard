@@ -18,16 +18,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = QSize(640, 360)
 
 
-@pytest.fixture
-def home(tmp_path):
-    """A way to put look.json in a folder of its own."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    put.folder = tmp_path
-    return put
-
-
 class TestChoosing:
     """By a name without an extension."""
 
@@ -129,7 +119,7 @@ class TestPhotosPage:
 
     def test_a_preview_has_the_picture_at_once(self, qtbot):
         """A card under Add page is drawn once, so it can't wait for a file."""
-        from pagebook import READY
+        from pagelist import READY
         from ui.dialogs.own import ReadyCard
         card = ReadyCard(next(r for r in READY if r.name == "Photos"), {'photos': {'files': {}, 'seconds': 60, 'ready': True}})
         qtbot.addWidget(card)

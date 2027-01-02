@@ -15,7 +15,8 @@ from logic.radio import MOST, STATIONS, parse_station, station_line
 from logic.shelves import MOST_SHELVES, parse_shelf
 from logic.sites import MOST as MOST_SITES
 from logic.sites import parse_site
-from pagebook import USUAL_SECONDS, Refused
+from pagelist import USUAL_SECONDS
+from refusal import Refused
 from voices import ENGINES
 
 FIGURE_KEYS = ('cpu', 'ram', 'disk', 'containers', 'heat', 'down', 'up', 'connections', 'updates')
@@ -169,6 +170,12 @@ def value_of(config, key: str):
     """What the config says, or else the usual value."""
     value = config.get_nested(*key.split("."))
     return option(key).usual if value is None or value == [] else value
+
+
+def is_over(limits: dict | None, figure: str, value: float) -> bool:
+    """Whether cpu, ram or temp is at its limit or past it. limits: the config section 'alerts', as far as somebody chose."""
+    key = f'{figure}_threshold'
+    return value >= (limits or {}).get(key, OPTIONS[f'alerts.{key}'].usual)
 
 
 def value_text(value) -> str:

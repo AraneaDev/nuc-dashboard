@@ -2,14 +2,13 @@
 A group of pages, which share one name in the bar: making one, its name, and taking it away.
 """
 
-from PyQt6.QtWidgets import QLineEdit, QPushButton, QSizePolicy
+from PyQt6.QtWidgets import QPushButton, QSizePolicy
 
-from pagebook import LONGEST_NAME, Refused
-from theme import FAULT_TEXT, TOUCH
-from ui.base import TouchDialog
+from refusal import Refused
 from ui.board.kit import chip, lbl
 
 from .confirm import ask
+from .naming import NamingDialog
 
 
 def group_chip(name: str) -> QPushButton:
@@ -21,28 +20,15 @@ def group_chip(name: str) -> QPushButton:
     return c
 
 
-class GroupDialog(TouchDialog):
+class GroupDialog(NamingDialog):
     """The name of a group, for a new one or one that is there. `group` is its id after accept(), None when it was deleted."""
 
     def __init__(self, book, group: str | None = None, parent=None):
         there = book.ask_group(group) if group else None
         super().__init__(parent, 900, title=there.name if there else "New group", area="Group")
         self._book, self.group = book, group
-        v = self.body_layout
-        v.addWidget(lbl("Name", "title"))
-        self.name = QLineEdit(there.name if there else "")
-        self.name.setMaxLength(LONGEST_NAME)
-        self.name.setFixedHeight(TOUCH)
-        self.name.setPlaceholderText("Tap to type a name")
-        self.name.textChanged.connect(lambda: self._say(""))
-        v.addWidget(self.name)
-        self.problem = lbl("", "note")
-        self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
-        self.problem.hide()
-        v.addWidget(self.problem)
-        about = lbl("The pages in a group share this name in the bar. Tap it there for their own names.", "meta")
-        about.setWordWrap(True)
-        v.addWidget(about)
+        self._ask_name(there.name if there else "")
+        self.body_layout.addWidget(lbl("The pages in a group share this name in the bar. Tap it there for their own names.", "meta", wrap=True))
         if there:
             self.add_footer_button("Delete group", self._delete, 'fault')
         else:
@@ -53,13 +39,6 @@ class GroupDialog(TouchDialog):
         """The pages changed elsewhere, by a command: a group that is gone can't be changed any more."""
         if self.group and not self._book.find_group(self.group):
             self.reject()
-
-    def _say(self, problem: str):
-        """What is wrong; without that its line takes no room."""
-        self.problem.setText(problem)
-        if self.problem.isHidden() == bool(problem):
-            self.problem.setVisible(bool(problem))
-            self.refit()
 
     def _save(self):
         try:

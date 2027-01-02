@@ -7,40 +7,34 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 from logic.coins import MOST, RATE, quotes
 from logic.coins import name as name_of
 from look import PAINTED
-from pagebook import BUILT_IN
+from options import is_over
+from pagelist import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
-
-from .agenda import AgendaFace
-from .desk import NoteFace, TimerFace
-from .draw import alpha
-from .home import rain_outlook, short_rate
-from .kit import (
-    BoardRow,
-    ClockFace,
-    Dot,
-    Drawing,
-    Figure,
-    HighLow,
-    LineChart,
-    WeatherIcon,
+from ui.utils import hbox, vbox
+from wording import (
     day_temps,
+    day_text,
     degrees,
     fmt_ago,
     fmt_bytes,
     fmt_price,
-    lbl,
     max_temp,
-    set_tone,
     since_start,
     stale_note,
     weather_icon,
     weather_text,
 )
+
+from .agenda import AgendaFace
+from .charts import Drawing, LineChart
+from .desk import NoteFace, TimerFace
+from .draw import alpha
+from .home import rain_outlook, short_rate
+from .kit import BoardRow, ClockFace, Dot, Figure, HighLow, WeatherIcon, lbl, set_tone
 from .markets import change_text, change_tone
 from .news import fit_lines
 from .photo import ADD_YOURS, PhotoFace, photo_now
@@ -58,9 +52,7 @@ class Part(BoardRow):
         self.width_, self.tall = width, tall
         self.wide = width >= 500
         self.thresholds = thresholds or dict
-        self.root = QVBoxLayout(self)
-        self.root.setContentsMargins(0, 0, 0, 0)
-        self.root.setSpacing(6)
+        self.root = vbox(6, self)
         self.clicked.connect(self._open)
         self.build()
 
@@ -116,7 +108,7 @@ class ClockPart(Part):
     def _update(self):
         now = datetime.now()
         self.clock.setText(now.strftime("%H:%M"))
-        self.date.setText(f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
+        self.date.setText(day_text(now))
 
     def behind(self):
         return 'page', 'home'
@@ -127,20 +119,17 @@ class StatusPart(Part):
 
     def build(self):
         self._finding = None
-        head = QHBoxLayout()
-        head.setSpacing(14)
+        head = hbox(14)
         self.dot = Dot(12)
         self.dot.set_tone('rise')
-        self.headline = lbl("Checking the server…", "lead" if self.wide else "title")
-        self.headline.setWordWrap(True)
+        self.headline = lbl("Checking the server…", "lead" if self.wide else "title", wrap=True)
         head.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addWidget(self.headline, 1)
         self.more = lbl("", "note", elided=True)
         self.root.addLayout(head)
         self.root.addWidget(self.more)
         self.root.addSpacing(14)
-        row = QHBoxLayout()
-        row.setSpacing(0)
+        row = hbox(0)
         self.cpu, self.ram, self.heat = Figure("Processor"), Figure("Memory"), Figure("Temperature")
         for figure in (self.cpu, self.ram, self.heat):
             figure.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)      # The whole widget is one thing to tap
@@ -161,9 +150,9 @@ class StatusPart(Part):
         self.dot.set_tone(tone or 'rise')
         self.more.setText(more)
         cpu, ram, heat = data.get('cpu') or 0, (data.get('ram') or {}).get('percent') or 0, max_temp(data.get('temp'))
-        self.cpu.show_value(f"{cpu:.0f}%", 'warn' if cpu >= limits.get('cpu_threshold', 90) else None)
-        self.ram.show_value(f"{ram:.0f}%", 'warn' if ram >= limits.get('ram_threshold', 90) else None)
-        self.heat.show_value(f"{heat:.0f}°" if heat else "–", 'warn' if heat >= limits.get('temp_threshold', 85) else None)
+        self.cpu.show_value(f"{cpu:.0f}%", 'warn' if is_over(limits, 'cpu', cpu) else None)
+        self.ram.show_value(f"{ram:.0f}%", 'warn' if is_over(limits, 'ram', ram) else None)
+        self.heat.show_value(f"{heat:.0f}°" if heat else "–", 'warn' if is_over(limits, 'temp', heat) else None)
 
     def behind(self):
         return 'page', BUILT_IN[self._finding.page].id if self._finding else 'system'
@@ -174,8 +163,7 @@ class WeatherPart(Part):
 
     def build(self):
         self._weather, self._placed = {}, True
-        now = QHBoxLayout()
-        now.setSpacing(18)
+        now = hbox(18)
         big = self.wide and self.tall
         self.icon, self.temp = WeatherIcon(104 if big else 76), ClockFace(120 if big else 84)
         now.addWidget(self.icon)
@@ -190,8 +178,7 @@ class WeatherPart(Part):
         if self.tall:
             self.root.addSpacing(26)
             for _ in range(4):
-                row = QHBoxLayout()
-                row.setSpacing(18)
+                row = hbox(18)
                 name, icon, temps = lbl("", "text", "paper"), WeatherIcon(40), HighLow()
                 name.setFixedWidth(150)
                 for w in (name, icon, temps):
@@ -249,8 +236,7 @@ class _ListPart(Part):
         self.root.addSpacing(8)
         self._rows = []
         for _ in range(9 if self.tall else 3):
-            row = QHBoxLayout()
-            row.setSpacing(14)
+            row = hbox(14)
             dot, name, state = Dot(12), lbl("", "text", "paper", elided=True), lbl("", "note")
             dot.hide()
             row.addWidget(dot)
@@ -343,8 +329,7 @@ class QuotesPart(Part):
     def build(self):
         self._rows = []         # Name, price and change
         for _ in range(MOST + 1):
-            row = QHBoxLayout()
-            row.setSpacing(14)
+            row = hbox(14)
             name, price, change = lbl("", "text", elided=True), lbl("–", "title"), lbl("", "note")
             change.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             change.setFixedWidth(px(100))
@@ -386,8 +371,7 @@ class _ChartPart(Part):
     NAMES, PAGE = (), ""
 
     def build(self):
-        row = QHBoxLayout()
-        row.setSpacing(0)
+        row = hbox(0)
         self.first, self.second = Figure(self.NAMES[0], swatch=MINT), Figure(self.NAMES[1], swatch=VIOLET)
         for figure in (self.first, self.second):
             figure.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

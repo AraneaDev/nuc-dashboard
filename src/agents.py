@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from control import agent_socket_path
 from files import kept
+from sandbox import REFUSED
 
 HOME = os.path.expanduser("~")
 WORK = kept("assistant")     # An empty folder to start in
@@ -281,7 +282,7 @@ def look(where=None, exists=os.path.exists, sandbox=None) -> list[Found]:
                 boxed = sandbox()
             ready = make is Claude or boxed
             found.append(Found(name, "Ready", make(key, name, path)) if ready else
-                         Found(name, "This system refuses its sandbox (bwrap). docs/help/permissions.md says how to allow it."))
+                         Found(name, REFUSED))
     return found
 
 

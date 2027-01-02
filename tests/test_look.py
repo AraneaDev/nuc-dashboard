@@ -10,18 +10,9 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QColor, QImage
 
 import look
+from tests.app import phone_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-@pytest.fixture
-def home(tmp_path):
-    """A folder of its own, and a way to put look.json in it."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    put.folder = tmp_path
-    return put
 
 
 def picture(path, color="#203040"):
@@ -159,8 +150,7 @@ class TestEverywhere:
                     assert not [m for m in marks if m in text], name
 
     def test_the_phone_knows_every_colour_in_its_page(self):
-        with open(os.path.join(ROOT, 'src', 'ui', 'templates', 'mobile.html')) as f:
-            page = f.read()
+        page = phone_page()
         style = page[:page.index("</style>")]
         known = {c for colors in look.FAMILY.values() for c in colors} | {"#000000", "#ffffff"}
         assert set(re.findall(r"#[0-9a-f]{6}\b", style)) <= known
@@ -212,11 +202,11 @@ class TestEverywhere:
         assert self.run(home, code) == ["{'#ffb000'}"]
 
     def test_the_dashboard_says_what_is_wrong(self, tmp_path, monkeypatch):
-        import main
+        import window
         from tests.app import make_app
-        monkeypatch.setattr(main, 'LOOK', look.Look(wrong=("accent has to be a colour like #3bff9e.", "And more.")))
+        monkeypatch.setattr(window, 'LOOK', look.Look(wrong=("accent has to be a colour like #3bff9e.", "And more.")))
         said = []
-        monkeypatch.setattr(main.DashboardApp, 'tell', lambda _self, message, alarm=False: said.append(message))
+        monkeypatch.setattr(window.DashboardApp, 'tell', lambda _self, message, alarm=False: said.append(message))
         make_app(tmp_path)
         assert said == ["Look: accent has to be a colour like #3bff9e. More with “nucdash look”."]
 

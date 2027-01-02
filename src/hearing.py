@@ -17,7 +17,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 import voices
 from files import kept
 from options import value_of
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 
@@ -175,9 +175,7 @@ class Hearing(QObject):
 
     def _stop(self):
         process, self._process = self._process, None
-        if process and process.poll() is None:
-            process.kill()
-            process.wait(5)
+        voices.end(process)
 
     def close(self):
         """The dashboard ends."""

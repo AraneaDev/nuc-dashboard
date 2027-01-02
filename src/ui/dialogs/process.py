@@ -7,12 +7,13 @@ from datetime import datetime
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QHBoxLayout
 
 from theme import MINT
 from ui.base import TouchDialog
 from ui.board.draw import lit
-from ui.board.kit import BoardRow, fmt_bytes, fmt_duration, lbl, set_tone
+from ui.board.kit import BoardRow, lbl, set_tone
+from ui.utils import hbox
+from wording import busiest, fmt_bytes, fmt_duration
 
 from .parts import Readable, in_columns
 
@@ -26,9 +27,7 @@ class _Row(BoardRow):
         super().__init__()
         self.proc, self._chosen = proc, False
         self.setFixedHeight(TouchDialog.TALLEST // 13)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(14, 0, 0, 0)
-        h.setSpacing(14)
+        h = hbox(14, self, edges=(14, 0, 0, 0))
         h.addWidget(lbl(proc.get('name') or '?', "body", elided=True), 1)
         for text, tone, width in ((f"{proc.get('cpu_percent') or 0:.1f}%", None, 84),
                                   (fmt_bytes(proc.get('rss') or 0, 0), 'mist', 96)):
@@ -55,8 +54,7 @@ class ProcessDetailDialog(Readable, TouchDialog):
     def __init__(self, data, parent=None):
         super().__init__(parent, self.WIDEST, title="Busiest processes", area="System")
         self.data = data
-        busiest = sorted(data, key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
-        self.rows = [_Row(proc) for proc in busiest[:MOST]]
+        self.rows = [_Row(proc) for proc in busiest(data, resting=True)[:MOST]]
         for row in self.rows:
             row.clicked.connect(lambda r=row: self._choose(r))
         self.body_layout.addLayout(in_columns(self.rows))

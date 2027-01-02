@@ -10,6 +10,7 @@ from PyQt6.QtCore import QPointF, QRectF
 from PyQt6.QtGui import QColor, QImage, QPainter
 
 import look
+from tests.app import phone_page
 from ui.board import draw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,26 +21,11 @@ TIPS = {'top_left': QPointF(1, 1), 'top_right': QPointF(199, 1), 'bottom_right':
 
 
 @pytest.fixture
-def home(tmp_path):
-    """A way to put look.json in a folder of its own."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    return put
-
-
-@pytest.fixture
 def wear(monkeypatch):
     """Draws with these corners from here on."""
     def put(size=1.0, **corners):
         monkeypatch.setattr(draw, 'LOOK', look.Look(corners=corners, size=size))
     return put
-
-
-def page():
-    """The phone's page as it lies on disk."""
-    with open(os.path.join(ROOT, 'src/ui/templates/mobile.html'), encoding='utf-8') as f:
-        return f.read()
 
 
 class TestReading:
@@ -129,7 +115,7 @@ class TestShape:
         """A rounded or cut rectangle that is drawn elsewhere wouldn't follow. Signs and lines that are part of a sign may."""
         for folder, _, names in os.walk(os.path.join(ROOT, 'src')):
             for name in names:
-                if name.endswith('.py') and name not in ('controls.py', 'nav.py', 'styles.py'):
+                if name.endswith('.py') and name not in ('controls.py', 'signs.py', 'nav.py', 'styles.py'):
                     with open(os.path.join(folder, name), encoding='utf-8') as f:
                         assert not re.search(r"(draw|add)RoundedRect|border-radius", f.read()), name
 
@@ -138,17 +124,17 @@ class TestPhone:
     """The phone's page has the same shape in its styles, and the server swaps it."""
 
     def test_as_it_comes_nothing_changes(self):
-        assert look.Look().page(page()) == page()
+        assert look.Look().page(phone_page()) == phone_page()
 
     def test_every_shape_in_the_page_is_swapped(self):
         """What is left are the arrows of the ring."""
-        styles = page().partition("</style>")[0]
+        styles = phone_page().partition("</style>")[0]
         left = [line for line in re.findall(r"clip-path: [^;]+;", styles) if not look.SIGNATURE.search(line)]
         assert len(look.SIGNATURE.findall(styles)) == 8 and len(left) == 4
         assert all("50% " in line or "50%)" in line or "48.5%" in line for line in left)
 
     def test_square(self):
-        found = look.Look(corners=SQUARE).page(page())
+        found = look.Look(corners=SQUARE).page(phone_page())
         assert found.count("polygon(0 0, 100% 0, 100% 100%, 0 100%)") == 8
 
     def test_cut_on_the_other_side(self):
@@ -157,7 +143,7 @@ class TestPhone:
         assert "polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%)" in found
 
     def test_round_and_larger(self):
-        found = look.Look(corners=ROUND, size=1.5).page(page())
+        found = look.Look(corners=ROUND, size=1.5).page(phone_page())
         shapes = re.findall(r"polygon\((.*)\);", found)
         assert "calc((var(--c)) * 1.5" in found and max(shape.count("100%") for shape in shapes) > 15
         for text in re.findall(r"polygon\([^;]+;", found):
@@ -165,10 +151,10 @@ class TestPhone:
 
     def test_the_lit_line_follows(self):
         lines = "left: var(--c); right: 0;"
-        assert page().count(lines) == 2
-        assert look.Look(corners=ROUND).page(page()).count("left: var(--c); right: var(--c);") == 2
-        assert look.Look(corners=SQUARE).page(page()).count("left: 0; right: 0; top: 0; height: 2px") == 2
-        assert look.Look(size=0.5).page(page()).count("left: calc((var(--c)) * 0.5); right: 0;") == 2
+        assert phone_page().count(lines) == 2
+        assert look.Look(corners=ROUND).page(phone_page()).count("left: var(--c); right: var(--c);") == 2
+        assert look.Look(corners=SQUARE).page(phone_page()).count("left: 0; right: 0; top: 0; height: 2px") == 2
+        assert look.Look(size=0.5).page(phone_page()).count("left: calc((var(--c)) * 0.5); right: 0;") == 2
 
 
 class TestAround:

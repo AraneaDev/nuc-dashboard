@@ -21,34 +21,34 @@ def test_a_container_restarts(app):
 @pytest.mark.parametrize("answer,said", [(False, "the dashboard's log says why."), ((False, "Sudo not available"), "Sudo not available")])
 def test_what_does_not_work_is_said(app, answer, said):
     app.net_mon.restart_service.return_value = answer
-    app.restart_docker()
+    app.actions.restart_docker()
     wait_for(app, 'failed')
     assert app.bridge.action['message'] == f"That didn't work: {said}"
 
 
 def test_updates_run_once_at_a_time(app):
     app.sys_control.update_system.return_value = (True, "Updates installed")
-    app.start_system_update()
-    app.start_system_update()
+    app.actions.install_updates()
+    app.actions.install_updates()
     wait_for(app, 'done')
     app.sys_control.update_system.assert_called_once()
-    assert not app._updating
+    assert not app.actions._updating
 
 
 def test_a_speed_test(app, monkeypatch):
-    import main
-    monkeypatch.setattr(main, 'run_speedtest', lambda: {'download': 9e7, 'upload': 2e7, 'ping': 12})
-    app.run_speedtest()
+    import measures
+    monkeypatch.setattr(measures, 'run_speedtest', lambda: {'download': 9e7, 'upload': 2e7, 'ping': 12})
+    app.measures.run_speedtest()
     assert app.bridge.speedtest['running']
     assert until(lambda: not app.bridge.speedtest['running'])
     app.db.save_speedtest.assert_called_once_with(90, 20, 12)
-    monkeypatch.setattr(main, 'run_speedtest', lambda: None)
-    app.run_speedtest()
+    monkeypatch.setattr(measures, 'run_speedtest', lambda: None)
+    app.measures.run_speedtest()
     assert until(lambda: app.bridge.speedtest['failed'])
 
 
 def test_logs_of_a_container(app, monkeypatch):
-    import main
+    import sheets
     shown = []
 
     class Dialog:
@@ -57,9 +57,9 @@ def test_logs_of_a_container(app, monkeypatch):
 
         def exec(self):
             pass
-    monkeypatch.setattr(main, 'LogDialog', Dialog)
+    monkeypatch.setattr(sheets, 'LogDialog', Dialog)
     app.docker_mgr.get_container_logs.return_value = "a line"
-    app.show_logs('0123456789abcdef')
+    app.sheets.logs('0123456789abcdef')
     assert until(lambda: bool(shown))
     assert shown == [("Logs for 0123456789ab", "a line")]
 

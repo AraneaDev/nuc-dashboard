@@ -6,18 +6,19 @@ too. Devices appear when they turn on.
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPixmap
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QWidget
 
 from logic.radio import LOGOS, SHORT, letters
 from speaker import HERE
 from theme import BG_DEEP, LIGHT, SHEET
-from ui.sorting import SortGrid
+from ui.utils import clear_layout, hbox, vbox
 
 from .controls import Artwork, SignButton, Tab, VolumeBar
 from .draw import EmptyState, alpha
 from .kit import SIDE, ElidedLabel, lbl
 from .news import Pictures
 from .shelves import Shelves
+from .sorting import SortGrid
 from .tvpanel import TvPanel
 
 COLUMNS = 5
@@ -83,21 +84,41 @@ class RemotePage(QWidget):
         self._sky = None
         self._logos = Pictures(self._logos_arrived)  # Apart, so covers can't push them out
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 4, SIDE, 22)
-        root.setSpacing(0)
+        root = vbox(0, self, edges=(SIDE, 4, SIDE, 22))
         self.empty = EmptyState("No TV or speaker is on", "Turn one on and it appears here within a few seconds.")
         root.addWidget(self.empty, 1)
         self.main = QWidget()
         root.addWidget(self.main, 1)
-        v = QVBoxLayout(self.main)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
+        v = vbox(0, self.main)
 
-        top = QHBoxLayout()
-        top.setSpacing(6)
-        self._tabs = QHBoxLayout()
-        self._tabs.setSpacing(6)
+        v.addLayout(self._top())
+
+        self.body = QStackedWidget()
+        self.music = QWidget()
+        self.tv_panel = TvPanel(tv)
+        self.body.addWidget(self.music)
+        self.body.addWidget(self.tv_panel)
+        v.addWidget(self.body, 1)
+
+        h = hbox(56, self.music)
+        h.addLayout(self._now_playing(), 1)
+        self.sources = QStackedWidget()
+        self.radio = QWidget()
+        self.radio.setLayout(self._radio())
+        self.sources.addWidget(self.radio)
+        self.shelves = Shelves(library, lambda place, song, shuffle: self.music_wanted.emit(place, song, shuffle))
+        self.sources.addWidget(self.shelves)
+        h.addWidget(self.sources)
+
+        hub.changed.connect(self.refresh)
+        library.changed.connect(self.refresh)
+        self.show_stations()
+
+    # -- building ------------------------------------------------------------
+    def _top(self) -> QHBoxLayout:
+        """The devices, and at the right what shows of the chosen one."""
+        top = hbox(6)
+        self._tabs = hbox(6)
         self._group = QButtonGroup(self)
         top.addLayout(self._tabs)
         top.addStretch()
@@ -113,35 +134,10 @@ class RemotePage(QWidget):
             self._modes.addButton(tab)
             tab.clicked.connect(lambda _=False, tv_mode=on: self.show_tv_remote(tv_mode))
             top.addWidget(tab)
-        v.addLayout(top)
+        return top
 
-        self.body = QStackedWidget()
-        self.music = QWidget()
-        self.tv_panel = TvPanel(tv)
-        self.body.addWidget(self.music)
-        self.body.addWidget(self.tv_panel)
-        v.addWidget(self.body, 1)
-
-        h = QHBoxLayout(self.music)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(56)
-        h.addLayout(self._now_playing(), 1)
-        self.sources = QStackedWidget()
-        self.radio = QWidget()
-        self.radio.setLayout(self._radio())
-        self.sources.addWidget(self.radio)
-        self.shelves = Shelves(library, lambda place, song, shuffle: self.music_wanted.emit(place, song, shuffle))
-        self.sources.addWidget(self.shelves)
-        h.addWidget(self.sources)
-
-        hub.changed.connect(self.refresh)
-        library.changed.connect(self.refresh)
-        self.show_stations()
-
-    # -- building ------------------------------------------------------------
     def _now_playing(self):
-        left = QVBoxLayout()
-        left.setSpacing(0)
+        left = vbox(0)
         left.addStretch()
         self.cover = Artwork(COVER, 16)
         self.cover.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -155,9 +151,7 @@ class RemotePage(QWidget):
         left.addSpacing(16)
         self.controls = QWidget()
         self.controls.setFixedHeight(84)
-        row = QHBoxLayout(self.controls)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(16)
+        row = hbox(16, self.controls)
         self.play = SignButton("play", "Play or pause", 84, "signal")
         self.previous = SignButton("previous", "Previous", 70)
         self.next = SignButton("next", "Next", 70)
@@ -176,9 +170,7 @@ class RemotePage(QWidget):
         return left
 
     def _radio(self):
-        right = QVBoxLayout()
-        right.setSpacing(0)
-        right.setContentsMargins(0, 0, 0, 0)
+        right = vbox(0)
         right.addStretch()
         self._grid = SortGrid(COLUMNS, TILE + 32, (14, 12), cell_width=TILE)
         self._grid.reordered.connect(self._stations_moved)
@@ -200,9 +192,7 @@ class RemotePage(QWidget):
         for name, url in self._get_stations():
             cell = QWidget()
             cell.setFixedWidth(TILE)
-            v = QVBoxLayout(cell)
-            v.setContentsMargins(0, 0, 0, 0)
-            v.setSpacing(5)
+            v = vbox(5, cell)
             tile = Artwork(TILE, 14)
             tile.setAccessibleName(name)
             tile.clicked.connect(lambda n=name, u=url: self._chosen and self._hub.play_station(self._chosen, n, u))
@@ -276,11 +266,7 @@ class RemotePage(QWidget):
         ids = [(d.id, d.name) for d in devices]
         if ids != self._shown_ids:
             self._shown_ids = ids
-            while self._tabs.count():
-                old = self._tabs.takeAt(0).widget()
-                self._group.removeButton(old)
-                old.hide()
-                old.deleteLater()
+            clear_layout(self._tabs, self._group)
             for d in devices:
                 b = Tab(d.kind or "tv", d.name)
                 b.setProperty("device", d.id)
@@ -340,23 +326,9 @@ class RemotePage(QWidget):
         station = d.starting or (d.title if d.title in self.tiles and not d.song else "")
         for name, tile in self.tiles.items():
             tile.set_lit(name == station)
-        if station:
-            url = LOGOS.get(station) or ""
-            fallback = letters(station)
-        else:
-            url = d.image
-            fallback = (f"sign:{d.kind or 'tv'}", SHEET, LIGHT)
-        photo = self._logo(station) if station else self._covers.get(url)
-        self.cover.show_art(photo, *fallback)
-        self._show_glow(url if photo else "", photo)
-        if d.starting:
-            self.title.setText(d.starting)
-            self.artist.setText(f"Starting on {d.name}…")
-        else:
-            self.title.setText(d.title or (d.app if d.busy else "Nothing is playing"))
-            where = {'PAUSED': "Paused", 'BUFFERING': "Loading"}.get(d.state, "Radio" if station else d.app)
-            self.artist.setText((d.artist if d.state == 'PLAYING' and not station else "") or
-                                (where if d.busy else "Choose something to play" if self.sources.currentWidget() is self.shelves else "Tap a station to start"))
+        self._show_art(d, station)
+        self.title.setText(d.starting or d.title or (d.app if d.busy else "Nothing is playing"))
+        self.artist.setText(self._about(d, station))
         self.play.set_sign(("pause" if d.can_pause and not station else "stop") if d.playing or d.starting else "play")
         self.play.setVisible(bool(d.state or d.starting))
         self.previous.setVisible(d.can_skip and not d.starting)
@@ -364,6 +336,23 @@ class RemotePage(QWidget):
         self.stop.setVisible(d.busy and not d.starting and self.play.sign != "stop")
         self.volume.setEnabled(not d.fixed_volume)
         self.volume.set_value(0 if d.muted else d.volume)
+
+    def _show_art(self, d, station: str):
+        """The logo of the station or the cover, and its colours behind the page."""
+        url = LOGOS.get(station) or "" if station else d.image
+        photo = self._logo(station) if station else self._covers.get(url)
+        self.cover.show_art(photo, *(letters(station) if station else (f"sign:{d.kind or 'tv'}", SHEET, LIGHT)))
+        self._show_glow(url if photo else "", photo)
+
+    def _about(self, d, station: str) -> str:
+        """The line under the title: who plays it, how it stands, or what somebody can do."""
+        if d.starting:
+            return f"Starting on {d.name}…"
+        if d.state == 'PLAYING' and not station and d.artist:
+            return d.artist
+        if d.busy:
+            return {'PAUSED': "Paused", 'BUFFERING': "Loading"}.get(d.state, "Radio" if station else d.app)
+        return "Choose something to play" if self.sources.currentWidget() is self.shelves else "Tap a station to start"
 
     def _show_glow(self, url: str, photo: QPixmap | None = None):
         if not self.isVisible() or url == self._glow_url:

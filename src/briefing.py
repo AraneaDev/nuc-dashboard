@@ -7,12 +7,12 @@ The facts are plain rules and are there at once. An agent may put a few sentence
 import json
 from datetime import date, datetime, timedelta
 
-from calendars import on_day, time_words
+from calendars import day_start, on_day, time_words
 from context import fenced
 from lines import alert
 from ui.board.home import rain_outlook
 from ui.board.status import assess
-from ui.board.wording import day_temps, degrees, updates_text, weather_icon, weather_text
+from wording import day_temps, day_text, degrees, updates_text, weather_icon, weather_text
 
 LATEST_HOUR = 12        # A first touch after this isn't the morning any more
 MOST_LINES = 6
@@ -35,28 +35,16 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
     What the sheet shows. alerts: friendly text and unix time, newest first; remarks: what Attention has to say;
     private: the texts among those alerts that aren't for an agent.
     """
-    here = datetime.fromtimestamp(now)
-    today, end = here.date(), datetime.combine(here.date() + timedelta(days=1), datetime.min.time()).timestamp()
-    events = [e for e in on_day((data.get('calendar') or {}).get('events') or [], today) if e['end'] > now or e['whole']]
-    agenda = [{'time': time_words(e, today), 'text': e['title'], 'place': e['place'], 'at': 0 if e['whole'] else e['start'], 'event': True}
-              for e in events]
-    agenda += [{'time': f"{datetime.fromtimestamp(r['at']):%H:%M}", 'text': r['text'], 'place': "", 'at': r['at'], 'event': False}
-               for r in reminders if r['at'] < end]
+    here, calendar = datetime.fromtimestamp(now), data.get('calendar') or {}
+    agenda = _agenda(calendar.get('events') or [], reminders, now)
     orders = [r for r in remarks if r.key.startswith('order:')]
-    evening = datetime.combine(today - timedelta(days=1), datetime.min.time()).timestamp() + 21 * 3600
-    night, seen, secret = [], set(), []
-    for text, at in alerts:
-        about = text.partition(":")[0]
-        if evening <= at <= now and about not in seen and text not in [r.text for r in orders]:       # The same limit passed five times is one thing
-            seen.add(about)
-            night.append(f"{datetime.fromtimestamp(at):%H:%M}  {text}")
-            secret += [night[-1]] if text in private else []
+    night, secret = _night([a for a in alerts if a[0] not in [r.text for r in orders]], now, private)
     findings = assess(data, thresholds)
     return {
-        'hello': greeting(here.hour), 'day': f"{here:%A} {here.day} {here:%B}",
-        'agenda': sorted(agenda, key=lambda a: a['at'])[:MOST_LINES], 'more': max(0, len(agenda) - MOST_LINES),
-        'calendars': bool((data.get('calendar') or {}).get('calendars')),
-        'weather': _weather(data.get('weather') or {}, here), 'night': list(reversed(night))[-MOST_LINES + 2:],
+        'hello': greeting(here.hour), 'day': day_text(here),
+        'agenda': agenda[:MOST_LINES], 'more': max(0, len(agenda) - MOST_LINES),
+        'calendars': bool(calendar.get('calendars')),
+        'weather': _weather(data.get('weather') or {}, here), 'night': night[-MOST_LINES + 2:],
         'server': list(dict.fromkeys([*(f.text for f in findings), *(r.text for r in remarks if r.tone == 'fault')])),
         # A remark about the updates says it already
         'updates': "" if any(r.key in ('updates', 'reboot') for r in remarks) else updates_text(data.get('updates')),
@@ -64,6 +52,27 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
         'causes': {r.text: r.cause for r in remarks if r.cause},       # Only for the screen
         'orders': [r.text for r in orders], 'secret': [*secret, *(r.text for r in orders if r.secret)],
     }
+
+
+def _agenda(events: list[dict], reminders: list[dict], now: float) -> list[dict]:
+    """What is still to come today, in order."""
+    today = date.fromtimestamp(now)
+    found = [{'time': time_words(e, today), 'text': e['title'], 'place': e['place'], 'at': 0 if e['whole'] else e['start'], 'event': True}
+             for e in on_day(events, today) if e['end'] > now or e['whole']]
+    found += [{'time': f"{datetime.fromtimestamp(r['at']):%H:%M}", 'text': r['text'], 'place': "", 'at': r['at'], 'event': False}
+              for r in reminders if r['at'] < day_start(today + timedelta(days=1))]
+    return sorted(found, key=lambda a: a['at'])
+
+
+def _night(alerts: list[tuple[str, float]], now: float, private: frozenset) -> tuple[list[str], list[str]]:
+    """What happened since nine last evening, oldest first, and which of those lines aren't for an agent."""
+    evening = day_start(date.fromtimestamp(now) - timedelta(days=1)) + 21 * 3600
+    last = {}
+    for text, at in alerts:
+        if evening <= at <= now:
+            last.setdefault(text.partition(":")[0], (text, at))       # The same limit passed five times is one thing
+    lines = [(f"{datetime.fromtimestamp(at):%H:%M}  {text}", text in private) for text, at in reversed(last.values())]
+    return [line for line, _ in lines], [line for line, hide in lines if hide]
 
 
 def weather_now(data: dict, here: datetime | None = None) -> str:
@@ -86,6 +95,7 @@ def _weather(weather: dict, here: datetime) -> dict | None:
 def question(brief: dict, may_read_calendar: bool, memory: str = "") -> str:
     """What an agent gets to write its few sentences from."""
     agenda = [{k: a[k] for k in ('time', 'text', 'place')} for a in brief['agenda'] if may_read_calendar or not a['event']]
+
     def open_(texts):
         return [t for t in texts if t not in brief['secret']]
 

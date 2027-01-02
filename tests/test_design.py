@@ -15,7 +15,6 @@ from PyQt6.QtWidgets import QAbstractButton, QWidget
 import theme
 from agents import look
 from approved import Approvals, Ask
-from attention import Remark
 from backup import Found as Backup
 from backups import STUCK
 from calendars import CalendarBook
@@ -28,22 +27,12 @@ from logic.system import SystemMonitor
 from night import NightWatch, in_window
 from orders import Orders
 from orders import read as read_orders
-from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook, Refused
+from pagebook import PageBook
+from pagelist import MOST_IN_GROUP, MOST_OWN
 from photos import Photos
+from refusal import Refused
+from remarks import Remark
 from rotation import Rotation
-from ui import (
-    ConfirmDialog,
-    ContainerDialog,
-    CryptoDetailDialog,
-    LogDialog,
-    NetworkInfoDetailDialog,
-    NewsDetailDialog,
-    ProcessDetailDialog,
-    SettingsDialog,
-    StorageDetailDialog,
-    SystemDetailDialog,
-    WeatherDetailDialog,
-)
 from ui.alerts import AlertOverlay, Notices, is_urgent
 from ui.board import (
     LOGS,
@@ -59,9 +48,24 @@ from ui.board import (
     NewsPage,
     SystemPage,
 )
-from ui.board.kit import ICON_DIR, WEATHER_ICONS, LineChart, stale_note, weather_icon
+from ui.board.charts import LineChart
+from ui.board.kit import ICON_DIR
 from ui.board.night import NightScreen
-from ui.dialogs import ControlsDialog, RemarkDialog
+from ui.dialogs import (
+    ConfirmDialog,
+    ContainerDialog,
+    ControlsDialog,
+    CryptoDetailDialog,
+    LogDialog,
+    NetworkInfoDetailDialog,
+    NewsDetailDialog,
+    ProcessDetailDialog,
+    RemarkDialog,
+    SettingsDialog,
+    StorageDetailDialog,
+    SystemDetailDialog,
+    WeatherDetailDialog,
+)
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.backup import BackupDialog, RestoreDialog
@@ -75,6 +79,7 @@ from ui.dialogs.orders import OrderDialog, OrdersDialog
 from ui.dialogs.own import NewPageDialog, OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
+from wording import WEATHER_ICONS, stale_note, weather_icon
 
 GB = 1024 ** 3
 BIG_COIN = {'eur': 145133, 'eur_24h_change': -12.81, 'eur_24h_vol': 120.8e9, 'eur_market_cap': 908.5e9}
@@ -376,7 +381,7 @@ class TestNight:
 @pytest.fixture
 def window(qapp):
     """The parts of the main window that night mode and rotation touch."""
-    from main import DashboardApp
+    from window import DashboardApp
 
     class Window(QWidget):
         _check_night, _wake = DashboardApp._check_night, DashboardApp._wake
@@ -631,7 +636,7 @@ def test_phone_state_carries_updates_and_weather_icons():
 
 
 def test_charts_start_where_recording_started():
-    from ui.board.kit import since_start
+    from wording import since_start
     assert since_start([0.0, 0.0, 5.0, 0.0]) == [None, None, 5.0, 0.0]
     assert since_start([0.0, 0.0]) == [None, None] and since_start(None) == []
 

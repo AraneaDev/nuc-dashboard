@@ -6,7 +6,7 @@ from datetime import datetime
 
 from PyQt6.QtCore import QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 
 from lock import LENGTH, PinStore
 from theme import MINT, TEXT
@@ -15,6 +15,7 @@ from ui.board.backdrop import Backdrop
 from ui.board.draw import alpha
 from ui.board.kit import ClockFace, button, lbl, set_tone
 from ui.layers import LOCK, SCREEN, Slab
+from ui.utils import hbox, vbox
 
 UNUSED_MS = 30_000      # An open pad on the lock screen gives way to the clock after this
 
@@ -47,9 +48,7 @@ class PinPad(QWidget):
     def __init__(self, title: str):
         super().__init__()
         self._pin = ""
-        across = QHBoxLayout(self)
-        across.setContentsMargins(0, 0, 0, 0)
-        across.setSpacing(64)
+        across = hbox(64, self)
         words = QVBoxLayout()
         words.addStretch()
         self.title = lbl(title, "headline")
@@ -157,11 +156,9 @@ class LockScreen(Slab):
         panel = Backdrop()
         super().__init__(parent, panel, QRect(SCREEN))
         self._store = store
-        col = QVBoxLayout(panel)
-        col.setContentsMargins(64, 0, 64, 40)
+        col = vbox(on=panel, edges=(64, 0, 64, 40))
         self.front = QWidget()
-        front = QVBoxLayout(self.front)
-        front.setContentsMargins(0, 0, 0, 0)
+        front = vbox(on=self.front)
         self.clock = ClockFace(264)
         self.date = lbl("", "lead")
         self.hint = lbl("Swipe up to unlock", "text")

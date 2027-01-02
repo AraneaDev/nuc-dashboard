@@ -7,14 +7,16 @@ from datetime import datetime
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QHBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from theme import LIGHT, MINT, TEXT, px
-from ui.board.controls import paint_sign, type_of
+from ui.board.controls import type_of
 from ui.board.draw import alpha, paint_glass, plate, typeset
 from ui.board.kit import button
 from ui.board.news import fit_lines
+from ui.board.signs import paint_sign
 from ui.layers import CARD, restack
+from ui.utils import hbox
 
 
 def due_words(reminder: dict, now: float) -> str:
@@ -42,9 +44,7 @@ class ReminderCard(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self._due: list[dict] = []
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 26, 0)
-        row.setSpacing(12)
+        row = hbox(12, self, edges=(0, 0, 26, 0))
         row.addStretch(1)
         self.wait, self.ok = button("Later"), button("Done", 'signal')
         for b, signal, width in ((self.wait, self.later, 120), (self.ok, self.done, 140)):

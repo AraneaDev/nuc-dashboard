@@ -56,8 +56,7 @@ class Rotation(QObject):
     def pause(self, on: bool):
         """Pages stay where they are until someone turns them."""
         self.paused = on
-        self._config.set_nested('display', 'paused', value=on)
-        self._config.save()
+        self._config.keep('display', 'paused', value=on)
         if not on:
             self.held = False
             self.start()

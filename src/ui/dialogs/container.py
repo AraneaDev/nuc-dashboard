@@ -10,7 +10,8 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QLineEdit
 
 from ui.base import TouchDialog
-from ui.board.kit import chip, fmt_bytes, lbl, set_tone
+from ui.board.kit import chip, lbl, set_tone
+from wording import fmt_bytes
 
 from .parts import Readable, figures
 
@@ -61,9 +62,7 @@ class LogDialog(Readable, TouchDialog):
             self._problems = self.add_header_widget(chip("Problems"))
             self._problems.toggled.connect(self._filter_logs)
 
-        self._log_label = lbl(self._logs or "Nothing has been logged.", "mono", "mist")
-        self._log_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._log_label.setWordWrap(True)
+        self._log_label = lbl(self._logs or "Nothing has been logged.", "mono", "mist", wrap=True)
         self._log_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.body_layout.addWidget(self._log_label)
         self.body_layout.addStretch()

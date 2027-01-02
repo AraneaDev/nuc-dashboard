@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 import files
 import look
 from options import OPTIONS  # The package cryptography takes long to load, so it waits until it is needed
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 
@@ -128,23 +128,23 @@ def _cleaned(value):
     return {name: _cleaned(v) for name, v in value.items()} if isinstance(value, dict) else value
 
 
+# What each file with settings of its own has to look like, and the part of it that goes along: whole, or what this makes of it
+_WHOLE = {'memory.json': lambda v: _lists_of(str)(v['lines']), 'reminders.json': lambda v: _lists_of(dict)(v['reminders']), 'devices.json': _lists_of(dict),
+          'calendars.json': lambda v: _lists_of(dict)(v['calendars']),
+          'pin.json': lambda v: bytes.fromhex(v['salt']) and len(bytes.fromhex(v['hash'])) == 32}
+_PART = {'config.json': lambda v: settings(v)[0], 'desk.json': lambda v: {'note': str(v['note']), 'timer': {}}, 'look.json': lambda v: look.for_backup(v),
+         'attention.json': lambda v: {'muted': [m for m in v['muted'] if isinstance(m, str)]}}
+
+
 def _shaped(name: str, data: bytes) -> bytes:
     """The same, or only the part of it that belongs in a backup. Raises what it likes when it isn't right."""
     if name.endswith(".json"):
         value = json.loads(data)
-        if name == 'config.json':
-            return json.dumps(settings(value)[0], indent=2).encode()
-        if name == 'desk.json':
-            return json.dumps({'note': str(value['note']), 'timer': {}}).encode()
-        if name == 'look.json':
-            return json.dumps(look.for_backup(value), indent=2).encode()
-        if name == 'attention.json':
-            return json.dumps({'muted': [m for m in value['muted'] if isinstance(m, str)]}).encode()
-        if name == 'memory.json' and _lists_of(str)(value['lines']) or name == 'reminders.json' and _lists_of(dict)(value['reminders']) \
-                or name == 'devices.json' and _lists_of(dict)(value) or name == 'calendars.json' and _lists_of(dict)(value['calendars']) \
-                or name == 'pin.json' and bytes.fromhex(value['salt']) and len(bytes.fromhex(value['hash'])) == 32:
-            return json.dumps(value, indent=2).encode()
-        raise ValueError(name)
+        if name in _PART:
+            value = _PART[name](value)
+        elif name not in _WHOLE or not _WHOLE[name](value):
+            raise ValueError(name)
+        return json.dumps(value, indent=2).encode()
     from cryptography import x509
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
     if name.endswith((".crt", "cert.pem")):
@@ -258,6 +258,25 @@ def _photos(home: str) -> tuple[list[str], int]:
     return taken, len(found) - len(taken)
 
 
+def _write(path: str, parts: dict, photos: list[str]):
+    """All of it or nothing: it gets its name once it is on the disk."""
+    part = f"{path}.part"
+    try:
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            with zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED) as z:
+                for name, data in parts.items():
+                    z.writestr(name, data)
+                for name in photos:
+                    z.write(name, f"photos/{os.path.basename(name)}", zipfile.ZIP_STORED)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(part, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(part)
+        raise
+
+
 def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home: str | None = None, now: float | None = None,
          mark: str = "0000") -> tuple[str, list[str]]:
     """Write one in the folder. key: of key_of(); without it what is secret stays out. mark: four signs that only this machine uses, also
@@ -281,24 +300,8 @@ def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home
     about = {'format': FORMAT, 'version': version, 'made': now, 'left_out': left_out, 'sealed': bool(key), 'stripped': stripped}
     os.makedirs(folder, mode=0o700, exist_ok=True)
     path = os.path.join(folder, f"nucdash-{_machine()}-{mark}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}.zip")
-    part = f"{path}.part"
-    try:
-        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
-            with zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED) as z:
-                z.writestr('about.json', json.dumps(about, indent=2))
-                for name, data in contents.items():
-                    z.writestr(name, data)
-                if key:
-                    z.writestr('secret', _seal(hidden, key))
-                for name in photos:
-                    z.write(os.path.join(home, 'photos', name), f"photos/{name}", zipfile.ZIP_STORED)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(part, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(part)
-        raise
+    _write(path, {'about.json': json.dumps(about, indent=2), **contents, **({'secret': _seal(hidden, key)} if key else {})},
+           [os.path.join(home, 'photos', name) for name in photos])
     for old in [name for name in _ours(folder, mark) if name != os.path.basename(path)][:1 - STAY]:       # Never the new one, whatever the clock says
         os.remove(os.path.join(folder, old))
     return path, left_out
@@ -369,14 +372,17 @@ def _read(z: zipfile.ZipFile, password: str) -> Found:
             found.contents[name] = _shaped(name, data)
     found.left_out += _without_halves(sealed)
     found.contents.update({name: _shaped(name, data) for name, data in sealed.items()})
-    total = 0
-    for name in names:
-        if PHOTO.fullmatch(name):
-            data = _part(z, name, LARGEST_PHOTO)
-            total += len(data)
-            if total > ALL_PHOTOS or not data.startswith(JPEG):
-                raise Refused("This backup holds a photo that isn't one.")
-            found.contents[name] = data
+    found.contents.update(_read_photos(z))
+    return found
+
+
+def _read_photos(z: zipfile.ZipFile) -> dict[str, bytes]:
+    found, total = {}, 0
+    for name in filter(PHOTO.fullmatch, z.namelist()):
+        data = found[name] = _part(z, name, LARGEST_PHOTO)
+        total += len(data)
+        if total > ALL_PHOTOS or not data.startswith(JPEG):
+            raise Refused("This backup holds a photo that isn't one.")
     return found
 
 

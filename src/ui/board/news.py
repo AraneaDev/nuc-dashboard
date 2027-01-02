@@ -9,14 +9,15 @@ import time
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImageReader, QPainter, QPixmap, QTextLayout
 from PyQt6.QtNetwork import QNetworkRequest
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 
-from logic.news import TOPICS
+from logic.news import HEADERS, TOPICS
 from theme import FONT, LIGHT, MINT, SURFACE, TEXT, px
-from ui.utils import get_network_manager
+from ui.utils import get_network_manager, hbox, vbox
+from wording import fmt_ago, stale_note
 
-from .draw import alpha
-from .kit import SIDE, BoardRow, EmptyState, fmt_ago, lbl, stale_note
+from .draw import EmptyState, alpha
+from .kit import SIDE, BoardRow, lbl
 
 STORY_MS = 30_000
 HOLD_MS = 3_600_000  # How long a story someone picked stays
@@ -76,7 +77,7 @@ class Pictures:
             return None
         request = QNetworkRequest(QUrl(url))
         request.setTransferTimeout(10_000)
-        request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, "Mozilla/5.0 (X11; Linux x86_64) RSS reader")
+        request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, HEADERS['User-Agent'])
         reply = get_network_manager().get(request)
         self._busy[url] = reply
         reply.finished.connect(lambda: self._done(url, reply))
@@ -203,15 +204,12 @@ class NewsPage(QWidget):
         self._held = False
         self._pictures = Pictures(self._show)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 0, SIDE, 28)
-        root.setSpacing(0)
+        root = vbox(0, self, edges=(SIDE, 0, SIDE, 28))
         self.empty = EmptyState("Fetching the news", "This takes a few seconds after a restart.")
         root.addWidget(self.empty, 1)
         root.addStretch(1)
 
-        meta = QHBoxLayout()
-        meta.setSpacing(0)
+        meta = hbox(0)
         self.topic = lbl("", "note", "live")
         self.byline = lbl("", "note")
         self.note = lbl("", "note", "warn")
@@ -226,16 +224,13 @@ class NewsPage(QWidget):
         # Only the words open the story, so a hand on the photo can swipe
         self.words = BoardRow(ruled=False)
         self.words.clicked.connect(self.open_story)
-        text = QVBoxLayout(self.words)
-        text.setContentsMargins(0, 0, 0, 0)
-        text.setSpacing(10)
+        text = vbox(10, self.words)
         text.addWidget(self.title)
         text.addWidget(self.summary)
         root.addWidget(self.words)
         root.addSpacing(26)
 
-        strip = QHBoxLayout()
-        strip.setSpacing(28)
+        strip = hbox(28)
         self.upcoming = []
         for step in range(1, UPCOMING + 1):
             tile = NextStory()

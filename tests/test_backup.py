@@ -9,7 +9,7 @@ import pytest
 
 import backup
 from backup import Locked, bring_back, key_of, make, put_ready, read, settings, there, words
-from pagebook import Refused
+from refusal import Refused
 
 PASSWORD = "a long pässword"
 JPEG = b"\xff\xd8\xff" + b"x" * 500

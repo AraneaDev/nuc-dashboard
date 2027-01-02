@@ -7,38 +7,29 @@ in the background, one by one, for the order on an album and for folders that sa
 """
 
 import contextlib
-import hashlib
 import logging
 import os
 import random
-import re
 import sqlite3
 import threading
 import time
-import unicodedata
-from dataclasses import dataclass, field
-from functools import lru_cache
 
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QImage
-from tinytag import TinyTag, TinyTagException
+from PyQt6.QtCore import QObject, pyqtSignal
+from tinytag import TinyTagException
 
+from covers import Covers
 from files import kept
 from logic.shelves import parse_shelf
 from options import value_of
+from songs import Listing, Row, Song, counted, folded, read_name, read_tags, sorting
 
 logger = logging.getLogger(__name__)
 
 INDEX, COVERS = kept("music.db"), kept("covers")
 KINDS = {'.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma'}
-COVER_NAMES = ("cover.jpg", "folder.jpg", "front.jpg", "Cover.jpg", "Folder.jpg", "cover.png", "folder.png")
-COVER_SIDE, MOST_COVERS = 600, 400
-LARGEST_COVER = 20_000_000
 FOUND = 60              # Songs a search gives
 NIGHT_HOURS = range(3, 6)       # When it looks for new music by itself
 LOOK_EVERY_S, WAIT_S = 20 * 3600, 600
-NUMBER = re.compile(r"(\d{1,4})(?:\s*[.)]\s*|\s+-\s+)(?=\S)")       # In front of a name
-OTHER = "#"             # Where names go that don't start with a letter
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS songs (
     id INTEGER PRIMARY KEY, root TEXT, path TEXT UNIQUE, band TEXT, album TEXT, artist TEXT, title TEXT,
@@ -50,94 +41,6 @@ CREATE TABLE IF NOT EXISTS roots (root TEXT PRIMARY KEY, looked REAL);
 """
 
 
-@dataclass(frozen=True)
-class Song:
-    """One file. band and album are the shelf it stands on; artist is who plays it."""
-
-    id: int
-    path: str
-    band: str
-    album: str
-    artist: str
-    title: str
-
-    @property
-    def about(self) -> str:
-        """Under its title."""
-        return ", ".join(dict.fromkeys(t for t in (self.artist or self.band, self.album) if t))
-
-
-@dataclass(frozen=True)
-class Row:
-    """A line in a list: something to open (go, a place) or a song to play."""
-
-    name: str
-    note: str = ""
-    go: tuple = ()
-    song: int = 0
-
-
-@dataclass(frozen=True)
-class Listing:
-    """What stands at a place. A place is a tuple: ('artists',), ('album', band, album), ('search', words)."""
-
-    place: tuple
-    name: str
-    about: str = ""
-    rows: list[Row] = field(default_factory=list)
-
-
-def counted(number: int, what: str) -> str:
-    """1 song, 2 songs."""
-    return f"{number:,} {what}{'' if number == 1 else 's'}"
-
-
-@lru_cache(maxsize=16384)
-def folded(text: str) -> str:
-    """As people type it: small letters, without accents or signs."""
-    plain = "".join(c for c in unicodedata.normalize('NFKD', text.lower()) if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^\w\s]", " ", plain.replace("'", "").replace("’", "")).split())
-
-
-def sorting(name: str) -> str:
-    """The Beatles stand under B."""
-    name = folded(name)
-    return name.removeprefix("the ") or name
-
-
-def letter_of(name: str) -> str:
-    """A to Z, or # for anything else."""
-    first = sorting(name)[:1].upper()
-    return first if "A" <= first <= "Z" else OTHER
-
-
-def read_name(path: str, root: str) -> dict:
-    """What a path tells: band, album, disc, track, artist and title."""
-    *folders, name = os.path.relpath(path, root).split(os.sep)
-    name = os.path.splitext(name)[0].replace("_", " ").strip()
-    number = NUMBER.match(name)
-    if number:
-        name = name[number.end():]
-    artist, dash, title = name.partition(" - ")
-    if dash and not number and (number := NUMBER.match(title)):     # Artist - 01. Title
-        title = title[number.end():]
-    disc = re.search(r"\d+", folders[2]) if len(folders) > 2 else None
-    return {'band': folders[0] if folders else "", 'album': folders[1] if len(folders) > 1 else "",
-            'disc': int(disc.group()) if disc else 0, 'track': int(number.group(1)) if number else 0,
-            'artist': artist.strip() if dash else "", 'title': title.strip() if dash and title.strip() else name}
-
-
-def read_tags(path: str) -> dict:
-    """What a file says about itself; only what it does say."""
-    tag = TinyTag.get(path, duration=False)
-    found = {'artist': tag.artist, 'title': tag.title, 'album': tag.album, 'band': tag.albumartist or tag.artist}
-    found = {k: " ".join(v.split())[:200] for k, v in found.items() if v and v.strip()}
-    for key in ('track', 'disc'):
-        with contextlib.suppress(TypeError, ValueError):
-            found[key] = int(getattr(tag, key))
-    return found
-
-
 class Library(QObject):
     """The index. Any thread may ask it something; one of its own keeps it up to date."""
 
@@ -145,10 +48,9 @@ class Library(QObject):
 
     def __init__(self, config, path: str | None = None, covers: str | None = None, parent=None):
         super().__init__(parent)
-        self._config, self._path, self._covers = config, path or INDEX, covers or COVERS
+        self._config, self._path, self._covers = config, path or INDEX, Covers(covers or COVERS)
         self._wake, self._closed, self._wanted = threading.Event(), False, False
         self._thread = None
-        self._no_cover: set[str] = set()
         self.busy = ""                  # What it is doing, in words
         self.missing: list[str] = []    # Folders that weren't there the last time
         self.bands: list[tuple[str, int, int]] = []     # Name, how many albums, how many songs
@@ -254,12 +156,19 @@ class Library(QObject):
         self._read_all_tags()
         self._tell("")
 
+    def _files(self, root: str, failed: list):
+        """The songs of each folder in turn. Folders that can't be read go in failed."""
+        skip = {folded(s) for s in value_of(self._config, 'music.skip')}
+        for place, folders, files in os.walk(root, onerror=lambda e: failed.append(e.filename)):
+            folders[:] = [f for f in folders if not f.startswith((".", "#", "@")) and folded(f) not in skip]
+            paths = (os.path.join(place, name) for name in files if os.path.splitext(name)[1].lower() in KINDS and not name.startswith("."))
+            yield [path for path in paths if path.isprintable()]
+
     def _look_in(self, root: str) -> bool:
         """False when the folder isn't there: a drive that is off mustn't empty the index."""
         failed, fresh, found = [], [], set()
         with self._open() as db:
             known = {path for path, in db.execute("SELECT path FROM songs WHERE root = ?", (root,))}
-        skip = {folded(s) for s in value_of(self._config, 'music.skip')}
 
         def keep():
             with self._open() as db:
@@ -268,19 +177,15 @@ class Library(QObject):
             fresh.clear()
         if not os.path.isdir(root):
             return False
-        for place, folders, files in os.walk(root, onerror=lambda e: failed.append(e.filename)):
+        for paths in self._files(root, failed):
             if self._closed:
                 return True
-            folders[:] = [f for f in folders if not f.startswith((".", "#", "@")) and folded(f) not in skip]
-            for name in files:
-                path = os.path.join(place, name)
-                if os.path.splitext(name)[1].lower() not in KINDS or name.startswith(".") or not path.isprintable():
-                    continue
-                found.add(path)
+            found.update(paths)
+            for path in paths:
                 if path not in known:
                     about = read_name(path, root)
-                    fresh.append({**about, 'root': root, 'path': path, 'words': folded(" ".join(
-                        (about['band'], about['album'], about['artist'], about['title'])))})
+                    words = folded(" ".join(about[k] for k in ('band', 'album', 'artist', 'title')))
+                    fresh.append({**about, 'root': root, 'path': path, 'words': words})
             if len(fresh) > 1000:
                 keep()
                 self._take_stock()
@@ -294,6 +199,16 @@ class Library(QObject):
             db.execute("INSERT OR REPLACE INTO roots VALUES (?, ?)", (root, time.time()))
         logger.info(f"Music in {root}: {len(found)} songs, {len(found - known)} new, {len(gone)} gone, {len(failed)} folders not readable")
         return True
+
+    @staticmethod
+    def _told(path: str, tags: dict, band: str, album: str, artist: str, title: str) -> dict:
+        """What the index keeps of a song, out of its path and its own tags. The folders decide where it stands."""
+        if 'artist' in tags and 'title' in tags or not artist:
+            artist, title = tags.get('artist', artist), tags.get('title', title)
+        if not band:
+            band, album = tags.get('band', ""), tags.get('album', "")
+        return {'band': band, 'album': album, 'artist': artist, 'title': title, 'disc': tags.get('disc') or None,
+                'track': tags.get('track') or None if album else None, 'words': folded(" ".join((band, album, artist, title, os.path.basename(path))))}
 
     def _read_all_tags(self):
         with self._open() as db:
@@ -317,12 +232,7 @@ class Library(QObject):
                 if misses > 5:
                     break
                 continue
-            if 'artist' in tags and 'title' in tags or not artist:
-                artist, title = tags.get('artist', artist), tags.get('title', title)
-            if not band:
-                band, album = tags.get('band', ""), tags.get('album', "")
-            done.append({'id': number, 'band': band, 'album': album, 'artist': artist, 'title': title, 'disc': tags.get('disc') or None,
-                         'track': tags.get('track') or None if album else None, 'words': folded(" ".join((band, album, artist, title, os.path.basename(path))))})
+            done.append({'id': number, **self._told(path, tags, band, album, artist, title)})
             if time.monotonic() - told > 10:
                 keep()
                 told = time.monotonic()
@@ -441,28 +351,33 @@ class Library(QObject):
 
     def queue(self, place, song: int = 0, shuffle: bool = False) -> tuple[list[int], int]:
         """What plays, and where it begins: everything at a place, or from this song in it."""
-        kind, *names = place or ("",)
-        if song and kind not in ('album', 'shelf'):     # Among everything found, the rest of its own album is meant
-            chosen = self.song(song)
-            if not chosen:
-                return [], 0
-            shelf = next((name for name, root in self.shelves if name in self.flat and chosen.path.startswith(root + "/")), None)
-            return self.queue(('shelf', shelf) if shelf else ('album', chosen.band, chosen.album), song)
-        if kind == 'album' and len(names) == 2:
-            songs = self.songs_of(*names)
-        elif kind == 'artist' and len(names) == 1:
-            songs = self.songs_of(names[0])
-        elif kind == 'shelf' and len(names) == 1:
-            songs = self.songs_on(names[0])
-        elif kind == 'search' and len(names) == 1:
-            ids = self.match(names[0])[1]
-            return random.sample(ids, len(ids)) if shuffle else ids, 0
-        else:
-            songs = None
-        ids = self.all_ids() if songs is None else [s.id for s in songs]
         if song:
+            place = self._around(place, song)
+            ids = self._ids_at(place) if place else []
             return ids, ids.index(song) if song in ids else 0
+        ids = self._ids_at(place)
         return random.sample(ids, len(ids)) if shuffle else ids, 0
+
+    def _around(self, place, number: int) -> tuple | None:
+        """Where a song plays on: the album or folder it was chosen in, else the one it stands in. None when it is gone."""
+        if place and place[0] in ('album', 'shelf'):
+            return place
+        song = self.song(number)
+        if not song:
+            return None
+        shelf = next((name for name, root in self.shelves if name in self.flat and song.path.startswith(root + "/")), None)
+        return ('shelf', shelf) if shelf else ('album', song.band, song.album)
+
+    def _ids_at(self, place) -> list[int]:
+        """The songs at a place, or all of them when it is no place for songs."""
+        kind, *names = place or ("",)
+        if kind == 'search' and len(names) == 1:
+            return self.match(names[0])[1]
+        if kind == 'album' and len(names) == 2 or kind == 'artist' and len(names) == 1:
+            return [s.id for s in self.songs_of(*names)]
+        if kind == 'shelf' and len(names) == 1:
+            return [s.id for s in self.songs_on(names[0])]
+        return self.all_ids()
 
     def search(self, words: str) -> dict:
         """bands, albums and songs with all of these words in them."""
@@ -497,44 +412,7 @@ class Library(QObject):
             return f"{album} by {band}", [s.id for s in self.songs_of(band, album)]
         return f"“{words}”", [s.id for s in found['songs']]
 
-    # -- covers ------------------------------------------------------------------------
     def cover(self, number: int) -> str | None:
         """A file with the picture of this song. Reads the drive, so not on the thread of the screen."""
         song = self.song(number)
-        if not song:
-            return None
-        about = os.path.dirname(song.path) if song.album else song.path         # One for a whole album
-        path = os.path.join(self._covers, hashlib.sha256(about.encode(errors='surrogateescape')).hexdigest()[:24] + ".jpg")
-        if os.path.exists(path):
-            return path
-        if about in self._no_cover:
-            return None
-        try:
-            image = self._find_cover(song.path)
-            if image and not image.isNull():
-                os.makedirs(self._covers, mode=0o700, exist_ok=True)
-                self._make_room()
-                small = image.scaled(COVER_SIDE, COVER_SIDE, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-                part = f"{path}.{threading.get_ident()}"
-                if small.save(part, "JPG", 85):
-                    os.replace(part, path)
-                    return path
-        except (OSError, TinyTagException, ValueError, KeyError, IndexError) as e:
-            logger.info(f"No cover: {type(e).__name__}")
-        self._no_cover.add(about)
-        return None
-
-    @staticmethod
-    def _find_cover(path: str) -> QImage | None:
-        folder, stem = os.path.dirname(path), os.path.splitext(path)[0]
-        for name in (stem + ".jpg", stem + ".png", *(os.path.join(folder, n) for n in COVER_NAMES)):
-            if os.path.isfile(name) and os.path.getsize(name) < LARGEST_COVER:
-                return QImage(name)
-        picture = TinyTag.get(path, duration=False, image=True).images.any
-        return QImage.fromData(picture.data) if picture and picture.data else None
-
-    def _make_room(self):
-        there = sorted((e.stat().st_mtime, e.path) for e in os.scandir(self._covers))
-        for _, path in there[:max(0, len(there) - MOST_COVERS)]:
-            os.remove(path)
-
+        return self._covers.of(song) if song else None

@@ -10,8 +10,9 @@ import orders
 from config import ConfigManager
 from context import fenced
 from orders import Orders
-from pagebook import PageBook, Refused
-from tests.app import make_app, snapshot
+from pagebook import PageBook
+from refusal import Refused
+from tests.app import make_app, run, snapshot
 from ui.board.nav import NavRail
 from ui.dialogs import BriefingDialog, OrdersDialog, RemarkDialog
 
@@ -27,14 +28,10 @@ def app(qapp, tmp_path, monkeypatch):
     errands, agent = window.assistant.errands, object()
     errands._agent = lambda: agent
     errands.ask = lambda prompt, then: window.asked.append((prompt, then)) or True
-    monkeypatch.setattr(window, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+    monkeypatch.setattr(window, 'load', lambda fetch, then=None, failed=None: then(fetch()))
     window.attention.expect_facts()
     window.update_ui(snapshot())
     return window
-
-
-def run(app, *line):
-    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
 
 
 def keep(app, entries):
@@ -133,7 +130,7 @@ class TestOrders:
         assert not any("asked me to watch" in w.text() for w in BriefingDialog(app.assistant._brief(), "", app).findChildren(QLabel))
 
     def test_a_long_word_stays_on_the_sheet(self, app):
-        from attention import Remark
+        from remarks import Remark
         sheet = RemarkDialog(Remark("order:1", "W" * 60, "Now " + "x" * 200, tone='warn'), False, app)
         sheet.open()
         QApplication.processEvents()
@@ -216,7 +213,7 @@ class TestHowLong:
         from PyQt6.QtGui import QCloseEvent
         seen = []
         app.orders.close = lambda: seen.append(1)
-        monkeypatch.setattr('main.QTimer.singleShot', lambda *_: None)      # It would end Qt for all tests after this one
+        monkeypatch.setattr('window.QTimer.singleShot', lambda *_: None)      # It would end Qt for all tests after this one
         app.closeEvent(QCloseEvent())
         assert seen
 
@@ -224,7 +221,7 @@ class TestHowLong:
 def test_who_logged_in_has_a_switch(app, qapp):
     from ui.dialogs import SettingsDialog
     sheet = SettingsDialog(app.config, app)
-    sheet.load_settings()
+    sheet.complete()
     switch = sheet.assistant_switches['logins']
     assert not switch.isChecked()           # Nobody chose yet, so it is off
     assert sheet.assistant_switches['remarks'].isChecked()

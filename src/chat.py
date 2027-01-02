@@ -11,12 +11,13 @@ import logging
 import os
 from dataclasses import dataclass, field
 
-from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 import agents
 from approved import about as explain
 from context import prompt_about
-from pagebook import Refused
+from refusal import Refused
+from workers import agent_process, tell_agent
 
 logger = logging.getLogger(__name__)
 
@@ -142,8 +143,7 @@ class Chat(QObject):
     def choose(self, agent: str):
         """Talk to another agent. Not while an answer is on its way."""
         if agent in self.agents and agent != self.agent and not self.busy:
-            self._config.set_nested('chat', 'agent', value=agent)
-            self._config.save()
+            self._config.keep('chat', 'agent', value=agent)
             self._tell()
 
     def start_over(self):
@@ -208,27 +208,30 @@ class Chat(QObject):
     # -- what the agent asks -----------------------------------------------------------------
     def from_agent(self, words: list[str]) -> dict:
         """Everything an agent asks of the dashboard comes through here: see the rules at the top of this file."""
+        def no(why: str) -> dict:
+            return {'ok': False, 'text': why, 'data': None}
+
         if not self.busy:
-            return {'ok': False, 'text': "Nobody is asking you anything now.", 'data': None}
+            return no("Nobody is asking you anything now.")
         self._silence.start()
         self.doing = " ".join(words)[:60]
         self._tell()
         if [w.lower() for w in words[:2]] == ['show', 'calendar'] and not self.may_read_calendar():
-            return {'ok': False, 'data': None, 'text': NO_CALENDAR}
+            return no(NO_CALENDAR)
         if self._commands.undo_needs_person(words):
-            return {'ok': False, 'data': None, 'text': "Only the person can take that back, on the command line: it needed their yes."}
+            return no("Only the person can take that back, on the command line: it needed their yes.")
         if words and words[0].lower() == 'backup':
-            return {'ok': False, 'data': None, 'text': "Only the person makes backups: in Settings, Data, or on the command line."}
+            return no("Only the person makes backups: in Settings, Data, or on the command line.")
         if self._commands.needs_yes(words):
             if any(m.state == 'open' and m.words == words for m in self.talk.messages):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}
             if sum(m.state == 'open' for m in self.talk.messages) >= MOST_ASKS:
-                return {'ok': False, 'text': "Too many questions are open. Wait for the person to answer.", 'data': None}
+                return no("Too many questions are open. Wait for the person to answer.")
             try:
                 asks = self._commands.to_read(words)
                 many = f"{len(asks)} commands want to run on a view. Read each of them." if len(asks) > 1 else self._commands.about(words)
             except Refused as e:
-                return {'ok': False, 'text': str(e), 'data': None}
+                return no(str(e))
             self._add('ask', many, state='open', words=list(words), asks=asks)
             return {'ok': True, 'data': None,
                     'text': "This needs the person's yes. They now see a button for it. It has not been done."}
@@ -248,21 +251,10 @@ class Chat(QObject):
             self._add('note', "That didn't start. The dashboard's log says why.")
             return
         self._failed, self._rest, self._fresh, self._stopped, self.doing = "", b"", False, False, ""
-        process = self._process = QProcess(self)
-        environment = QProcessEnvironment()
-        for name, value in agents.environment().items():
-            environment.insert(name, value)
-        process.setProcessEnvironment(environment)
-        process.setWorkingDirectory(agents.WORK)
-        process.readyReadStandardOutput.connect(self._read)
-        process.finished.connect(self._ended)
-        process.errorOccurred.connect(
-            lambda error: error == QProcess.ProcessError.FailedToStart and self._ended(-1))
+        self._process = agent_process(self, self._ended)
+        self._process.readyReadStandardOutput.connect(self._read)
         self._silence.start()
-        process.start(command[0], command[1:])
-        if self._process is process:      # It may have failed at once
-            process.write(given.encode(errors='replace'))
-            process.closeWriteChannel()
+        tell_agent(self._process, command, given)
         self._tell()
 
     def _read(self):

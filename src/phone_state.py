@@ -10,11 +10,14 @@ from calendars import coming, day_name, time_words
 from desk import left_of
 from logic.coins import RATE, histories, name, quotes, ticker
 from logic.radio import LOGOS, SHORT, letters
-from reminders import when_words
+from moments import when_words
+from options import is_over
 from tvremote import APPS
 from ui.board.status import assess, worst_tone
 from ui.board.usage import about_agent, left_tone, percent_text, resets_text
-from ui.board.wording import (
+from ui.reminder import due_words
+from wording import (
+    busiest,
     compact_eur,
     context_line,
     day_temps,
@@ -26,13 +29,13 @@ from ui.board.wording import (
     fmt_price,
     fmt_rate,
     max_temp,
+    memory_text,
     real_disks,
     updates_text,
     weather_icon,
     weather_text,
     wind_text,
 )
-from ui.reminder import due_words
 
 VIRTUAL_PREFIXES = ('lo', 'veth', 'br-', 'docker', 'virbr', 'tun', 'tap', 'wg')     # Network cards that aren't one
 
@@ -71,25 +74,12 @@ def _state_of_system(data, thresholds):
     """The verdict on Home and everything on the System page."""
     findings = assess(data, thresholds)
     ram = data.get('ram') or {}
-    used = (ram.get('total') or 0) - (ram.get('available') or 0)
     ext = data.get('extended_system_info') or {}
     per_core = ext.get('cpu_per_core') or []
     freq = (ext.get('cpu_freq') or {}).get('current')
     swap = ext.get('swap') or {}
     load = data.get('load_avg') or (0, 0, 0)
     temp = max_temp(data.get('temp'))
-
-    procs = sorted((p for p in data.get('detailed_processes') or [] if p.get('cpu_percent') or p.get('memory_percent')),
-                   key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
-
-    disks = []
-    for d in real_disks(data.get('disk_detailed')):
-        pct = d.get('percent', 0)
-        disks.append({
-            'name': d['name'], 'percent': round(pct, 1), 'free': fmt_bytes(d.get('free')),
-            'remote': d['remote'], 'tone': None if d['remote'] else disk_tone(pct),
-            'meter_tone': disk_tone(pct),
-        })
 
     return {
         'tone': worst_tone(findings),
@@ -98,11 +88,11 @@ def _state_of_system(data, thresholds):
         'context': context_line(data),
         'updates': updates_text(data.get('updates')),
         'cpu': round(data.get('cpu') or 0, 1),
-        'cpu_warn': (data.get('cpu') or 0) >= thresholds.get('cpu_threshold', 90),
+        'cpu_warn': is_over(thresholds, 'cpu', data.get('cpu') or 0),
         'cpu_history': _round(data.get('cpu_history'), 300),
         'ram': round(ram.get('percent') or 0, 1),
-        'ram_warn': (ram.get('percent') or 0) >= thresholds.get('ram_threshold', 95),
-        'ram_used': fmt_bytes(used),
+        'ram_warn': is_over(thresholds, 'ram', ram.get('percent') or 0),
+        'ram_used': fmt_bytes((ram.get('total') or 0) - (ram.get('available') or 0)),
         'ram_total': fmt_bytes(ram.get('total'), 0),
         'ram_history': _round(data.get('ram_history'), 300),
         'temp': round(temp),
@@ -111,13 +101,17 @@ def _state_of_system(data, thresholds):
         'cores': _round(per_core),
         'freq_ghz': round(freq / 1000, 1) if freq else None,
         'swap_used': fmt_bytes(swap.get('used')) if swap else None,
-        'processes': [{
-            'name': p.get('name', '?'),
-            'cpu': f"{p.get('cpu_percent', 0):.1f}%",
-            'mem': fmt_bytes((p.get('memory_percent') or 0) / 100 * (ram.get('total') or 0), 0),
-        } for p in procs[:9]],
-        'disks': disks,
+        'processes': [{'name': p.get('name', '?'), 'cpu': f"{p.get('cpu_percent') or 0:.1f}%", 'mem': memory_text(p, ram)}
+                      for p in busiest(data.get('detailed_processes'))[:9]],
+        'disks': [_disk(d) for d in real_disks(data.get('disk_detailed'))],
     }
+
+
+def _disk(d: dict) -> dict:
+    """tone: for its name, where a network share isn't ours to worry about; meter_tone: for its bar."""
+    tone = disk_tone(d.get('percent', 0))
+    return {'name': d['name'], 'percent': round(d.get('percent', 0), 1), 'free': fmt_bytes(d.get('free')), 'remote': d['remote'],
+            'tone': None if d['remote'] else tone, 'meter_tone': tone}
 
 
 def _state_of_network(data, bridge):
@@ -280,17 +274,20 @@ def _state_of_calendar(calendar, bridge):
             'agents': [{**a, 'on': bridge.calendars.may_read(a['id'])} for a in bridge.chat.get('agents') or []]}
 
 
+def _container(c: dict) -> dict:
+    return {'id': c.get('id'), 'name': c.get('name', '?'), 'image': c.get('image', ''), 'status': c.get('status', ''),
+            'running': c.get('status') == 'running', 'cpu': f"{c.get('cpu_perc', 0):.1f}%",
+            'mem': fmt_bytes(c['mem_usage'], 0) if c.get('mem_usage') else "–"}
+
+
+def _log_line(e: dict) -> dict:
+    return {'time': _time_of(e.get('timestamp')), 'level': (e.get('level') or 'INFO').upper(), 'source': e.get('source') or '',
+            'message': " ".join((e.get('message') or '').split())}
+
+
 def build_state(data: dict | None, bridge) -> dict:
     """data: the worker's snapshot; bridge: the RemoteBridge, for what the worker doesn't know."""
     data = data or {}
-    thresholds = bridge.thresholds() or {}
-    containers = [{
-        'id': c.get('id'), 'name': c.get('name', '?'), 'image': c.get('image', ''),
-        'status': c.get('status', ''), 'running': c.get('status') == 'running',
-        'cpu': f"{c.get('cpu_perc', 0):.1f}%",
-        'mem': fmt_bytes(c.get('mem_usage', 0), 0) if c.get('mem_usage') else "–",
-    } for c in data.get('containers') or []]
-
     news = data.get('news') or []  # Already in the order the kiosk shows them
     logs = sorted(data.get('system_logs') or [], key=lambda e: str(e.get('timestamp') or ''), reverse=True)
 
@@ -309,20 +306,15 @@ def build_state(data: dict | None, bridge) -> dict:
                    'seconds': (data.get('photos') or {}).get('seconds', 60)},
         'kiosk_page': bridge.kiosk_page,
         'action': dict(bridge.action),
-        'system': _state_of_system(data, thresholds),
+        'system': _state_of_system(data, bridge.thresholds()),
         'remote': _state_of_remote(bridge),
-        'containers': containers,
+        'containers': [_container(c) for c in data.get('containers') or []],
         'network': _state_of_network(data, bridge),
         'weather': _state_of_weather(data.get('weather') or {}),
         'markets': _state_of_markets(data),
         'crypto_news': [_article(a) for a in (data.get('crypto_news') or [])[:3]],
         'news': [_article(a, summary=True) for a in news[:30]],
-        'logs': [{
-            'time': _time_of(e.get('timestamp')),
-            'level': (e.get('level') or 'INFO').upper(),
-            'source': e.get('source') or '',
-            'message': " ".join((e.get('message') or '').split()),
-        } for e in logs[:120]],
+        'logs': [_log_line(e) for e in logs[:120]],
     }
 
 

@@ -5,17 +5,18 @@ Your own music: whether it shows on the Media page, and the folders it comes fro
 import os
 from collections.abc import Callable
 
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QWidget
 
 from logic.shelves import MOST_SHELVES, shelf_line
-from music import Row
 from options import value_of
+from songs import Row
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
-from ui.board.kit import Switch, TouchScroll, button, lbl
+from ui.board.draw import Switch
+from ui.board.kit import TouchScroll, button, lbl
 from ui.board.shelves import RowList
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .parts import field
 
@@ -39,8 +40,7 @@ class FolderDialog(TouchDialog):
         self._ask = ask
         self._load, self._here, self._asked, self.path = load, "", 0, ""
         self.use = self.add_header_button("Use this one", self._use, 'signal')
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        row = hbox(12)
         self.up = SignButton('back', "The folder above", TOUCH)
         self.up.clicked.connect(lambda: self.open_folder(os.path.dirname(self._here) if self._here not in self._starts else ""))
         self.where = lbl("", "text", "paper", elided=True)
@@ -86,11 +86,9 @@ class MusicDialog(TouchDialog):
         col = self.body_layout
         col.setSpacing(18)
         row = QHBoxLayout()
-        words = QVBoxLayout()
-        words.setSpacing(2)
+        words = vbox(2)
         words.addWidget(lbl("Play your own music", "title"))
-        note = lbl("On the Media page, through the speaker of this machine. Your files are only read, never changed", "meta")
-        note.setWordWrap(True)
+        note = lbl("On the Media page, through the speaker of this machine. Your files are only read, never changed", "meta", wrap=True)
         words.addWidget(note)
         row.addLayout(words, 1)
         self.enabled = Switch("Play your own music")
@@ -106,11 +104,9 @@ class MusicDialog(TouchDialog):
         for column in range(2):
             self._grid.setColumnStretch(column, 1)
         col.addWidget(self._folders)
-        self.state = lbl("", "note")
-        self.state.setWordWrap(True)
+        self.state = lbl("", "note", wrap=True)
         col.addWidget(self.state)
-        line = QHBoxLayout()
-        line.setSpacing(12)
+        line = hbox(12)
         self.skip = QLineEdit(", ".join(value_of(config, 'music.skip')))
         self.skip.setPlaceholderText("Samples, Backup")
         self.skip.setFixedHeight(TOUCH)
@@ -132,11 +128,8 @@ class MusicDialog(TouchDialog):
         shelves = self._library.shelves
         for i, shelf in enumerate(shelves):
             row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(10)
-            words = QVBoxLayout()
-            words.setSpacing(0)
+            h = hbox(10, row)
+            words = vbox(0)
             words.addWidget(lbl(shelf[0], "text", "paper", elided=True))
             words.addWidget(lbl(shelf[1], "meta", elided=True))
             h.addLayout(words, 1)

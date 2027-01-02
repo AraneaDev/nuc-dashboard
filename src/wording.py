@@ -5,7 +5,12 @@ DataWorker snapshot says about disks and temperature. Nothing here needs a scree
 
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
+
+
+def day_text(day: date) -> str:
+    """Saturday 2 January."""
+    return f"{day:%A} {day.day} {day:%B}"
 
 
 def breakable(text: str) -> str:
@@ -69,6 +74,7 @@ def fmt_ago(ts) -> str:
 
 
 # Seconds after which a source is worth calling old: several missed refreshes
+ALL_FINE = "Everything is running normally"
 STALE_AFTER = {'weather': 2 * 3600, 'news': 3600, 'crypto': 1800, 'crypto_news': 3600, 'fx': 6 * 3600}
 
 
@@ -240,6 +246,17 @@ def disk_tone(percent: float) -> str | None:
     if percent >= 80:
         return 'warn'
     return None
+
+
+def busiest(programs: list[dict] | None, resting: bool = False) -> list[dict]:
+    """By processor and then by memory. resting: also those that use neither."""
+    return sorted((p for p in programs or [] if resting or p.get('cpu_percent') or p.get('memory_percent')),
+                  key=lambda p: (p.get('cpu_percent') or 0, p.get('memory_percent') or 0), reverse=True)
+
+
+def memory_text(program: dict, ram: dict) -> str:
+    """How much of the memory a program has."""
+    return fmt_bytes((program.get('memory_percent') or 0) / 100 * (ram.get('total') or 0), 0)
 
 
 def max_temp(temps) -> float:

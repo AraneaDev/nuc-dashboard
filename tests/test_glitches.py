@@ -12,8 +12,8 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from commands import Commands
-from pagebook import Refused
 from phone_state import _state_of_weather
+from refusal import Refused
 from tests.app import make_app, snapshot
 from tests.test_touch import app, finger, settle, sheet  # noqa: F401
 from theme import FONT

@@ -3,9 +3,10 @@ The TV remote on the Media page. The first time, the TV shows a code to type in.
 """
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from tvremote import APPS
+from ui.utils import hbox, vbox
 
 from .controls import AppTile, ArrowRing, SignButton, VolumeRocker
 from .kit import button, lbl
@@ -21,8 +22,7 @@ class TvPanel(QWidget):
         super().__init__(parent)
         self._tv, self._host, self._code = tv, None, ""
         self._back = False      # Out of sight since, so worth another try
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
+        root = vbox(on=self)
         self.stack = QStackedWidget()
         root.addWidget(self.stack)
         self.wait_page = self._wait()
@@ -67,8 +67,7 @@ class TvPanel(QWidget):
 
     def _code_pad(self):
         page = QWidget()
-        h = QHBoxLayout(page)
-        h.setContentsMargins(0, 0, 0, 0)
+        h = hbox(on=page)
         left = QVBoxLayout()
         left.addStretch()
         left.addWidget(lbl("Type the code on the TV", "headline"))
@@ -104,12 +103,9 @@ class TvPanel(QWidget):
 
     def _keys(self):
         page = QWidget()
-        h = QHBoxLayout(page)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(0)
+        h = hbox(0, page)
 
-        apps = QVBoxLayout()
-        apps.setSpacing(12)
+        apps = vbox(12)
         apps.addStretch()
         for name, link, paper, ink in APPS:
             tile = AppTile(name, paper, ink)
@@ -120,14 +116,12 @@ class TvPanel(QWidget):
         h.addLayout(apps)
         h.addStretch()
 
-        middle = QVBoxLayout()
-        middle.setSpacing(18)
+        middle = vbox(18)
         middle.addStretch()
         self.ring = ArrowRing(380)
         self.ring.pressed.connect(lambda part: self._press(RING_KEYS[part]))
         middle.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignHCenter)
-        row = QHBoxLayout()
-        row.setSpacing(28)
+        row = hbox(28)
         row.addStretch()
         for args in (("back", "Back", "BACK"), ("home", "Home", "HOME"), ("play", "Play or pause", "MEDIA_PLAY_PAUSE")):
             row.addWidget(self._round(*args, size=84))
@@ -137,8 +131,7 @@ class TvPanel(QWidget):
         h.addLayout(middle)
         h.addStretch()
 
-        side = QVBoxLayout()
-        side.setSpacing(24)
+        side = vbox(24)
         side.addStretch()
         side.addWidget(self._round("power", "On or off", "POWER", "fault"), 0, Qt.AlignmentFlag.AlignHCenter)
         self.rocker = VolumeRocker()

@@ -13,9 +13,7 @@ class ConfirmDialog(TouchDialog):
                  refuse: str = "Cancel"):
         super().__init__(parent, width=760, title=title, closable=False)
         self.set_alert(destructive)
-        text = lbl(body, "text")
-        text.setWordWrap(True)
-        self.body_layout.addWidget(text)
+        self.body_layout.addWidget(lbl(body, "text", wrap=True))
         self.body_layout.addSpacing(10)
         self.add_footer_button(refuse, self.reject)
         self.add_footer_button(action, self.accept, "fault" if destructive else "signal")

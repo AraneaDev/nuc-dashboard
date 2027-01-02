@@ -13,7 +13,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 import backup
 from files import kept, write_private
-from pagebook import Refused
+from refusal import Refused
 from version import VERSION
 
 logger = logging.getLogger(__name__)

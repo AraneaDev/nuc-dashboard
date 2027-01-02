@@ -8,12 +8,14 @@ from PyQt6.QtCore import QBuffer, QIODevice
 from PyQt6.QtGui import QColor, QImage
 from PyQt6.QtWidgets import QApplication
 
+import covers
 import music
 import speaker
 from cast import CastHub
 from config import ConfigManager
 from logic.shelves import parse_shelf
-from music import Library, folded, letter_of, read_name
+from music import Library
+from songs import Listing, Row, folded, letter_of, read_name
 from speaker import HERE, START_S, Speaker
 from tests.app import make_app, put_devices
 from tests.test_speaker import Player
@@ -158,13 +160,13 @@ class TestIndex:
     def test_covers(self, library, monkeypatch):
         first, second = (r.song for r in library.browse(('album', "Moby", "Ambient")).rows)
         path = library.cover(first)
-        assert QImage(path).width() == music.COVER_SIDE
+        assert QImage(path).width() == covers.COVER_SIDE
         assert library.cover(second) == path        # One for the album
         loose = library.browse(('artist', "Moby")).rows[-1].song
         assert library.cover(loose) is None and library.cover(9999) is None
-        monkeypatch.setattr(music, 'MOST_COVERS', 1)
-        library._make_room()
-        assert len(os.listdir(library._covers)) == 1
+        monkeypatch.setattr(covers, 'MOST_COVERS', 1)
+        library._covers._make_room()
+        assert len(os.listdir(library._covers._folder)) == 1
 
     def test_only_this_user_can_read_it(self, library):
         assert os.stat(music.INDEX).st_mode & 0o077 == 0
@@ -306,8 +308,8 @@ class TestWindow:
 
     def test_letters_for_a_long_list(self, app):
         shelves = app.remote_page.shelves
-        rows = [music.Row(f"{chr(65 + i // 10)} {i}") for i in range(100)]
-        shelves._show(music.Listing(('artists',), "Artists", "", rows))
+        rows = [Row(f"{chr(65 + i // 10)} {i}") for i in range(100)]
+        shelves._show(Listing(('artists',), "Artists", "", rows))
         assert not shelves.letters.isHidden()
         app.open_page(app.book.number('remote'))
         app.remote_page.show_own_music(True)

@@ -8,7 +8,9 @@ it holds Python's lock, it freezes the process.
 import logging
 from collections.abc import Callable
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QThread, pyqtSignal
+
+import agents
 
 logger = logging.getLogger(__name__)
 
@@ -54,3 +56,24 @@ class DataLoaderWorker(QThread):
             self.error_occurred.emit(str(e))
         else:
             self.data_loaded.emit(found)
+
+
+def agent_process(owner: QObject, ended: Callable) -> QProcess:
+    """A program of an AI agent, in the agents' own folder and with nothing of our environment. ended: gets its exit code, -1 when it
+    never started."""
+    process, environment = QProcess(owner), QProcessEnvironment()
+    for name, value in agents.environment().items():
+        environment.insert(name, value)
+    process.setProcessEnvironment(environment)
+    process.setWorkingDirectory(agents.WORK)
+    process.finished.connect(ended)
+    process.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and ended(-1))
+    return process
+
+
+def tell_agent(process: QProcess, command: list[str], given: str):
+    """Start it, with this on its input. It may end at once."""
+    process.start(command[0], command[1:])
+    if process.state() != QProcess.ProcessState.NotRunning:
+        process.write(given.encode(errors='replace'))
+        process.closeWriteChannel()

@@ -6,7 +6,7 @@ from contextlib import suppress
 
 from PyQt6.QtWidgets import QWidget
 
-from pagebook import Refused
+from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton

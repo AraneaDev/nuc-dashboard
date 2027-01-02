@@ -8,163 +8,22 @@ only this user can read. Appointments come from the calendars and are never writ
 import hashlib
 import json
 import logging
-import re
 import time
-from calendar import monthrange
-from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from calendars import day_name
 from files import kept, write_private
-from pagebook import Refused
+from moments import EVERY, following
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 
 REMINDERS_FILE = kept("reminders.json")
 LONGEST_TEXT, MOST = 200, 60
 FARTHEST_DAYS = 3 * 366
-EVERY = {'day': "every day", 'weekday': "every weekday", 'week': "every week", 'month': "every month"}
-DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
-MONTHS = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec')
-MORNING, EVENING = (9, 0), (20, 0)      # What a day without a time means, and "tonight"
 AFTER_START_S = 600                     # An appointment that began this long ago needs no word any more
-USE = "Say when and then what: “remind tomorrow 8:00 Bins out”, “remind in 20m Tea”, “remind every thursday 19:00 Bins out”."
 
 
-# ------------------------------------------------------------------------- reading times
-def _clock(word: str) -> tuple[int, int] | None:
-    """ "8:00", "20.30", "8am" and "8:30pm"; None when it is no time."""
-    m = re.fullmatch(r"([0-9]{1,2})(?:[:.]([0-5][0-9]))?(am|pm)?", word)
-    if not m or not (m[2] or m[3]):
-        return None
-    hour = int(m[1])
-    if m[3]:
-        if not 1 <= hour <= 12:
-            return None
-        hour = hour % 12 + 12 * (m[3] == 'pm')
-    return (hour, int(m[2] or 0)) if hour < 24 else None
-
-
-def _span(words: list[str]) -> tuple[int, int] | None:
-    """Seconds, and how many words said so: "20m", "1h30m", "2 hours", "an hour"."""
-    units = {'m': 60, 'h': 3600, 'd': 86400}
-    if words and re.fullmatch(r"(?:[0-9]{1,4}(?:min|m|h|d))+", words[0]):
-        return sum(int(n) * units[u[0]] for n, u in re.findall(r"([0-9]+)(min|m|h|d)", words[0])), 1
-    if len(words) > 1 and re.fullmatch(r"[0-9]{1,4}|an?", words[0]) and re.fullmatch(r"(min(ute)?|hour|day|week)s?", words[1]):
-        return (int(words[0]) if words[0].isdecimal() else 1) * (604800 if words[1][0] == 'w' else units[words[1][0]]), 2
-    return None
-
-
-def _weekday(word: str) -> int | None:
-    return next((i for i, d in enumerate(DAYS) if word in (d, d[:3], d + 's')), None)
-
-
-def _date(words: list[str], today: date) -> tuple[date, int] | None:
-    """2027-01-03, "3 january" and "january 3", this year or else the next."""
-    with_year = re.fullmatch(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})", words[0])
-    try:
-        if with_year:
-            return date(*map(int, with_year.groups())), 1
-        if len(words) > 1:
-            number, month = (words[0], words[1]) if words[0].isdecimal() else (words[1], words[0])
-            if number.isdecimal() and month[:3] in MONTHS and month.isalpha():
-                found = date(today.year, MONTHS.index(month[:3]) + 1, int(number))
-                return (found if found >= today else found.replace(year=today.year + 1)), 2
-    except ValueError:
-        raise Refused(f"“{' '.join(words[:2])}” is not a date.") from None
-    return None
-
-
-def read_when(words: list[str], now: float) -> tuple[float, str, list[str]]:
-    """The time at the start of these words: when, how often ('' for once) and the words after it."""
-    words = " ".join(words).split()
-    low, here = [w.lower().rstrip(",") for w in words], datetime.fromtimestamp(now)
-    at, day, clock, every = 0, None, None, ""
-    if low[:1] == ['in'] or _span(low[:1]):
-        skip = low[0] == 'in'
-        found = _span(low[skip:])
-        if not found or not found[0]:
-            raise Refused(USE)
-        return now + found[0], "", words[skip + found[1]:]
-    while at < len(low):
-        word, rest = low[at], low[at:]
-        if word in ('at', 'on') and at + 1 < len(low) and (clock is None or day is None) \
-                and (_clock(rest[1]) or _weekday(rest[1]) is not None or word == 'at' and re.fullmatch(r"[0-9]{1,2}", rest[1])
-                     or _date(rest[1:], here.date())):
-            at += 1
-            if word == 'at' and re.fullmatch(r"[0-9]{1,2}", rest[1]) and int(rest[1]) < 24 and not _date(rest[1:], here.date()):
-                clock = (int(rest[1]), 0)
-                at += 1
-        elif word == 'every' and not every and len(rest) > 1 and (rest[1] in EVERY or _weekday(rest[1]) is not None):
-            every = rest[1] if rest[1] in EVERY else 'week'
-            if every == 'week' and rest[1] != 'week':
-                day = _weekday(rest[1])
-            at += 2
-        elif word in ('daily', 'weekdays') and not every:
-            every, at = 'day' if word == 'daily' else 'weekday', at + 1
-        elif word in ('today', 'tonight', 'tomorrow') and day is None:
-            day = here.date() + timedelta(days=word == 'tomorrow')
-            if word == 'tonight' and clock is None:
-                clock = EVENING
-                if len(rest) > 1 and _clock(rest[1]):       # "tonight 21:00"
-                    clock = None
-            at += 1
-        elif _weekday(word) is not None and day is None:
-            day, at = _weekday(word), at + 1
-        elif clock is None and _clock(word):
-            clock, at = _clock(word), at + 1
-        elif day is None and _date(rest, here.date()):
-            day, used = _date(rest, here.date())
-            at += used
-        else:
-            break
-    if day is None and clock is None and not every:
-        raise Refused(USE)
-    hour, minute = clock or MORNING
-    if isinstance(day, int):
-        when = datetime.combine(here.date() + timedelta(days=(day - here.weekday()) % 7), datetime.min.time())
-        when = when.replace(hour=hour, minute=minute)
-        if when <= here:
-            when += timedelta(days=7)
-    else:
-        when = datetime.combine(day or here.date(), datetime.min.time()).replace(hour=hour, minute=minute)
-        if when <= here and day is None:
-            when += timedelta(days=1)
-        while every == 'weekday' and when.weekday() > 4:
-            when += timedelta(days=1)
-    return when.timestamp(), every, words[at:]
-
-
-def following(planned: float, every: str, now: float) -> float:
-    """The first time after now that something planned then comes round again. The clock time stays, also in summer."""
-    first = datetime.fromtimestamp(planned)
-    if every == 'month':
-        months = max(0, (datetime.fromtimestamp(now).year - first.year) * 12 + datetime.fromtimestamp(now).month - first.month)
-        while True:
-            year, month = divmod(first.year * 12 + first.month - 1 + months, 12)
-            when = first.replace(year=year, month=month + 1, day=min(first.day, monthrange(year, month + 1)[1]))
-            if when.timestamp() > now and when > first:
-                return when.timestamp()
-            months += 1
-    step = 7 if every == 'week' else 1
-    days = max(step, int((now - planned) // 86400 // step) * step)
-    while True:
-        when = first + timedelta(days=days)
-        if when.timestamp() > now and not (every == 'weekday' and when.weekday() > 4):
-            return when.timestamp()
-        days += step
-
-
-def when_words(at: float, now: float, every: str = "") -> str:
-    """ "20:00", "Tomorrow 08:00" or "Thu 31 Dec 19:00", and how often."""
-    when, today = datetime.fromtimestamp(at), date.fromtimestamp(now)
-    day = "" if when.date() == today else day_name(when.date(), today) + " "
-    often = f", every {when:%A}" if every == 'week' else f", {EVERY[every]}" if every else ""
-    return f"{day}{when:%H:%M}{often}"
-
-
-# ------------------------------------------------------------------------------ keeping them
 class Reminders(QObject):
     """All reminders, and which of them are due. Runs on the thread of the screen."""
 

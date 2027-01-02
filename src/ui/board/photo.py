@@ -14,8 +14,8 @@ from look import PAINTED
 from theme import BG_DEEP, FONT, LIGHT, LOOK, SURFACE, px
 
 from . import scenes
+from .charts import Drawing
 from .draw import alpha, draw_text, text_font
-from .kit import Drawing
 
 ADD_YOURS = "Tap to add your own photos"
 
@@ -98,12 +98,6 @@ class PhotoFace(Drawing):
                 with contextlib.suppress(RuntimeError):       # The widget is gone meanwhile
                     self.arrived.emit(path, image)
         threading.Thread(target=read, name="photo", daemon=True).start()
-
-    def show_message(self, text: str):
-        """Words instead of a photo."""
-        if text != self._message:
-            self._path, self._image, self._message = "", QImage(), text
-            self.redraw()
 
     def _take(self, path: str, image: QImage):
         if path == self._path:         # Not one that was asked for earlier

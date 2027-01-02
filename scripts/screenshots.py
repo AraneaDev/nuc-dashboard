@@ -176,7 +176,7 @@ class Studio:
         from tests.app import SPEAKER, make_app, put_devices, snapshot
         self.window = make_app(FOLDER)
         self.window.look_for_agents = lambda then=None: then and then(self.found)
-        self.window._load = lambda work, then=None, failed=None: then and then(work())
+        self.window.load = lambda work, then=None, failed=None: then and then(work())
         library = self.window.library
         while not library.count or library.busy:       # It looks by itself
             QTest.qWait(50)
@@ -273,7 +273,7 @@ class Studio:
     def page(self, name: str, page: str = ""):
         """A picture of a page."""
         if self._wants(name):
-            self.window.rotation.held = True        # As if someone opened it: the bar shows the pages of its group
+            self.window.rotation.hold()        # As if someone opened it: the bar shows the pages of its group
             self.window.stack.setCurrentIndex(self.window.book.number(page or name))
             self.window.update_ui(dict(self.data))
             self._snap(name)
@@ -281,7 +281,7 @@ class Studio:
     def sheet(self, name: str, make, page: str = 'home', ready=lambda _sheet: None):
         """A picture of something that lies over a page. make: gives it; ready: does the rest once it is there."""
         if self._wants(name):
-            self.window.rotation.held = True
+            self.window.rotation.hold()
             self.window.stack.setCurrentIndex(self.window.book.number(page))
             sheet = make()
             sheet.open()
@@ -396,7 +396,7 @@ class Studio:
             ("Swing Street", "United States, 192 kbps"), ("Piano Bar", "Italy, 128 kbps"), ("Blue Hour", "Germany, 256 kbps"))]
         brief, story = window.assistant._brief(), self.data['news'][0]
         for name, make, *more in (
-                ('welcome', lambda: tried(window.setup_sheet())),
+                ('welcome', lambda: tried(window.first_start.sheet())),
                 ('briefing', lambda: BriefingDialog(brief, "A quiet day. Dinner is the only thing left tonight, and it stays dry.", window)),
                 ('controls', lambda: ControlsDialog(self.data['updates'], window)),
                 ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
@@ -406,7 +406,7 @@ class Studio:
                 ('processes', lambda: ProcessDetailDialog(PROGRAMS, window), 'system'),
                 ('settings-alerts', lambda: settings("Alerts")), ('settings-assistant', lambda: settings("Assistant")),
                 ('settings-display', lambda: settings("Display")), ('settings-radio', lambda: settings("Music")),
-                ('add-station', lambda: StationDialog(lambda _: found, window._load, window), 'remote', search),
+                ('add-station', lambda: StationDialog(lambda _: found, window.load, window), 'remote', search),
                 ('command', lambda: CommandDialog(Ask("ls /mnt/nas/Backups | wc -l", ("/mnt/nas/Backups",), 3600), window.approvals, "", window)),
                 ('agents', lambda: AgentsDialog(window.look_for_agents, window)),
                 ('permissions', lambda: PermissionsDialog(State(kinds=frozenset({'power'}), names={'services': ("docker", "ssh", "nginx"), 'drives': ("sda", "nvme0n1")}),
@@ -481,8 +481,8 @@ class Studio:
         """Why a container stopped."""
         if not self._wants('cause'):
             return
-        from attention import Remark
         from finder import Found
+        from remarks import Remark
         from ui.dialogs import RemarkDialog
         window, key = self.window, 'container:jellyfin'
         finder = window.assistant.finder
@@ -537,7 +537,7 @@ class Studio:
                                outdated=lambda _ip: [], handshakes=lambda: seen)
         paired = [{'id': 'a', 'name': "Phone"}, {'id': 'b', 'name': "Tablet"}, {'id': 'c', 'name': "Kitchen tablet"}]
         self.sheet('pairing', lambda: PairingDialog("Phone", "481920", self.window))
-        self.sheet('away', lambda: sheets.AwayDialog(away, lambda: paired, lambda: "203.0.113.7", self.window._load, self.window))
+        self.sheet('away', lambda: sheets.AwayDialog(away, lambda: paired, lambda: "203.0.113.7", self.window.load, self.window))
 
     def phone(self):
         """The phone app, served by this script and opened in Chrome."""

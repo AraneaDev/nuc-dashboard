@@ -4,13 +4,14 @@ The sheet every detail view is built on.
 
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRect, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter
-from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QSizePolicy, QWidget
 
 from theme import FAULT_TEXT, MINT, TEXT, TOUCH, VIOLET_TEXT, px
 from ui.board.controls import SignButton, mono_of, type_of
 from ui.board.draw import Sheet, typeset
 from ui.board.kit import TouchScroll, button
 from ui.layers import SCREEN, Slab
+from ui.utils import hbox, vbox
 
 
 class SheetName(QWidget):
@@ -57,9 +58,7 @@ class PageTurner(QWidget):
     def __init__(self):
         super().__init__()
         self._bar = self._area = None
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(8)
+        h = hbox(8, self)
         self.up, self.down = SignButton('up', "Previous part", TOUCH), SignButton('down', "Next part", TOUCH)
         self.count = _Count()
         for w in (self.up, self.count, self.down):
@@ -157,12 +156,9 @@ class TouchDialog(Slab):
         self.container = self.panel
         self._width, self._height = min(width, self.WIDEST), height
         g = Sheet.GLOW
-        frame = QVBoxLayout(self.container)
-        frame.setContentsMargins(g + 30, g + 12, g + 30, g + 24)
-        frame.setSpacing(22)
+        frame = vbox(22, self.container, edges=(g + 30, g + 12, g + 30, g + 24))
         self.chosen = None          # The action choose() waits for
-        self.header_layout = QHBoxLayout()
-        self.header_layout.setSpacing(12)
+        self.header_layout = hbox(12)
         self.title_label = SheetName(area, title)
         self.header_layout.addWidget(self.title_label, 1)
         self.turner = PageTurner()
@@ -176,15 +172,12 @@ class TouchDialog(Slab):
 
         self.scroll_area = TouchScroll()
         self.body = QWidget()
-        self.body_layout = QVBoxLayout(self.body)
-        self.body_layout.setContentsMargins(0, 0, 0, 0)
-        self.body_layout.setSpacing(14)
+        self.body_layout = vbox(14, self.body)
         self.scroll_area.setWidget(self.body)
         self.turner.watch(self.scroll_area)
         frame.addWidget(self.scroll_area, 1)
 
-        self.footer_layout = QHBoxLayout()
-        self.footer_layout.setSpacing(14)
+        self.footer_layout = hbox(14)
         frame.addLayout(self.footer_layout)
         self._put()
 

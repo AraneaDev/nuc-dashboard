@@ -13,7 +13,7 @@ import threading
 import time
 
 from files import kept
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

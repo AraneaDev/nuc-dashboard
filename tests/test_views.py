@@ -13,8 +13,10 @@ from PyQt6.QtWidgets import QLabel
 import theme
 from approved import Approvals, Ask, mark
 from config import ConfigManager
-from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
+from pagebook import PageBook
+from pagelist import MOST_GROUPS, WIDGETS, Page
 from readings import Value
+from refusal import Refused
 from ui.board import view as drawing
 from ui.board.view import ViewPage, place_of
 from ui.dialogs import CommandDialog, OwnPageDialog
@@ -353,7 +355,7 @@ class TestWindow:
         def load(fetch, then=None, failed=None):
             asked.append(1)
             then(fetch())
-        monkeypatch.setattr(app, '_load', load)
+        monkeypatch.setattr(app, 'load', load)
         app.db.get_metrics_buckets.return_value = {'cpu': [1.0, None, 3.0], 'download': [5.0]}
         app.db.get_reading_buckets.return_value = [None, 7.0]
         self.view(app, {"type": "chart", "read": "cpu", "range": "24h", "at": [1, 1, 3, 2]}, {"type": "chart", "read": "ping", "range": "7d", "at": [4, 1, 3, 2]})
@@ -457,14 +459,14 @@ class TestCommands:
                 app.book.set_view('nas', "NAS", [{"type": "button", "title": "Show photos", "do": ["container", "stop", "pihole"], "at": [1, 1, 2, 1]}])
                 app.apply_settings()
             return answer[0] is not False
-        monkeypatch.setattr('main.ask', ask)
+        monkeypatch.setattr('window.ask', ask)
         long = "immich-machine-learning-production-server-cluster-1"
         app.update_ui(snapshot(containers=[{'id': n, 'name': n, 'status': 'running'} for n in (long, "redis", "pihole")]))
         app.press(["container", "restart", long])
         assert long in bodies.pop().replace("\u200b", "")         # The title may be cut off
         asked.clear()
-        app.restart_container = lambda name: done.append(name)
-        app.stop_container = lambda name: done.append(f"stop {name}")
+        app.actions.restart_container = lambda name: done.append(name)
+        app.actions.stop_container = lambda name: done.append(f"stop {name}")
         page = {"name": "NAS", "blocks": [{"type": "button", "title": "Show photos", "do": ["container", "restart", "redis"]},
                                           {"type": "button", "title": "News", "do": ["page", "open", "news"]}]}
         app.commands.run(["view", "make", json.dumps(page)])

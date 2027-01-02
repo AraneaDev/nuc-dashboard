@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import QGridLayout
 
 from ui.base import TouchDialog
 from ui.board.controls import Tile
-from ui.board.kit import lbl, set_tone, updates_text
+from ui.board.kit import lbl, set_tone
+from wording import updates_text
 
 from .confirm import ask
 from .parts import Readable

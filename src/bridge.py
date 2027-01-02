@@ -11,7 +11,7 @@ import time
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from calendars import CalendarBook
-from pagebook import BUILT_IN
+from pagelist import BUILT_IN
 from pairing import PairingManager
 from photos import Photos
 

@@ -6,13 +6,14 @@ from datetime import datetime
 
 from PyQt6.QtCore import QRectF, pyqtSignal
 from PyQt6.QtGui import QFont, QPainter
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QButtonGroup, QWidget
 
 from theme import MUTED, TEXT, TOUCH, px
+from ui.utils import hbox, vbox
+from wording import group_logs, plain_log
 
-from .draw import alpha, draw_text, text_font
-from .kit import SIDE, BoardRow, EmptyState, TouchScroll, chip
-from .wording import group_logs, plain_log
+from .draw import EmptyState, alpha, draw_text, text_font
+from .kit import SIDE, BoardRow, TouchScroll, chip
 
 ERROR_LEVELS = {'ERROR', 'CRIT', 'ALERT', 'EMERG'}
 WARN_LEVELS = {'WARN', 'WARNING'} | ERROR_LEVELS
@@ -79,12 +80,8 @@ class LogsPage(QWidget):
         self._rows: list[_LogRow] = []
         self._high = TOUCH
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 14, SIDE - 12, 12)
-        root.setSpacing(14)
-        head = QHBoxLayout()
-        head.setContentsMargins(0, 0, 12, 0)
-        head.setSpacing(6)
+        root = vbox(14, self, edges=(SIDE, 14, SIDE - 12, 12))
+        head = hbox(6, edges=(0, 0, 12, 0))
         self._filters = QButtonGroup(self)
         for i, text in enumerate(("Everything", "Warnings", "Errors")):
             c = chip(text)
@@ -97,9 +94,7 @@ class LogsPage(QWidget):
 
         self.scroll = TouchScroll()
         body = QWidget()
-        self.list = QVBoxLayout(body)
-        self.list.setContentsMargins(0, 0, 12, 0)
-        self.list.setSpacing(0)
+        self.list = vbox(0, body, edges=(0, 0, 12, 0))
         self.list.addStretch()
         self.scroll.setWidget(body)
         root.addWidget(self.scroll, 1)

@@ -394,7 +394,7 @@ class TestWindow:
         event = {'id': "x", 'text': "Dentist", 'at': time.time(), 'event': True}
         app.assistant._reminder_came(event)
         assert self.words(app) == []
-        app.keep_voice('appointments', True)
+        app.sheets.keep_voice('appointments', True)
         app.assistant._reminder_came(event)
         assert "Dentist" in self.words(app)[-1]
 
@@ -426,7 +426,7 @@ class TestWindow:
             before = len(app.voice.said)
             ask()
             return [kind for _, kind in app.voice.said[before:]]
-        app._execute_async_action = lambda *a, **k: None
+        app.actions.do = lambda *a, **k: None
         phone = app.phone
         assert heard(lambda: phone._container('restart', app._last_data['containers'][0]['id'])) == ['answer']
         assert heard(lambda: phone._system('restart-docker')) == ['answer']
@@ -439,15 +439,15 @@ class TestWindow:
         assert heard(lambda: phone.desk('stop', None)) == [] and heard(lambda: phone.steer('scroll', 1)) == []
 
     def test_says_how_it_ended_when_it_took_a_while(self, app, qtbot, monkeypatch):
-        app._execute_async_action(lambda: True, "Working…")
+        app.actions.do(lambda: True, "Working…")
         qtbot.wait(150)
         assert app.voice.said == []
-        monkeypatch.setattr('main.A_WHILE_S', 0)
-        app._execute_async_action(lambda: True, "Working…")
+        monkeypatch.setattr('actions.A_WHILE_S', 0)
+        app.actions.do(lambda: True, "Working…")
         qtbot.waitUntil(lambda: app.voice._playing == 'result')
         app.voice.stop()
-        monkeypatch.setattr('main.A_WHILE_S', 20)
-        app._execute_async_action(lambda: False, "Working…")
+        monkeypatch.setattr('actions.A_WHILE_S', 20)
+        app.actions.do(lambda: False, "Working…")
         qtbot.waitUntil(lambda: app.voice._playing == 'result')
 
     def test_good_night(self, app, monkeypatch):
@@ -467,15 +467,15 @@ class TestWindow:
         app._warm_up()
         app.restart_app()
         assert closed == [1]
-        app.reboot()
-        app.shut_down()
+        app.actions.reboot()
+        app.actions.shut_down()
         qtbot.waitUntil(lambda: app.sys_control.reboot.called and app.sys_control.shutdown.called)
         assert app.voice.said == [] and not any("restart" in line.lower() or "goodbye" in line.lower() for line in app.voice._known)
 
     def test_the_agents_words_stay_silent_when_they_may_hold_an_appointment(self, app):
         app.assistant._said, app.assistant._said_events = "Leave early for the dentist.", True
         assert "dentist" not in app.assistant._briefing_words(BRIEF)
-        app.keep_voice('appointments', True)
+        app.sheets.keep_voice('appointments', True)
         assert "dentist" in app.assistant._briefing_words(BRIEF)
 
     def test_muting_from_the_shade(self, app):
@@ -498,7 +498,7 @@ class TestWindow:
         assert app.commands.run(["set", "voice.voice", "bm_daniel"])['ok'] and app.voice.chosen.name == "Daniel, British"
 
     def test_the_sheet(self, app):
-        sheet = VoiceDialog(app.voice, app.config, app.keep_voice, app)
+        sheet = VoiceDialog(app.voice, app.config, app.sheets.keep_voice, app)
         sheet.show()
         sheet.after.click()
         sheet.called.setText("Ada")

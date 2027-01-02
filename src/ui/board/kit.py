@@ -1,7 +1,7 @@
 """
 Aranea board toolkit: labels, rows, buttons and small painted widgets shared by every board page.
 
-The charts are in charts.py and the words in wording.py; both can be imported from here too.
+The charts are in charts.py and the words in wording.py.
 """
 
 import os
@@ -13,43 +13,21 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QFrame,
-    QHBoxLayout,
     QLabel,
     QPushButton,
     QScrollArea,
     QSlider,
-    QVBoxLayout,
     QWidget,
 )
 
 from theme import FAINT, FONT, LOOK, MINT, MUTED, TEXT, TOUCH, rgba
-
-# Not all of these are used here: some are only passed on
-from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
-from .draw import TONES, Button, EmptyState, Switch, alpha, cut_path, display, edge_gradient, tabular, typeset  # noqa: F401
-from .wording import (  # noqa: F401
-    WEATHER_ICONS,
+from ui.utils import hbox, vbox
+from wording import (
     breakable,
-    compact_eur,
-    compass,
-    context_line,
-    day_temps,
-    degrees,
-    disk_tone,
-    fmt_ago,
-    fmt_bytes,
-    fmt_duration,
-    fmt_price,
-    fmt_rate,
-    max_temp,
-    real_disks,
-    since_start,
-    stale_note,
-    updates_text,
-    weather_icon,
-    weather_text,
-    wind_text,
 )
+
+from .charts import LineChart
+from .draw import TONES, Button, alpha, cut_path, display, edge_gradient, tabular, typeset
 
 SIDE = 48  # Page gutter
 ICON_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "img", "weather"))
@@ -138,16 +116,17 @@ class HighLow(ElidedLabel):
             x += wide
 
 
-def lbl(text: str = "", role: str = "body", tone: str | None = None, elided: bool = False) -> QLabel:
+def lbl(text: str = "", role: str = "body", tone: str | None = None, elided: bool = False, wrap: bool = False) -> QLabel:
     """Create a label using the board type scale (see styles.py roles).
 
-    elided=True gives a single-line label that ends in "…" when it runs out of room.
+    elided=True gives a single-line label that ends in "…" when it runs out of room, wrap=True one with as many lines as it needs.
     """
     label = ElidedLabel(text) if elided else Words(text)
     # Names and headlines come from outside: never read them as markup
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setFont(display(label.font()) if role in DISPLAY_ROLES else tabular(label.font()))
     label.setProperty("role", role)
+    label.setWordWrap(wrap)
     if tone:
         label.setProperty("tone", tone)
     return label
@@ -270,13 +249,10 @@ class Figure(BoardRow):
 
     def __init__(self, name: str, role: str = "figure", swatch: str | None = None):
         super().__init__(ruled=False)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 4, 0, 6)
-        v.setSpacing(0)
+        v = vbox(0, self, edges=(0, 4, 0, 6))
         self.value = lbl("–", role)
         v.addWidget(self.value)
-        line = QHBoxLayout()
-        line.setSpacing(10)
+        line = hbox(10)
         if swatch:
             mark = QWidget()
             mark.setFixedSize(20, 5)
@@ -308,9 +284,7 @@ class RangePicker(QWidget):
         super().__init__(parent)
         self.hours = 0
         self._chart = chart
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
+        row = hbox(8, self)
         self._group = QButtonGroup(self)
         for i, (_, text, _) in enumerate(HISTORY_RANGES):
             c = chip(text)

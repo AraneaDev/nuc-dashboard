@@ -17,7 +17,8 @@ from briefing import weather_now
 from config import ConfigManager
 from device import Device
 from hearing import LONGEST, Hearing
-from pagebook import BUILT_IN, Refused
+from pagelist import BUILT_IN
+from refusal import Refused
 from spoken import Around, bare, understand
 from tests.app import make_app
 from tests.test_away import call
@@ -332,7 +333,7 @@ class TestSheet:
     def test_the_switch_downloads_the_first_time(self, app, qtbot, monkeypatch):
         fetched = MagicMock()
         monkeypatch.setattr(app.hearing, 'install', fetched)
-        sheet = VoiceDialog(app.voice, app.config, app.keep_voice, app, app.hearing, app.keep_hearing)
+        sheet = VoiceDialog(app.voice, app.config, app.sheets.keep_voice, app, app.hearing, app.sheets.keep_hearing)
         sheet.show()
         assert "670 MB" in sheet.heard.about.text() and not sheet.heard.isChecked()
         sheet.heard.click()

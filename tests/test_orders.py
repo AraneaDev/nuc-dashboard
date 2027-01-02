@@ -13,9 +13,9 @@ import briefing
 import orders
 from approved import Ask, mark
 from orders import Orders, amount, asks, check, judge, reason, shown, wanted, words
-from pagebook import Refused
 from readings import Value
-from tests.app import make_app, snapshot
+from refusal import Refused
+from tests.app import make_app, run, snapshot
 from ui.dialogs import BriefingDialog, MemoryDialog, RemarkDialog
 
 GB = 1e9
@@ -268,10 +268,6 @@ def now(app, later=60, **data):
     QApplication.processEvents()
 
 
-def run(app, *line):
-    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
-
-
 def add(app, entry):
     found = run(app, "order", "add", entry)
     assert found['ok'], found['text']
@@ -489,7 +485,7 @@ class TestTheYes:
         assert "Nothing" in run(app, "order", "allow", "1", mark([BACKUP_ASK]))['text']
 
     def test_changed_while_the_question_was_open(self, app, monkeypatch):
-        monkeypatch.setattr('commands.mark', lambda _asks: "same")
+        monkeypatch.setattr('commands.watching.mark', lambda _asks: "same")
         add(app, BACKUP)
         words = ["order", "allow", "1", "same"]
         shown = app.commands.to_read(words)
@@ -547,7 +543,7 @@ class TestSheets:
         assert app.standing_orders()[0].paused and app.standing_orders()[0].loud
         run(app, "undo")
         assert not sheet.pause.isChecked()                  # It follows
-        monkeypatch.setattr(app, 'show_command', seen.append)
+        monkeypatch.setattr(app.sheets, 'command', seen.append)
         sheet.read.click()
         assert seen == [BACKUP_ASK]
         monkeypatch.setattr('ui.dialogs.orders.ask', lambda *_args, **_more: False)

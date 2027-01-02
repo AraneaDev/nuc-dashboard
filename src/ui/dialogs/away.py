@@ -7,12 +7,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 from away import AwayError, home_address, is_ip
-from pagebook import Refused
+from refusal import Refused
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch
-from ui.board.kit import BoardRow, button, fmt_ago, lbl
-from ui.utils import clear_layout
+from ui.board.kit import BoardRow, button, lbl
+from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 from .confirm import ask
 from .parts import CodeToScan, field
@@ -29,21 +30,15 @@ class AwayCodeDialog(TouchDialog):
     def __init__(self, name: str, settings: str, parent=None):
         """settings: from Away.invite()."""
         super().__init__(parent, 1140, title=name, area="Away")
-        row = QHBoxLayout()
-        row.setSpacing(44)
+        row = hbox(44)
         row.addWidget(CodeToScan(settings))
-        words = QVBoxLayout()
-        words.setSpacing(16)
+        words = vbox(16)
         words.addStretch()
         words.addWidget(lbl("Scan this on that phone", "title"))
         for step in ("1.  Install WireGuard from the Play Store or App Store.", "2.  Tap +, then “Scan from QR code”, and name it NUC.",
                      "3.  Turn it on and open the NUC app as always."):
-            line = lbl(step, "text")
-            line.setWordWrap(True)
-            words.addWidget(line)
-        note = lbl("Only for this phone, and shown once. Whoever scans it holds its key.", "meta")
-        note.setWordWrap(True)
-        words.addWidget(note)
+            words.addWidget(lbl(step, "text", wrap=True))
+        words.addWidget(lbl("Only for this phone, and shown once. Whoever scans it holds its key.", "meta", wrap=True))
         words.addStretch()
         row.addLayout(words, 1)
         self.body_layout.addLayout(row)
@@ -59,12 +54,11 @@ class AwayDialog(TouchDialog):
     private = True      # Nothing here is for an agent, or for a phone that works the screen
 
     def __init__(self, away, phones, public_ip, load, parent=None):
-        """phones: gives the paired ones. public_ip: gives the address the internet sees. load: DashboardApp._load."""
+        """phones: gives the paired ones. public_ip: gives the address the internet sees. load: DashboardApp.load."""
         super().__init__(parent, *self.FULL, title="Away from home", area="Phones")
         self._away, self._phones, self._public_ip, self._load = away, phones, public_ip, load
         self._busy, self._used, self._states = False, {}, {}
-        across = QHBoxLayout()
-        across.setSpacing(56)
+        across = hbox(56)
         across.addLayout(self._settings(), 9)
         across.addLayout(self._list(), 11)
         self.body_layout.addLayout(across, 1)
@@ -76,8 +70,7 @@ class AwayDialog(TouchDialog):
         self._look()
 
     def _settings(self) -> QVBoxLayout:
-        col = QVBoxLayout()
-        col.setSpacing(14)
+        col = vbox(14)
         top = QHBoxLayout()
         self.state = lbl("", "title")
         self.switch = Switch("Use phones away from home")
@@ -86,11 +79,9 @@ class AwayDialog(TouchDialog):
         top.addWidget(self.state, 1)
         top.addWidget(self.switch)
         col.addLayout(top)
-        self.hint = lbl("", "text")
-        self.hint.setWordWrap(True)
+        self.hint = lbl("", "text", wrap=True)
         col.addWidget(self.hint)
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        row = hbox(12)
         self.address, self.port = QLineEdit(self._away.address), QLineEdit(str(self._away.port))
         self.address.setMaxLength(253)
         self.port.setMaxLength(5)
@@ -104,18 +95,15 @@ class AwayDialog(TouchDialog):
         self.use = button("Use this", 'signal')
         self.use.clicked.connect(self._choose)
         col.addWidget(self.use)
-        self.problem = lbl("", "meta")
-        self.problem.setWordWrap(True)
+        self.problem = lbl("", "meta", wrap=True)
         self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
         col.addWidget(self.problem)
         col.addStretch()
         return col
 
     def _list(self) -> QVBoxLayout:
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self._rows = QVBoxLayout()
-        self._rows.setSpacing(0)
+        col = vbox(0)
+        self._rows = vbox(0)
         col.addLayout(self._rows)
         col.addStretch()
         return col
@@ -126,16 +114,12 @@ class AwayDialog(TouchDialog):
         self._states = {}
         phones = self._phones()
         if not phones:
-            words = lbl("Pair a phone first, at home. Then it can get its code here.", "text")
-            words.setWordWrap(True)
-            self._rows.addWidget(words)
+            self._rows.addWidget(lbl("Pair a phone first, at home. Then it can get its code here.", "text", wrap=True))
         for phone in phones:
             row = BoardRow()
             row.setFixedHeight(84)
-            h = QHBoxLayout(row)
-            h.setContentsMargins(4, 0, 4, 0)
-            words = QVBoxLayout()
-            words.setSpacing(2)
+            h = hbox(on=row, edges=(4, 0, 4, 0))
+            words = vbox(2)
             words.addStretch()
             words.addWidget(lbl(phone['name'], "title", elided=True))
             state = lbl("", "meta", elided=True)

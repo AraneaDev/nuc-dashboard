@@ -2,10 +2,13 @@
 Listening ports, network interfaces and open connections.
 """
 
-from PyQt6.QtWidgets import QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from ui.base import TouchDialog
-from ui.board.kit import EmptyState, fmt_bytes, lbl
+from ui.board.draw import EmptyState
+from ui.board.kit import lbl
+from ui.utils import vbox
+from wording import fmt_bytes
 
 from .parts import Readable, figures, in_columns, line, with_tabs
 
@@ -61,9 +64,7 @@ class NetworkInfoDetailDialog(Readable, TouchDialog):
     def _page():
         page = QWidget()
         page.setProperty("row", ROW)
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
+        v = vbox(0, page)
         return page, v
 
     def _ports(self, ports):

@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QWidget
 import backup
 import backups
 from backups import DAY_S, WEEK_S, Backups
-from pagebook import Refused
+from refusal import Refused
 from tests.app import make_app
 from ui.dialogs import BackupDialog, RestoreDialog
 
@@ -285,10 +285,10 @@ class TestWindow:
 
     def bring(self, app, monkeypatch, found, pin=True):
         done = []
-        monkeypatch.setattr('main.RestoreDialog', lambda *_: MagicMock(found=found))
+        monkeypatch.setattr('sheets.RestoreDialog', lambda *_: MagicMock(found=found))
         monkeypatch.setattr(app, 'pin_given', lambda: pin)
         monkeypatch.setattr(app, 'restart_app', lambda: done.append('restart'))
-        app.bring_back("x.zip")
+        app.sheets.bring_back("x.zip")
         return done
 
     def test_a_restore_restarts_with_it(self, app, home, qtbot, monkeypatch):

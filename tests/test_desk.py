@@ -14,7 +14,7 @@ from api_server import PhoneApp, RemoteBridge
 from desk import LONGEST_NOTE, Desk
 from logic.sites import Site, SiteMonitor, is_near, look, parse_site, read_sites
 from options import option
-from pagebook import Refused
+from refusal import Refused
 from ui.board.desk import NoteFace, clock_text
 from ui.dialogs import NoteDialog, SitesDialog, TimerDialog
 

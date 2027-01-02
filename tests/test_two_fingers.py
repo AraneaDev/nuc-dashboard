@@ -10,7 +10,7 @@ from PyQt6.QtGui import QEventPoint, QInputDevice, QPointingDevice
 from PyQt6.QtTest import QTest
 
 from context import LONGEST, SECTIONS, WIDGET_SECTIONS, about_page, prompt_about
-from pagebook import BUILT_IN, WIDGETS
+from pagelist import BUILT_IN, WIDGETS
 from ui.board import MARKETS
 from ui.dialogs import LogDialog, NewsDetailDialog, PairingDialog, SettingsDialog
 from ui.gestures import TwoFingers

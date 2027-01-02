@@ -6,17 +6,21 @@ import json
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPixmap
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPushButton
+from PyQt6.QtWidgets import QGridLayout, QPushButton
 
-from pagebook import LAYOUTS, LONGEST_NAME, READY, WIDGETS, Ready, Refused
-from theme import FAULT_TEXT, LIGHT, MINT, TEXT, TOUCH, px
+from pagelist import LAYOUTS, READY, WIDGETS, Ready
+from refusal import Refused
+from theme import FAULT_TEXT, LIGHT, MINT, TEXT, px
 from ui.base import TouchDialog
-from ui.board.controls import paint_sign, type_of
+from ui.board.controls import type_of
 from ui.board.draw import alpha, lit, plate
 from ui.board.kit import lbl
 from ui.board.own import USUAL_HEIGHT, USUAL_WIDTH, make_part, places
+from ui.board.signs import paint_sign
 from ui.board.usage import UsageBars
-from ui.utils import picture_of
+from ui.utils import hbox, picture_of
+
+from .naming import NamingDialog
 
 
 class _Card(QPushButton):
@@ -196,25 +200,14 @@ class NewPageDialog(TouchDialog):
         self.accept()
 
 
-class OwnPageDialog(TouchDialog):
+class OwnPageDialog(NamingDialog):
     """Name and layout, for a new page or one that is there. `page` is its id after accept()."""
 
     def __init__(self, book, page: str | None = None, parent=None):
         super().__init__(parent, 1100, title=book.name(page) if page else "New page", area="Page")
         self._book, self.page = book, page
         own = book.pages[page] if page else None
-        v = self.body_layout
-        v.addWidget(lbl("Name", "title"))
-        self.name = QLineEdit(own.name if own else "")
-        self.name.setMaxLength(LONGEST_NAME)
-        self.name.setFixedHeight(TOUCH)
-        self.name.setPlaceholderText("Tap to type a name")
-        self.name.textChanged.connect(lambda: self._say(""))
-        v.addWidget(self.name)
-        self.problem = lbl("", "note")
-        self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
-        self.problem.hide()
-        v.addWidget(self.problem)
+        self._ask_name(own.name if own else "")
         self.cards = {}
         self.layout_id = own.layout if own else 'large-two'
         self._view = bool(own and own.blocks)          # Its blocks come from a description, so there is no layout to choose
@@ -226,20 +219,12 @@ class OwnPageDialog(TouchDialog):
         if self._view:
             return
         self.body_layout.addWidget(lbl("Layout", "title"))
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         for layout in LAYOUTS:
             card = self.cards[layout] = LayoutCard(layout, layout == self.layout_id)
             card.clicked.connect(lambda _on, k=layout: self._pick(k))
             row.addWidget(card, 1)
         self.body_layout.addLayout(row)
-
-    def _say(self, problem: str):
-        """What is wrong; without that its line takes no room."""
-        self.problem.setText(problem)
-        if self.problem.isHidden() == bool(problem):
-            self.problem.setVisible(bool(problem))
-            self.refit()
 
     def _pick(self, layout: str):
         self.layout_id = layout

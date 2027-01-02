@@ -16,7 +16,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from files import FOLDER, kept, write_private
-from pagebook import Refused, time_text
+from pagebook import time_text
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

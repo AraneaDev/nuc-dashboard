@@ -8,7 +8,7 @@ import pytest
 
 import approved
 from approved import Approvals, Ask, about, folder_problem, leads_elsewhere, mark
-from pagebook import Refused
+from refusal import Refused
 
 COUNT = Ask("ls /mnt/nas | wc -l", ("/mnt/nas", "/srv"), 600)
 DAY = 86400

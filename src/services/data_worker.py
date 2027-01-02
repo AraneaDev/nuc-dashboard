@@ -33,9 +33,9 @@ from outputs import Outputs
 from pagebook import PageBook
 from photos import Photos
 from readings import Probes, charted, value, wanted
-from ui.board.wording import real_disks
 from views import Block, asks
 from views import read as read_view
+from wording import real_disks
 
 from .alert_service import AlertRecord, AlertService
 from .external_data import ExternalDataService

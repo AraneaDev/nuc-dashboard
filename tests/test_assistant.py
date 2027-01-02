@@ -12,34 +12,18 @@ from PyQt6.QtWidgets import QApplication
 import agents
 import briefing
 from assistant import still_wrong
-from attention import (
-    Attention,
-    Facts,
-    Remark,
-    filling_disk,
-    full_in,
-    growing_memory,
-    little_room,
-    loose_ends,
-    weather_and_day,
-)
+from attention import Attention
 from errands import Errands
 from memory import MOST, Memory
-from pagebook import Refused
 from phone_state import build_state
-from tests.app import make_app, snapshot
+from refusal import Refused
+from remarks import Facts, Remark, filling_disk, full_in, growing_memory, little_room, loose_ends, weather_and_day
+from tests.app import snapshot
 from ui.board.status import assess
 from ui.layers import open_slabs
 
 DAY = 86400
 NOW = datetime(2026, 12, 29, 14, 0).timestamp()
-
-
-@pytest.fixture
-def app(qapp, tmp_path):
-    window = make_app(tmp_path)
-    window.assistant.errands._agent = lambda: None
-    yield window
 
 
 def event(start, title="Dentist", whole=False):
@@ -307,6 +291,11 @@ class TestAsking:
         while len(got) < 2 and time.time() < until:
             qapp.processEvents()
         assert got == ["HELLO", ""]
+        # Half a character, as in the name of a broken file, may not end it
+        assert errands.ask("half \udcff", got.append)
+        while len(got) < 3 and time.time() < until:
+            qapp.processEvents()
+        assert got.pop() == "HALF ?"
         # Whoever is chosen next may not be allowed to read what is in a question
         errands.ask("hello", got.append)
         errands.ask("secret", got.append)
@@ -416,7 +405,7 @@ class TestProblems:
         agent = object()
         app.assistant.errands._agent = lambda: agent
         app.assistant.errands.ask = lambda prompt, then: asked.append((prompt, then)) or True
-        monkeypatch.setattr(app, '_load', lambda fetch, then=None, failed=None: then(fetch()))
+        monkeypatch.setattr(app, 'load', lambda fetch, then=None, failed=None: then(fetch()))
         app.docker_mgr.get_container_logs.return_value = "PASSWORD=geheim1\nout of space"
         app.attention.expect_facts()
         app.update_ui(stopped(snapshot(), 'grafana'))
@@ -448,9 +437,9 @@ class TestProblems:
         assert "database" in app.attention.current.text and not app.attention.current.does
 
     def test_restarting_docker_is_no_crash(self, app, monkeypatch):
-        import main
-        monkeypatch.setattr(main.AsyncActionWorker, 'start', lambda self: None)
-        app.restart_docker()
+        from workers import AsyncActionWorker
+        monkeypatch.setattr(AsyncActionWorker, 'start', lambda self: None)
+        app.actions.restart_docker()
         app.update_ui(stopped(snapshot(), 'grafana'))
         QApplication.processEvents()
         assert app.attention.current is None

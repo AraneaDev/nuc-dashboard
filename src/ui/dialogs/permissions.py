@@ -2,13 +2,14 @@
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
+from PyQt6.QtWidgets import QLineEdit
 
 from permissions import KINDS, NotAllowed, SomebodysOwn, State
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch
 from ui.board.kit import button, lbl, set_tone
+from ui.utils import hbox, vbox
 
 ROWS = {
     'power': ("Reboot and shut down", "Only those two. The screen asks first.", "This system has no command for it"),
@@ -33,17 +34,14 @@ class PermissionsDialog(TouchDialog):
         self.wanted = wanted
         self._state, self._touched = None, False
         self._ask, self._busy, self._replace = ask, False, False
-        self._rows = QVBoxLayout()
-        self._rows.setSpacing(0)
+        self._rows = vbox(0)
         self.switches, self.words = {}, {}
         for kind in KINDS:
             name, words, _ = ROWS[kind]
-            row, text = QHBoxLayout(), QVBoxLayout()
-            text.setSpacing(0)
+            row, text = hbox(), vbox(0)
             text.addStretch()
             text.addWidget(lbl(name, "text", "paper"))
-            self.words[kind] = lbl(words, "meta")
-            self.words[kind].setWordWrap(True)
+            self.words[kind] = lbl(words, "meta", wrap=True)
             text.addWidget(self.words[kind])
             text.addStretch()
             row.addLayout(text, 1)
@@ -52,11 +50,9 @@ class PermissionsDialog(TouchDialog):
             row.addWidget(self.switches[kind])
             self._rows.addLayout(row)
         self.body_layout.addLayout(self._rows)
-        self.said = lbl("", "meta")
-        self.said.setWordWrap(True)
+        self.said = lbl("", "meta", wrap=True)
         self.body_layout.addWidget(self.said)
-        foot = QHBoxLayout()
-        foot.setSpacing(14)
+        foot = hbox(14)
         self.field = QLineEdit()
         self.field.setEchoMode(QLineEdit.EchoMode.Password)
         self.field.setInputMethodHints(Qt.InputMethodHint.ImhSensitiveData | Qt.InputMethodHint.ImhNoPredictiveText

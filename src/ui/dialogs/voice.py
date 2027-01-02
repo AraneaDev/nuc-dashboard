@@ -5,14 +5,16 @@ The voice: whether it speaks, which one, how loud, and what it keeps to itself.
 from collections.abc import Callable
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QWidget
 
 from options import OPTIONS, value_of
-from pagebook import Refused
+from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton, VolumeBar
-from ui.board.kit import Rule, Switch, button, chip, lbl
+from ui.board.draw import Switch
+from ui.board.kit import Rule, button, chip, lbl
+from ui.utils import hbox, vbox
 from voices import ENGINES, choices
 
 from .parts import field
@@ -33,8 +35,7 @@ class VoiceDialog(TouchDialog):
         self.enabled = self._switch(col, 'enabled', "Speak aloud",
                                     "Reminders, the briefing, a finished timer, urgent alerts and short answers to your phone. "
                                     "Silent at night, except for reminders")
-        pair = QHBoxLayout()
-        pair.setSpacing(40)
+        pair = hbox(40)
         col.addLayout(pair)
         self.appointments = self._switch(pair, 'appointments', "Say appointments too", "Anyone in the room hears them")
         self._hearing, self.heard = hearing, None
@@ -42,8 +43,7 @@ class VoiceDialog(TouchDialog):
             self.heard = self._row(pair, "Talk from a phone", "", hearing.enabled, keep_hearing)
             hearing.changed.connect(self.show_hearing)
         col.addWidget(Rule())
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        row = hbox(12)
         self.engines = QButtonGroup(self)
         for i, (engine, name) in enumerate(ENGINES.items()):
             c = chip(name)
@@ -64,8 +64,7 @@ class VoiceDialog(TouchDialog):
         self.called.setMaxLength(20)
         self.called.setFixedHeight(TOUCH)
         self.called.editingFinished.connect(self._rename)
-        foot = QHBoxLayout()
-        foot.setSpacing(24)
+        foot = hbox(24)
         foot.addWidget(field("Its name", self.called), 1)
         foot.addWidget(field("Volume", self.volume), 2)
         col.addLayout(foot)
@@ -80,11 +79,9 @@ class VoiceDialog(TouchDialog):
 
     def _row(self, col, name: str, about: str, on: bool, keep: Callable[[bool], None]) -> Switch:
         row = QHBoxLayout()
-        words = QVBoxLayout()
-        words.setSpacing(2)
+        words = vbox(2)
         words.addWidget(lbl(name, "title"))
-        note = lbl(about, "meta")
-        note.setWordWrap(True)
+        note = lbl(about, "meta", wrap=True)
         words.addWidget(note)
         row.addLayout(words, 1)
         switch = Switch(name)
@@ -98,8 +95,7 @@ class VoiceDialog(TouchDialog):
     def _picker(self) -> QWidget:
         """One voice at a time, with the ones beside it an arrow away."""
         self.picker = QWidget()
-        row = QHBoxLayout(self.picker)
-        row.setContentsMargins(0, 0, 0, 0)
+        row = hbox(on=self.picker)
         self.name = lbl("", "headline")
         self.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.before, self.after = SignButton('previous', "The voice before", TOUCH), SignButton('next', "The next voice", TOUCH)
@@ -112,9 +108,7 @@ class VoiceDialog(TouchDialog):
 
     def _server(self) -> QWidget:
         self.server = QWidget()
-        row = QHBoxLayout(self.server)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
+        row = hbox(12, self.server)
         self.address, self.server_voice = QLineEdit(), QLineEdit()
         for edit, hint, wide in ((self.address, "http://192.168.1.20:8000", 3), (self.server_voice, "Name of the voice", 2)):
             edit.setPlaceholderText(hint)

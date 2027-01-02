@@ -13,19 +13,20 @@ import agents
 import main
 from checkup import checkup
 from config import ConfigManager
+from fitting import scale_for
 from logic.coins import USUAL, coin_id, coins, name, ticker
 from logic.docker import RETRY_S, DockerManager
 from logic.external import InfoManager, find_places, place_of
 from logic.network import NetworkMonitor
 from logic.radio import MOST, STATIONS, _tidy, find_stations
 from options import option
-from pagebook import Refused
+from refusal import Refused
 from services.external_data import ExternalDataService
 from tests.app import make_app, snapshot
 from ui.board.markets import MarketsPage
-from ui.board.wording import freezing, wind_text
 from ui.dialogs import AgentsDialog, PlaceDialog, SettingsDialog, StationDialog
 from upgrade import bring_along
+from wording import freezing, wind_text
 
 OSLO = {'name': "Oslo", 'where': "Oslo, Norway", 'latitude': 59.9127, 'longitude': 10.7461}
 
@@ -118,7 +119,7 @@ class TestPlace:
         asked = MagicMock()
         app.home_page.place_wanted.connect(asked)
         assert app.home_page.condition.text() == "Choose a place"
-        with patch.object(main, 'PlaceDialog') as sheet:
+        with patch('sheets.PlaceDialog') as sheet:
             sheet.return_value.found = OSLO
             app.home_page._open_weather()
         asked.assert_called_once()
@@ -210,7 +211,7 @@ class TestOtherMachines:
 
     @pytest.mark.parametrize("size, scale", [((1280, 720), 1), ((1920, 1080), 1.5), ((1024, 600), 0.8), ((1280, 800), 1), ((3840, 2160), 3)])
     def test_another_screen(self, size, scale):
-        assert main.scale_for(*size) == scale
+        assert scale_for(*size) == scale
 
     def test_a_window_to_try_it(self):
         assert main.options(['--window']).window and not main.options([]).window
@@ -230,7 +231,7 @@ class TestAgents:
 
     def test_they_come_and_go_while_it_runs(self, app):
         found = agents.look(self.ALL, lambda _: True, lambda: True)
-        app._load = lambda work, then: then(work())
+        app.load = lambda work, then: then(work())
         assert app.chat.agent == "" and not app.chat_panel.field.isEnabled()
         with patch.object(agents, 'look', lambda: found):
             app.look_for_agents()

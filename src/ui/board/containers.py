@@ -5,11 +5,14 @@ the list in your own order.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
-from ui.sorting import SortGrid
+from ui.utils import hbox, vbox
+from wording import fmt_bytes
 
-from .kit import SIDE, BoardRow, Dot, EmptyState, TouchScroll, fmt_bytes, lbl, set_tone
+from .draw import EmptyState
+from .kit import SIDE, BoardRow, Dot, TouchScroll, lbl, set_tone
+from .sorting import SortGrid
 
 
 class _ContainerRow(BoardRow):
@@ -18,13 +21,10 @@ class _ContainerRow(BoardRow):
     def __init__(self):
         super().__init__()
         self.container = {}
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 8, 0)
-        h.setSpacing(18)
+        h = hbox(18, self, edges=(0, 0, 8, 0))
         self.dot = Dot(14)
         h.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
-        words = QVBoxLayout()
-        words.setSpacing(2)
+        words = vbox(2)
         self.name = lbl("", "title", elided=True)
         self.state = lbl("", "note", elided=True)
         words.addStretch()
@@ -66,15 +66,12 @@ class ContainersPage(QWidget):
         self._own_order = list(order or [])
         self._rows: dict[str, _ContainerRow] = {}
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 14, SIDE - 12, 12)
-        root.setSpacing(16)
+        root = vbox(16, self, edges=(SIDE, 14, SIDE - 12, 12))
         self.headline = lbl("Containers", "story", elided=True)
         root.addWidget(self.headline)
         self.scroll = TouchScroll()
         self.body = QWidget()
-        around = QVBoxLayout(self.body)
-        around.setContentsMargins(0, 0, 12, 0)
+        around = vbox(on=self.body, edges=(0, 0, 12, 0))
         self.grid = SortGrid(self.COLUMNS, self.ROW, (48, 0))
         self.grid.reordered.connect(self._moved)
         around.addWidget(self.grid)

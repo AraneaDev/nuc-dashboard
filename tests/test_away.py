@@ -11,8 +11,8 @@ import theme
 from api_server import CONTAINER_ACTIONS, COOKIE, SYSTEM_ACTIONS, PhoneApp, RemoteBridge
 from away import CLOSED_S, FILTER, LINK, QUIET_S, TRIES, UNLOCKED_S, Away, AwayError
 from lock import PinStore
-from pagebook import Refused
 from pairing import PairingManager
+from refusal import Refused
 from tests.app import make_app
 from ui.dialogs import AwayCodeDialog, AwayDialog
 
@@ -313,7 +313,7 @@ def test_no_agent_can_get_at_it(app):
 
 
 def at_once(fetch, then=None, failed=None):
-    """Stands in for DashboardApp._load."""
+    """Stands in for DashboardApp.load."""
     found = fetch()
     if then:
         then(found)

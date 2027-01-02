@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QSpinBox,
     QStackedWidget,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -23,6 +22,7 @@ from theme import LIGHT, MINT, TEXT, TOUCH, px, rgba
 from ui.board.controls import SignButton, repeat, type_of
 from ui.board.draw import alpha, lit
 from ui.board.kit import TouchScroll, button, lbl
+from ui.utils import hbox, vbox
 
 
 class _RailButton(QAbstractButton):
@@ -87,11 +87,8 @@ class SideTabs(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(0)
-        self._rail = QVBoxLayout()
-        self._rail.setSpacing(4)
+        h = hbox(0, self)
+        self._rail = vbox(4)
         self._rail.addStretch()
         h.addLayout(self._rail)
         h.addSpacing(16)
@@ -222,9 +219,7 @@ class Stepper(QWidget):
     def __init__(self, low: int, high: int, step: int = 1, suffix: str = "", parent=None, digits: bool = False):
         """digits: always two of them, as on a clock."""
         super().__init__(parent)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(8)
+        h = hbox(8, self)
         self.spin = _Seconds() if suffix == "s" else _Digits() if digits else QSpinBox()
         self.spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.spin.setRange(low, high)
@@ -244,9 +239,7 @@ class Stepper(QWidget):
 def field(caption: str, widget: QWidget) -> QWidget:
     """A caption over an input."""
     box = QWidget()
-    v = QVBoxLayout(box)
-    v.setContentsMargins(0, 0, 0, 0)
-    v.setSpacing(6)
+    v = vbox(6, box)
     v.addWidget(lbl(caption, "meta"))
     v.addWidget(widget)
     return box
@@ -257,8 +250,7 @@ def adder(hint: str, longest: int, typed, add) -> tuple[QHBoxLayout, QLineEdit, 
     A row to add something with a name and an address: the row, both fields and the button.
     longest: characters in a name. typed() is called at every change, add() by the button.
     """
-    row = QHBoxLayout()
-    row.setSpacing(12)
+    row = hbox(12)
     name, address = QLineEdit(), QLineEdit()
     for edit, words, size in ((name, "Name", 1), (address, hint, 2)):
         edit.setPlaceholderText(words)
@@ -294,9 +286,7 @@ def line(cells, height: int = 50) -> QWidget:
     row = QWidget()
     row.setObjectName("Line")
     row.setFixedHeight(height)
-    h = QHBoxLayout(row)
-    h.setContentsMargins(0, 0, 0, 0)
-    h.setSpacing(14)
+    h = hbox(14, row)
     for text, role, tone, width in cells:
         label: QLabel = lbl(str(text), role, tone, elided=True)
         if width:
@@ -305,6 +295,17 @@ def line(cells, height: int = 50) -> QWidget:
             label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(label, 0 if width else 1)
     return row
+
+
+def two_columns(on: QWidget) -> QGridLayout:
+    """A grid for compact rows, in two columns of the same width."""
+    grid = QGridLayout(on)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(40)
+    grid.setVerticalSpacing(4)
+    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(1, 1)
+    return grid
 
 
 def in_columns(rows: list, columns: int = 2, gap: int = 48) -> QGridLayout:

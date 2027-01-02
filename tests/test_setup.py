@@ -7,20 +7,21 @@ from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLabel, QPushButton
 
-import main
+import first_start
 import theme
 from checkup import checkup
 from lock import PinStore
 from pagebook import PageBook
 from tests.app import make_app
-from ui.dialogs.setup import MOST, GestureField, Offers, SetupDialog
+from ui.dialogs.setup import SetupDialog
+from ui.dialogs.setup_steps import MOST, GestureField, Offers
 
 GESTURES, PLACE, SERVER, PAGES, PHONE, PIN = range(6)
 
 
 @pytest.fixture
 def app(qtbot, tmp_path):
-    with patch.object(main.DashboardApp, '_welcome', lambda _self: None):       # Only when a test asks for it
+    with patch.object(first_start.FirstStart, 'welcome', lambda _self: None):       # Only when a test asks for it
         return make_app(tmp_path)
 
 
@@ -256,7 +257,7 @@ class TestSteps:
     def test_a_pin(self, qapp, offers):
         sheet = at(offers, PIN)
         assert sheet.next.text() == "Done"
-        with patch('ui.dialogs.setup.PinDialog') as pad:
+        with patch('ui.dialogs.setup_steps.PinDialog') as pad:
             pad.return_value.exec.side_effect = lambda: offers.pin.set("1234")
             sheet.step.set.click()
         assert "A PIN is set" in texts(sheet.step) and not sheet.step.set.isVisibleTo(sheet)
@@ -325,7 +326,7 @@ class TestWindow:
             sheet.is_open = self.cut_off
 
         with patch.object(SetupDialog, 'exec', run):
-            app._welcome()
+            app.first_start.welcome()
         return seen[0] if seen else None
 
     def fresh(self, app):
@@ -367,7 +368,7 @@ class TestWindow:
         assert self.opened(app) == GESTURES
 
     def test_choices_show_at_once_and_are_kept(self, app):
-        sheet = app.setup_sheet(PAGES)
+        sheet = app.first_start.sheet(PAGES)
         with patch.object(app.config, 'save') as save:
             sheet.step.switches['markets'].click()
         assert save.called and app.book.number('markets') not in app.stack.order
@@ -375,21 +376,21 @@ class TestWindow:
     def test_again_from_settings(self, app):
         with patch.object(SetupDialog, 'exec', lambda sheet: shown.append(sheet.at)):
             shown = []
-            app.set_up_again()
+            app.first_start.again()
         assert shown == [GESTURES]
 
     def test_a_phone_can_close_it(self, app):
-        sheet = app.setup_sheet(PLACE)
+        sheet = app.first_start.sheet(PLACE)
         sheet.show()
         app.phone.screen.do('close')
         assert not sheet.is_open
 
     def test_a_certificate_starts_the_phone_app(self, app, monkeypatch):
-        app._load = lambda fetch, then=None, failed=None: then(fetch())
+        app.load = lambda fetch, then=None, failed=None: then(fetch())
         app.api_thread = MagicMock(isRunning=lambda: False)
         ran, told = [], []
-        monkeypatch.setattr(main.subprocess, 'run', lambda command, **more: ran.append(command))
-        app.make_certificate(told.append)
+        monkeypatch.setattr(first_start.subprocess, 'run', lambda command, **more: ran.append(command))
+        app.first_start.make_certificate(told.append)
         assert ran[0][0].endswith("make-certs.sh") and told == [True] and app.api_thread.start.called
 
     def test_one_that_fails_is_told(self, app, monkeypatch, caplog):
@@ -398,18 +399,18 @@ class TestWindow:
                 then(fetch())
             except Exception as e:
                 failed(str(e))
-        app._load, told = load, []
+        app.load, told = load, []
         app.api_thread = MagicMock()
-        monkeypatch.setattr(main.subprocess, 'run', MagicMock(side_effect=subprocess.CalledProcessError(1, "x", stderr=b"openssl: no room")))
-        app.make_certificate(told.append)
-        assert told == [False] and not app.api_thread.start.called and "no room" in caplog.text and not app.making_certificate
+        monkeypatch.setattr(first_start.subprocess, 'run', MagicMock(side_effect=subprocess.CalledProcessError(1, "x", stderr=b"openssl: no room")))
+        app.first_start.make_certificate(told.append)
+        assert told == [False] and not app.api_thread.start.called and "no room" in caplog.text and not app.first_start.making_certificate
 
     def test_only_one_is_made_at_a_time(self, app):
         started, told = [], []
-        app._load = lambda fetch, then=None, failed=None: started.append(then)
+        app.load = lambda fetch, then=None, failed=None: started.append(then)
         app.api_thread = MagicMock()
-        app.make_certificate(told.append)
-        app.make_certificate(told.append)
+        app.first_start.make_certificate(told.append)
+        app.first_start.make_certificate(told.append)
         started[0](None)
         assert len(started) == 1 and told == [True, True]
 

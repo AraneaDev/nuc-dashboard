@@ -7,13 +7,15 @@ from datetime import date
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout
+from PyQt6.QtWidgets import QSizePolicy
 
 from calendars import COLORS, coming, day_name, on_day, time_words
 from theme import DIM, LIGHT, MINT, TEXT, px
+from ui.utils import vbox
 
+from .charts import Drawing
 from .draw import alpha, draw_text, text_font
-from .kit import BoardRow, Drawing
+from .kit import BoardRow
 from .news import fit_lines
 
 
@@ -138,6 +140,5 @@ class DayCell(BoardRow):
         self.day = day
         self.lines = _DayLines(day)
         self.lines.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
+        v = vbox(on=self)
         v.addWidget(self.lines)

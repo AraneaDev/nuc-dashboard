@@ -27,7 +27,8 @@ from .process import ProcessDetailDialog
 from .reminders import LaterDialog, ReminderDialog, RemindersDialog
 from .report import ReportDialog
 from .settings import SettingsDialog
-from .setup import Offers, SetupDialog
+from .setup import SetupDialog
+from .setup_steps import Offers
 from .storage import StorageDetailDialog
 from .system import SystemDetailDialog
 from .voice import VoiceDialog

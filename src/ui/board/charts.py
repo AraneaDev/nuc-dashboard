@@ -4,6 +4,7 @@ Painted charts and meters, and Drawing, the base of what keeps a picture of itse
 
 import math
 import re
+from itertools import groupby
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
@@ -185,48 +186,43 @@ class LineChart(Drawing):
         caption_h = fm.height() + 6
         plot = QRectF(0, 8, self.width() - label_w, self.height() - 8 - caption_h)
 
-        # Rules and labels
-        for v, label in zip(steps, labels, strict=True):
-            y = plot.bottom() - v / top_val * plot.height()
+        self._rules(p, plot, [v / top_val for v in steps], labels, label_w)
+        p.setPen(QColor(MUTED))
+        cap_rect = QRectF(plot.left(), plot.bottom() + 6, plot.width(), caption_h)
+        p.drawText(cap_rect, Qt.AlignmentFlag.AlignLeft, self._left_caption)
+        p.drawText(cap_rect, Qt.AlignmentFlag.AlignRight, self._right_caption)
+        if not any(sum(v is not None for v in s) > 1 for s, _, _ in self._series):
+            font.setPixelSize(px(23))
+            p.setFont(font)
+            p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._message)
+            return
+        for values, color, filled in reversed(self._series):       # The first one on top
+            if len(values) > 1:
+                self._line(p, plot, [None if v is None else min(v, top_val) / top_val for v in values], color, filled)
+
+    @staticmethod
+    def _rules(p: QPainter, plot: QRectF, heights: list[float], labels: list[str], label_w: float):
+        for height, label in zip(heights, labels, strict=True):
+            y = plot.bottom() - height * plot.height()
             p.setPen(QPen(alpha(TEXT, 0.12), 1))
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             p.setPen(QColor(MUTED))
             p.drawText(QRectF(plot.right() + 10, y - 14, label_w, 28),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
 
-        p.setPen(QColor(MUTED))
-        cap_rect = QRectF(plot.left(), plot.bottom() + 6, plot.width(), caption_h)
-        p.drawText(cap_rect, Qt.AlignmentFlag.AlignLeft, self._left_caption)
-        p.drawText(cap_rect, Qt.AlignmentFlag.AlignRight, self._right_caption)
-
-        if not any(sum(v is not None for v in s) > 1 for s, _, _ in self._series):
-            font.setPixelSize(px(23))
-            p.setFont(font)
-            p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._message)
-            return
-
-        # Series, drawn back to front so the first series sits on top
-        for values, color, filled in reversed(self._series):
-            if len(values) < 2:
-                continue
-            n = len(values) - 1
-            runs, gap = [], True
-            for i, val in enumerate(values):
-                if val is None:  # The dashboard wasn't recording
-                    gap = True
-                    continue
-                pt = QPointF(plot.left() + i / n * plot.width(),
-                             plot.bottom() - min(val, top_val) / top_val * plot.height())
-                if gap:
-                    runs.append([])
-                runs[-1].append(pt)
-                gap = False
-            if filled:
-                for run in runs:
-                    fill_under(p, run, color, 0.22, plot.top(), plot.bottom())
-            pen = QPen(color, 3, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin)
+    @staticmethod
+    def _line(p: QPainter, plot: QRectF, heights: list[float | None], color: QColor, filled: bool):
+        """One series. None is a time at which the dashboard wasn't recording."""
+        last = len(heights) - 1
+        points = [None if h is None else QPointF(plot.left() + i / last * plot.width(), plot.bottom() - h * plot.height())
+                  for i, h in enumerate(heights)]
+        runs = [list(run) for there, run in groupby(points, lambda point: point is not None) if there]
+        if filled:
             for run in runs:
-                draw_line(p, run, pen)
+                fill_under(p, run, color, 0.22, plot.top(), plot.bottom())
+        pen = QPen(color, 3, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin)
+        for run in runs:
+            draw_line(p, run, pen)
 
 
 class Meter(QWidget):

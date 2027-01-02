@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Lets an AI agent use the dashboard: a tool server (MCP, over stdin and stdout) with a single tool that passes
-commands on to the running dashboard. The dashboard decides what an agent may do; see src/commands.py.
+commands on to the running dashboard. The dashboard decides what an agent may do; see src/commands/ and src/chat.py.
 """
 import json
 import os

@@ -2,22 +2,22 @@
 The sheet on which a person reads the command behind a block of a view before it may run, and takes that back later.
 """
 
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
+from PyQt6.QtWidgets import QLabel
 
 from approved import Approvals, Ask, look_twice
-from pagebook import Refused, time_text
+from pagebook import time_text
+from refusal import Refused
 from ui.base import TouchDialog
 from ui.board.draw import Switch
 from ui.board.kit import code, lbl
-from ui.board.wording import breakable
+from ui.utils import hbox, vbox
+from wording import breakable
 
 WARNING = "Hidden files too. A script kept there can change after your yes."
 
 
 def _text(text: str, role: str, tone: str | None = None) -> QLabel:
-    label = lbl(breakable(text), role, tone)
-    label.setWordWrap(True)
-    return label
+    return lbl(breakable(text), role, tone, wrap=True)
 
 
 class CommandDialog(TouchDialog):
@@ -38,8 +38,7 @@ class CommandDialog(TouchDialog):
             self.body_layout.addWidget(_text(f"{WARNING} {look_twice(ask)}".strip(), "note"))
         if missing:
             self.body_layout.addWidget(_text(missing, "meta", "warn"))
-        row, words = QHBoxLayout(), QVBoxLayout()
-        words.setSpacing(2)
+        row, words = hbox(), vbox(2)
         words.addWidget(lbl("The assistant may read the result", "text"))
         words.addWidget(_text("Its model runs elsewhere, so the result then leaves this machine.", "meta"))
         row.addLayout(words, 1)

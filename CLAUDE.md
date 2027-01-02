@@ -8,7 +8,7 @@ NUC Dashboard is a fullscreen, touch-friendly PyQt6 dashboard for small home ser
 
 ### Target Display
 - **Screen:** 8" touch display
-- **Resolution:** 1280x720. Other screens get the same drawing, scaled (`main.scale_for`), so everything is laid out for this size
+- **Resolution:** 1280x720. Other screens get the same drawing, scaled (`fitting.scale_for`), so everything is laid out for this size
 - **Input:** Touch-primary (no keyboard/mouse expected)
 - UI elements should be touch-friendly: tap targets are 64 px high (`theme.TOUCH`, about 9 mm on this screen)
 
@@ -42,17 +42,26 @@ ruff check .                     # Rules in pyproject.toml (pip install -r requi
 ### Directory Structure
 ```
 src/
-├── main.py              # Entry point and DashboardApp: builds the window, starts the rest, night mode
+├── main.py              # Where the program starts: the log, fonts, and mistakes that may not end it
+├── window.py            # DashboardApp: builds the window, starts the rest, hands out each snapshot, night mode
+├── fitting.py           # The same drawing on a screen of another size
+├── sheets.py            # Sheets (`app.sheets`): opens every sheet, with what it needs
+├── actions.py           # Actions (`app.actions`): what someone does to the server, and how it went
+├── measures.py          # Measures (`app.measures`): histories for the charts, and the speed test
+├── rights.py            # Rights (`app.rights`): what the dashboard may do as root, in the window
+├── first_start.py       # FirstStart (`app.first_start`): the first start, and the certificate for phones
 ├── rotation.py          # Rotation: pages turning by themselves, and a touch that holds one
 ├── phone_link.py        # PhoneLink: does in the window what phones ask
 ├── bridge.py            # RemoteBridge between the window and the phone app, and ApiServerThread, which loads that later
 ├── api_server.py        # PhoneApp: the phone app and its API (FastAPI on 8081)
 ├── phone_state.py       # build_state(): the snapshot a phone (and an agent) gets
-├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own
+├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own; and starting an agent's program
 ├── version.py           # VERSION; what changed is in CHANGELOG.md
 ├── upgrade.py           # Bringing settings along from before 1.0
 ├── checkup.py           # What this machine offers, for the first start and `nucdash checkup`
 ├── files.py             # ~/.nuc-dashboard: kept() and write_private() (0600, swapped in whole)
+├── refusal.py           # Refused: saying no in words for people
+├── pagelist.py          # The built-in pages, and the layouts, widgets and ready-made pages people can choose from
 ├── pagebook.py          # PageBook: the pages by id, their order, time and the main page
 ├── readings.py          # Every figure by a name ("disk /"), from a snapshot; Probes asks programs for the rest
 ├── views.py             # Views: checking a page described in JSON, giving its blocks a place
@@ -65,7 +74,12 @@ src/
 ├── outputs.py           # Outputs: runs those commands, one at a time, and keeps what they said
 ├── orders.py            # Standing orders: the rule, judging it on a snapshot, and what went off
 ├── options.py           # Every setting with its limits, for the command line
-├── commands.py          # Commands: what the dashboard can be told in words, with undo
+├── commands/            # Commands: what the dashboard can be told in words
+│   ├── core.py          # Commands: the table, running one, what needs a yes, buttons on a view
+│   ├── topic.py         # Topic: what the commands about one subject share
+│   ├── changes.py       # Changes: remembering what a command changed, and undo
+│   ├── pages.py, descriptions.py, watching.py    # Pages and groups, views, standing orders
+│   └── assisting.py, settings.py, sound.py, server.py
 ├── control.py           # The sockets: one for the command line, one for AI agents
 ├── agents.py            # Claude, Codex and Antigravity: how each is found, run and kept to our commands
 ├── context.py           # What a page tells an agent when someone asks about it
@@ -77,9 +91,12 @@ src/
 ├── photos.py            # The pictures in ~/.nuc-dashboard/photos
 ├── night.py             # When the screen goes dark (NightWatch)
 ├── screen_remote.py     # ScreenRemote: the phone as a remote control for the screen, and sharing to it
-├── reminders.py         # Reminders: reading times in words, repeating, appointments ahead
+├── reminders.py         # Reminders: keeping them, being due, appointments ahead
+├── moments.py           # Times in words: reading “tomorrow 8:00” and writing it, and when something comes round again
+├── wording.py           # Figures and states in words, for the screen and the phones
 ├── assistant.py         # Assistant: reminders, remarks, the briefing and the dark screen, tied to the window
-├── attention.py         # The rules for what is worth pointing out, and what people don't want to hear
+├── remarks.py           # The rules for what is worth pointing out: each gives a Remark
+├── attention.py         # Attention: which of those show, how often, and what people don't want to hear
 ├── briefing.py          # What the morning briefing says
 ├── causes.py            # What may explain a problem: the file for an agent, the list it may pick from, and reading its answer
 ├── finder.py            # Finder: gathers that, asks at most twice, and keeps what was found
@@ -89,6 +106,8 @@ src/
 ├── cast.py              # CastHub: TVs, Chromecasts and speakers on the network
 ├── device.py            # Device: what the Media page knows of a TV or speaker
 ├── speaker.py           # Speaker: radio and people's own music on this machine's own output, in CastHub's list as `here`
+├── songs.py             # Song, and what a path and a file tell about it
+├── covers.py            # Covers: the pictures of that music, kept small
 ├── music.py             # Library: people's own music, its index and what stands where in it
 ├── voice.py             # Voice: what is said aloud, when, and what is made ahead
 ├── lines.py             # What the voice says in the same words each time
@@ -126,7 +145,6 @@ src/
     ├── gestures.py      # TouchRouter: decides what each drag moves
     ├── pager.py         # Pager: the pages, following the finger
     ├── scrolling.py     # Kinetic: scrolling with a flick
-    ├── sorting.py       # SortGrid: hold and carry to another place
     ├── shade.py         # The shade under the top edge
     ├── chat.py          # ChatPanel: the assistant, on the right half of the screen
     ├── keyboard.py      # Keyboard and number pad
@@ -137,7 +155,7 @@ src/
     ├── alerts.py        # AlertOverlay (toasts, in turn) and Notices (past ones)
     ├── board/           # The ten pages and their parts (see below)
     ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
-    └── templates/       # Phone app: mobile.html, sw.js, manifest.json
+    └── templates/       # Phone app: mobile.html, sw.js, manifest.json; phone/ has the style and the scripts of that page, by subject
 install.sh               # Installs, updates and removes the service; piped from the internet it fetches the program first
 scripts/
 ├── nucdash              # The command line (`scripts/nucdash help`)
@@ -173,43 +191,44 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 6 News | `news.py` | One story at a time over its full-screen photo, 30 s each, with the next three to tap |
 | 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`). Only when opened |
 | 8 AI | `own.py` | What is left of the AI agents' limits, the server and a clock: a page of widgets that can't be changed |
-| 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
+| 9 Calendar | `calendar.py`, painted in `calendar_faces.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
 
-Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagebook.SHEETS` keeps its name for
-`page open controls`, messages and spoken words, so no page or group can be called that. `DashboardApp.show_controls` does what got a yes, after the PIN for power.
+Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagelist.SHEETS` keeps its name for
+`page open controls`, messages and spoken words, so no page or group can be called that. `Sheets.controls` does what got a yes, after the PIN for power.
 
 People can add up to eight pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
-widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
+widgets and layouts are listed in `pagelist.py`. In the pager they come after the built-in ones, whose numbers never
 change. `DashboardApp._place_own_pages` rebuilds them when the page book says something else. A new widget is a `Part` that
 fits every place of every layout (`test_every_widget_in_every_place`); a tap opens what is behind it, holding it swaps it.
-`pagebook.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
+`pagelist.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
 
 - `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
-  `EmptyState`, `text_font`, `draw_text`), `board/controls.py` the signs, `SignButton` and `Tile`; `board/kit.py` adds
-  `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. Use those rather than styling a `QFrame`.
-- `board/wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
+  `EmptyState`, `text_font`, `draw_text`), `board/signs.py` the signs, `board/controls.py` `SignButton` and `Tile`; `board/kit.py` adds
+  `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. System and Network share `board/measured.py`. Use those rather than styling a `QFrame`.
+- `wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
   The phone uses the same ones, so both screens say the same.
 - Inter's figures stand in line, which makes its hyphen as wide as a digit. `lbl()` and `draw_text` set a narrow one while painting
   (`draw.typeset`); `text()` stays as it was. On the phone only figures get `tabular-nums`, for the same reason.
 - `styles.board_theme()` sets the type scale through `QLabel[role=...]`. Reading text is at least 20 px, and pages
   keep a `SIDE` margin. `FAINT` is too dim for reading text.
+- Layouts come from `ui.utils.hbox()` and `vbox()` (the space between, the widget they fill, the edges), text of more lines from `lbl(wrap=True)`.
 - Set button heights through `button()`, not with `min-height` in QSS, which overrides them.
 - Pages have loading, empty and stale states: `EmptyState`, and `stale_note()` when a source hasn't
   answered for a while.
 - Fonts (OFL) are bundled in `src/assets/fonts/` and loaded by `main.load_fonts()`.
 - `status.assess()` turns a DataWorker snapshot into the findings on Home and in the bar.
-- The phone app (`src/ui/templates/mobile.html`) mirrors the tokens in its `:root`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
+- The phone app (`src/ui/templates/`) mirrors the tokens in the `:root` of `phone/style.css`. `mobile.html` puts the parts together on the server, so a phone still gets one page; tests read it with `phone_page()` of `tests/app.py`. Bump `CACHE_NAME` in `sw.js` when its cached assets change.
 
 ### Somebody's own colours and corners
 `look.py` reads `~/.nuc-dashboard/look.json` once, when `theme.py` is imported; a change needs a restart. Seven colours can be chosen and the others follow: `look.FAMILY` lists every colour
 of ours under the one it belongs to, also those that only the phone uses. So never write a colour of ours in another file: take it from `theme.py` (`rgba()` for a stylesheet), and put a new one in `FAMILY`
-(tests check both, also for `mobile.html`, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
+(tests check both, also for the phone's page, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
 until it can be read. A picture lies in `~/.nuc-dashboard` itself, as a drive that is off would hold up the start; `backdrop.artwork` darkens a bright one. Phones get it at `/api/background`, so only paired ones.
 What comes with the dashboard is in `look.BACKGROUNDS`: the usual picture, the only one shared with Aranea Desktop on purpose, and `PAINTED` ones, which `board/scenes.py` draws in the chosen colours and corners.
 They keep dark at the left and where Home has words (`_quiet`), and take less than 0.3 s. The Photos widget shows them until there are photos.
 
 Each corner can be cut, round or square (`look.CORNERS`), one set for all. `draw.cut_path` is the only place that knows the shape: draw anything with corners through it or `plate`, and a line along the top between `lit_part`.
-In `mobile.html` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
+In `phone/style.css` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
 
 ### News
 `logic/news.py` reads 17 feeds (world, tech and AI only) side by side and keeps the 8 best per topic: recent, with
@@ -264,7 +283,7 @@ attributes: `owns_drag = True` (volume bar, arrow ring, keyboard) keeps drags to
 long press. On News only the words open a story, so the photo is free to swipe on.
 
 ### Arranging
-`SortGrid` holds things that can be carried elsewhere: containers, stations, quotes, pages and the figures on Home.
+`SortGrid` (`board/sorting.py`) holds things that can be carried elsewhere: containers, stations, quotes, pages and the figures on Home.
 
 The phone turns through them in the same order (`shown` in its state).
 
@@ -300,14 +319,15 @@ a command said. `Attention.ordered` shows them past the three a day and with rem
 may read the remark is `secret`: no agent may hear that it went off, so anything new that shows remarks or past messages to an agent leaves out what is `secret` (`Notice.order`, `brief['secret']`,
 `sheet.secret`). Agents add orders at once, and need a yes to change, pause or remove one; an undo that touches them is the person's.
 
-A button holds a command out of `commands.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
-the button's own title. `ui/board/__init__.py` doesn't import `view.py`, as `readings` takes its words from that package.
+A button holds a command out of `commands.topic.BUTTONS`. `DashboardApp.press` checks it again, and what acts on the server asks with words from `Commands.question`, never with
+the button's own title.
 
 ### Command line
 `scripts/nucdash` sends words to the running dashboard over `~/.nuc-dashboard/control.sock`, which only this user can
 open. `Commands` runs them on the screen's thread, saves the config and calls `DashboardApp.apply_settings()`, so a
 change shows at once; `undo` takes back only what the command changed. A new setting goes into `options.OPTIONS`, with
-the same limits as on the Settings sheet (a test compares them). Each command has a level (`read`, `change`, `act`).
+the same limits as on the Settings sheet (a test compares them). Each command has a level (`read`, `change`, `act`);
+a new one is a line in `rows()` of its `Topic`, with `True` at the end when an agent needs a yes although the level alone doesn't ask for it.
 Rebooting, the PIN and pairing are left out on purpose. Tests set `NUCDASH_SOCKET`, so they never reach the real one.
 
 ### Assistant
@@ -352,7 +372,7 @@ What is said in the same words each time stands in `lines.py`; `Voice.keep()` ma
 A line there is a tuple of ways to say it; `{name}` is `voice.name`. `answer()` acknowledges what a phone asks: only when it is made already, one in 20 seconds, never for volume or page turns. The model runs in `scripts/speak.py`, in a process with a venv of its own that ends when idle: never add its
 packages to `requirements.txt`. Files are pinned by sum in `voices.py`. Off by default. What the room may not hear stays out: appointments only with
 `voice.appointments` (also through the agent's sentences, `_said_events`), nothing personal over the lock screen. An agent needs a yes for
-`commands.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
+`commands.core.ASKS`: a speech server gets every sentence. Tests never load a model, download or make a sound (`conftest.py`).
 
 ### Talking to it
 `Hearing` turns what a phone sends to `/api/hear` into text with Parakeet, in `scripts/listen.py`, a process with a venv of its own under `~/.nuc-dashboard/hearing`;
@@ -419,14 +439,14 @@ itself. `scripts/nucdash report` runs that file and never the socket. `main.stay
 `permissions.py` has the kinds (`power`, `updates`, `services`, `drives`, `docker`) and the whole commands of each. `PermissionsDialog` gives and takes them with the
 user's password, which goes only to the input of one `sudo -S` and never into a log, an argument, a file or the text of an exception. A fixed script then writes
 `/etc/sudoers.d/nuc-dashboard` and has `visudo` check it. No wildcards, and a name only when `NAME` fits it. Something new that runs as root needs a place in `commands()`, asks
-`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `DashboardApp.allowed(kind)`. The sheet shows every name that goes in: an agent can suggest
+`permissions.allowed()` right before, and runs with `sudo -n`; its button asks `Rights.allowed(kind)`. The sheet shows every name that goes in: an agent can suggest
 what is watched. What is allowed comes from the list of `sudo -n -l`, where the last rule that fits decides: with a command behind it,
 it also says yes to what still asks for a password. Tests never run `sudo`; `scripts/try-permissions.sh` tries the real one in containers, also Ubuntu's own (`sudo-rs`). Away from home needs full sudo.
 
 ### Other people's machines
 Nothing may be taken for granted: `permissions.look`, `network.is_installed`, `DockerManager` (asks again every minute) and `agents.look`
 find out what there is, and the page says what is missing. There is no place until someone chooses one (`external.place_of`); `PlaceDialog` finds it.
-`SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question, which gets everything through `Offers` and never knows the window.
+`SetupDialog` (`dialogs/setup.py`) is the first start: a `Step` per question (`setup_steps.py`), which gets everything through `Offers` and never knows the window.
 What someone chooses counts at once. `ui.setup` is the step they are at, `ui.welcomed` that it is over; a new step fits the sheet in both text sizes. Weather comes in the units of `location.units`: use `wording.wind_text` and `wording.freezing`
 rather than a unit or a number of degrees. Coins go through `logic/coins.py`, never by a fixed name. No name, address or place of our own in the code.
 
@@ -461,8 +481,8 @@ dashboard running.
 - **Side threads in DataWorker (`_aside`):** downloads, the apt check, the agents' usage, websites, calendars, photos and the readings that need a program, so a slow
   answer never holds up the live figures; the loop reads what they found
 - **AsyncActionWorker (QThread):** Does something to the server (reboot, restart a container) and says how it went; start it through
-  `DashboardApp._execute_async_action`
-- **DataLoaderWorker (QThread):** Fetches something (a speed test, logs, a day of history); start it through `DashboardApp._load`,
+  `Actions.do`
+- **DataLoaderWorker (QThread):** Fetches something (a speed test, logs, a day of history); start it through `DashboardApp.load`,
   which also closes that thread's database connection
 
 Never call `terminate()` on a thread: killed while holding Python's lock, it freezes the process. `closeEvent`

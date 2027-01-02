@@ -1,4 +1,5 @@
 """What every test gets: a screen that isn't there, the bundled fonts, and settings of its own."""
+import json
 import os
 import shutil
 import time
@@ -77,3 +78,24 @@ def reset_config(tmp_path, monkeypatch):
     while OPEN:
         put_away(OPEN.pop())
     ConfigManager.reset_instance()
+
+
+@pytest.fixture
+def home(tmp_path):
+    """A folder of its own, and a way to put look.json in it."""
+    import look
+
+    def put(**what):
+        (tmp_path / 'look.json').write_text(json.dumps(what))
+        return look.read(str(tmp_path / 'look.json'))
+    put.folder = tmp_path
+    return put
+
+
+@pytest.fixture
+def app(qapp, tmp_path):
+    """The whole window, without an agent to ask."""
+    from tests.app import make_app
+    window = make_app(tmp_path)
+    window.assistant.errands._agent = lambda: None
+    yield window
