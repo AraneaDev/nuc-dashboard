@@ -273,7 +273,7 @@ class Studio:
     def page(self, name: str, page: str = ""):
         """A picture of a page."""
         if self._wants(name):
-            self.window.rotation.held = True        # As if someone opened it: the bar shows the pages of its group
+            self.window.rotation.hold()        # As if someone opened it: the bar shows the pages of its group
             self.window.stack.setCurrentIndex(self.window.book.number(page or name))
             self.window.update_ui(dict(self.data))
             self._snap(name)
@@ -281,7 +281,7 @@ class Studio:
     def sheet(self, name: str, make, page: str = 'home', ready=lambda _sheet: None):
         """A picture of something that lies over a page. make: gives it; ready: does the rest once it is there."""
         if self._wants(name):
-            self.window.rotation.held = True
+            self.window.rotation.hold()
             self.window.stack.setCurrentIndex(self.window.book.number(page))
             sheet = make()
             sheet.open()
