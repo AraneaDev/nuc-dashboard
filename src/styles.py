@@ -5,6 +5,7 @@ and dialog sheets paint themselves (ui/board/draw.py, ui/board/kit.py).
 
 from theme import (
     BG,
+    BG_DEEP,
     BORDER,
     DIM,
     FAULT,
@@ -22,11 +23,12 @@ from theme import (
     VIOLET_TEXT,
     WARN,
     px,
+    rgba,
 )
 
 # Mint to violet, the light along a lit edge
 EDGE = f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {MINT}, stop:1 {VIOLET})"
-CONTROL = "rgba(59, 255, 158, 0.38)"  # The outline of whatever takes input
+CONTROL = rgba(MINT, 0.38)  # The outline of whatever takes input
 
 
 def board_theme() -> str:
@@ -71,14 +73,14 @@ QLabel[tone="rise"]  {{ color: {MINT}; }}
 /* Dialog sheets paint themselves */
 QFrame#Sheet {{ background: transparent; border: none; }}
 
-QWidget#Line {{ border-bottom: 1px solid rgba(237, 243, 246, 0.12); }}
+QWidget#Line {{ border-bottom: 1px solid {rgba(TEXT, 0.12)}; }}
 
 /* Board rows: separated by hairlines; a pressed row takes the lit selection */
 QFrame#BoardRow {{
-    background: transparent; border: none; border-bottom: 1px solid rgba(237, 243, 246, 0.14);
+    background: transparent; border: none; border-bottom: 1px solid {rgba(TEXT, 0.14)};
 }}
-QFrame[pressed="true"] {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(59, 255, 158, 0.26),
-    stop:1 rgba(59, 255, 158, 0.03)); }}
+QFrame[pressed="true"] {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {rgba(MINT, 0.26)},
+    stop:1 {rgba(MINT, 0.03)}); }}
 
 /* Buttons paint themselves; this sets their type and size */
 QPushButton#BoardButton, QPushButton#Chip {{ background: transparent; border: none; font-size: {px(21)}px; font-weight: 600; }}
@@ -100,12 +102,12 @@ QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {BORDER}; pa
 
 /* ------------------------------------------------------- stock controls */
 QTextEdit, QPlainTextEdit {{
-    background: rgba(5, 13, 10, 0.75); color: {LIGHT}; border: 1px solid {CONTROL};
+    background: {rgba(BG_DEEP, 0.75)}; color: {LIGHT}; border: 1px solid {CONTROL};
     font-family: "{FONT_MONO}"; font-size: {px(19)}px; padding: 10px;
     selection-background-color: {SELECTION}; selection-color: {TEXT};
 }}
 QLineEdit, QSpinBox, QComboBox {{
-    background: rgba(5, 13, 10, 0.75); color: {TEXT}; border: 1px solid {CONTROL};
+    background: {rgba(BG_DEEP, 0.75)}; color: {TEXT}; border: 1px solid {CONTROL};
     padding: 4px 12px; min-height: 54px; font-size: {px(22)}px;
     selection-background-color: {SELECTION}; selection-color: {TEXT};
 }}

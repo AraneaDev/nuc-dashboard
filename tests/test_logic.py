@@ -252,7 +252,7 @@ class TestSystemMonitor(unittest.TestCase):
         self.assertEqual([(p['cpu_percent'], p['memory_percent']) for p in found], [(0, 30), (20, 2), (0, 0)])
         self.assertEqual((found[2]['rss'], found[2]['cmdline_str'], found[1]['cmdline_str']), (0, '', 'busy -v'))
         mock_process.reset_mock()
-        with self._programs(p1=(5, 0, 7), p2=(5, 2, 7), p3=(5, 30, 7)):
+        with self._programs(p1=(5, 0, 9), p2=(5, 2, 9), p3=(5, 30, 9)):       # Others, with the same numbers
             self.assertEqual(len(self.sm.get_detailed_processes(count=1)), 1)
         mock_process.assert_called_once_with(3)
 

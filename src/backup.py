@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import files
+import look
 from options import OPTIONS  # The package cryptography takes long to load, so it waits until it is needed
 from pagebook import Refused
 
@@ -135,6 +136,8 @@ def _shaped(name: str, data: bytes) -> bytes:
             return json.dumps(settings(value)[0], indent=2).encode()
         if name == 'desk.json':
             return json.dumps({'note': str(value['note']), 'timer': {}}).encode()
+        if name == 'look.json':
+            return json.dumps(look.for_backup(value), indent=2).encode()
         if name == 'attention.json':
             return json.dumps({'muted': [m for m in value['muted'] if isinstance(m, str)]}).encode()
         if name == 'memory.json' and _lists_of(str)(value['lines']) or name == 'reminders.json' and _lists_of(dict)(value['reminders']) \
@@ -154,7 +157,7 @@ def _shaped(name: str, data: bytes) -> bytes:
 
 
 OPEN = {'config.json': "settings and pages", 'reminders.json': "reminders", 'desk.json': "the note", 'memory.json': "what the assistant remembers",
-        'attention.json': "what you don't want to hear about"}
+        'attention.json': "what you don't want to hear about", 'look.json': "colours"}
 PAIRS = (('certs/cert.pem', 'certs/key.pem'), ('ca/ca.crt', 'ca/ca.key'), ('tv-cert.pem', 'tv-key.pem'))
 SECRET = {'calendars.json': "calendars", 'devices.json': "paired phones", 'pin.json': "the PIN", 'certs/cert.pem': "the phone app's certificate",
           'certs/key.pem': "", 'ca/ca.crt': "", 'ca/ca.key': "", 'ca/ca.srl': "", 'tv-cert.pem': "the pairing with TVs", 'tv-key.pem': ""}
@@ -230,7 +233,7 @@ def _gather(home: str, names: dict[str, str]) -> tuple[dict[str, bytes], list[st
             found[name] = _shaped(name, data)
         except FileNotFoundError:
             continue
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, Refused) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, Refused) as e:
             logger.warning(f"{name} doesn't go in the backup: {type(e).__name__}")
             if name == 'config.json':       # Without it a backup is none, and it would push out the good ones
                 raise Refused("The settings can't be read, so no backup was made.") from None
@@ -272,6 +275,7 @@ def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home
             hidden[name], contents[name], stripped = data, plain, True
     if not key:
         left_out += [*(SECRET[name] for name in hidden if SECRET.get(name)), *([LOGINS] if stripped else [])]
+    left_out += ["the picture behind the pages"] if look.read(os.path.join(home, 'look.json')).background else []
     photos, more = _photos(home)
     left_out += [f"{more} photos from phones"] if more else []
     about = {'format': FORMAT, 'version': version, 'made': now, 'left_out': left_out, 'sealed': bool(key), 'stripped': stripped}

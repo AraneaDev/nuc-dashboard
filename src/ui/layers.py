@@ -31,7 +31,7 @@ def restack(host: QWidget):
 
 def open_slabs(host: QWidget) -> list:
     """The slabs that are open, the top one of a kind last. One that is sliding out no longer counts."""
-    return [w for w in host.children() if getattr(w, 'is_slab', False) and w.is_open]
+    return [w for w in host.children() if isinstance(w, Slab) and w.is_open]
 
 
 class Slab(QWidget):

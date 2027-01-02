@@ -85,7 +85,7 @@ class TestHub:
 
     def test_volume_stays_in_range_and_shows_at_once(self, hub):
         hub.put(TV)
-        hub.change_volume('tv', -50)
+        hub.set_volume('tv', -20)
         assert hub.devices()[0].volume == 0
         hub._casts['tv'].set_volume.assert_called_once_with(0.0)
 

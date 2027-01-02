@@ -30,6 +30,8 @@ from phone_state import build_live, build_phone
 from photos import LARGEST as LARGEST_PHOTO
 from reminders import LONGEST_TEXT
 from screen_remote import SCREEN_ACTIONS, fits
+from theme import LOOK
+from ui.board.backdrop import background_for_phone
 from ui.board.photo import photo_for_phone
 
 logger = logging.getLogger(__name__)
@@ -72,6 +74,7 @@ class PhoneApp:
         self.app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         self.templates = Jinja2Templates(directory=TEMPLATE_DIR)
         self.app.mount("/assets", StaticFiles(directory=ASSET_DIR), name="assets")
+        self._background = b""          # Made when a phone first asks for it
         self._guard()
         self._pairing_routes()
         self._file_routes()
@@ -171,11 +174,12 @@ class PhoneApp:
         """The app itself, and the certificate to trust."""
         @self.app.get("/", response_class=HTMLResponse)
         async def index(request: Request):
-            return self.templates.TemplateResponse(request, "mobile.html")
+            return HTMLResponse(LOOK.page(self.templates.get_template("mobile.html").render(request=request)))
 
         @self.app.get("/manifest.json")
         async def manifest():
-            return FileResponse(os.path.join(TEMPLATE_DIR, "manifest.json"), media_type="application/manifest+json")
+            with open(os.path.join(TEMPLATE_DIR, "manifest.json"), encoding='utf-8') as f:
+                return Response(LOOK.page(f.read()), media_type="application/manifest+json")
 
         @self.app.get("/sw.js")
         async def service_worker():
@@ -473,6 +477,12 @@ class PhoneApp:
                 return {'heard': text, 'kind': 'failed', 'text': "The dashboard didn't answer in time."}
 
     def _photo_routes(self):
+        @self.app.get("/api/background")
+        def get_background():
+            """Somebody's own background, or the usual one in their colours. Only for paired phones, as it may be a photo of their own."""
+            self._background = self._background or background_for_phone()
+            return Response(self._background, media_type="image/jpeg", headers={'Cache-Control': "private, max-age=31536000, immutable"})
+
         @self.app.get("/api/photos")
         def get_photos():
             photos = self.bridge.photos

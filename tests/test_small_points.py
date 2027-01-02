@@ -280,3 +280,35 @@ class TestGroups:
 def test_the_list_of_orders_still_fits(app):
     keep(app, [5] * 10)
     assert len(OrdersDialog(app, app).rows) == 10
+
+
+class TestTheNetworkAndDocker:
+    """What filled the log without anything being wrong."""
+
+    def test_devices_arent_looked_for_in_the_tunnel(self, monkeypatch):
+        """Each question there came back as a refusal, with a traceback, forty times a night."""
+        import socket
+        from types import SimpleNamespace
+
+        import cast
+        found = {'lo': ["127.0.0.1"], 'eth0': ["192.168.1.10", "fe80::1"], 'nucdash0': ["10.86.53.1"]}
+        monkeypatch.setattr(cast.psutil, 'net_if_addrs', lambda: {
+            name: [SimpleNamespace(family=socket.AF_INET6 if ":" in a else socket.AF_INET, address=a) for a in addresses] for name, addresses in found.items()})
+        assert cast._home_addresses() == ["127.0.0.1", "192.168.1.10"]
+
+    def test_a_container_that_goes_while_docker_answers(self, monkeypatch):
+        """It was an error, and the page lost all others for a moment."""
+        from unittest.mock import MagicMock
+
+        from logic import docker as containers
+        client = MagicMock()
+        client.api.containers.return_value = [{'Id': "a", 'State': "exited", 'Names': ["/a"], 'Image': "a"}]
+        monkeypatch.setattr(containers.docker, 'from_env', lambda: client)
+
+        def answer(all, ignore_removed=False):
+            if not ignore_removed:
+                raise containers.docker.errors.NotFound("gone")
+            return []
+        client.containers.list.side_effect = answer
+        manager = containers.DockerManager()
+        assert manager.get_containers() == [] and manager._seen is not None

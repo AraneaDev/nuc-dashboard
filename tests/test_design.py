@@ -406,6 +406,7 @@ def window(qapp):
     w.notices = Notices(w)
     w.alert_overlay = AlertOverlay(w, w.notices)
     w.stack = MagicMock(order=list(range(len(PAGES))))
+    w.backdrop = QWidget(w)
     w.rotation = Rotation(w.book, w.config, w.stack, lambda: bool(w._night_screen), w)
     w.show()
     return w

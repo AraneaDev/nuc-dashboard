@@ -1424,6 +1424,7 @@ $("#pair-form").addEventListener("submit", async e => {
       pairBox.hidden = true;
       buzz(20); showToast(`This ${IT} is paired`, "done");
       wake();
+      if (getComputedStyle($(".backdrop")).backgroundImage.includes("/api/")) setTimeout(() => location.reload(), 1200);  // Refused until now
     }
   } catch (err) {
     const over = /again\.$/.test(err.message) && pairRequest;

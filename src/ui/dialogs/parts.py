@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from context import LONGEST
-from theme import LIGHT, MINT, TEXT, TOUCH, px
+from theme import LIGHT, MINT, TEXT, TOUCH, px, rgba
 from ui.board.controls import SignButton, repeat, type_of
 from ui.board.draw import alpha, lit
 from ui.board.kit import TouchScroll, button, lbl
@@ -97,8 +97,8 @@ class SideTabs(QWidget):
         h.addSpacing(16)
         line = QWidget()
         line.setFixedWidth(1)
-        line.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(59, 255, 158, 0.40),"
-                           " stop:1 rgba(59, 255, 158, 0.05));")
+        line.setStyleSheet(f"background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {rgba(MINT, 0.40)},"
+                           f" stop:1 {rgba(MINT, 0.05)});")
         h.addWidget(line)
         h.addSpacing(28)
         self._stack = QStackedWidget()
