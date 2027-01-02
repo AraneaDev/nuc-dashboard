@@ -27,7 +27,7 @@ One file decides how the dashboard looks: `~/.nuc-dashboard/look.json`. It isn't
    scripts/nucdash look
    ```
 
-4. Restart the dashboard, on its Controls page or with `systemctl --user restart dashboard.service`.
+4. Restart the dashboard, with **Controls** in the shade or with `systemctl --user restart dashboard.service`.
 
 Phones follow when you open the app again.
 

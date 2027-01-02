@@ -12,7 +12,7 @@ from config import ConfigManager
 from lock import PinStore
 from ui import TouchDialog
 from ui.alerts import AlertOverlay, Notices
-from ui.board import AI, CALENDAR, CONTAINERS, CONTROLS, HOME, LOGS, MARKETS, NETWORK, NEWS, REMOTE, SYSTEM
+from ui.board import AI, CALENDAR, CONTAINERS, HOME, LOGS, MARKETS, NETWORK, NEWS, REMOTE, SYSTEM
 from ui.board.home import USUAL_FIGURES, chosen_figures, short_rate
 from ui.board.nav import BACK, GROUP
 from ui.layers import open_slabs
@@ -109,7 +109,7 @@ class TestPages:
         rail = app.rail
         assert rail.items == [HOME, REMOTE, MARKETS, NEWS, GROUP, CALENDAR]
         self.tap(app, finger, GROUP)
-        assert app.stack.currentIndex() == SYSTEM and rail.items == [BACK, SYSTEM, CONTROLS, CONTAINERS, NETWORK, LOGS, AI]
+        assert app.stack.currentIndex() == SYSTEM and rail.items == [BACK, SYSTEM, CONTAINERS, NETWORK, LOGS, AI]
         self.tap(app, finger, LOGS)
         assert app.stack.currentIndex() == LOGS
         self.tap(app, finger, BACK)             # Only the bar changes
@@ -124,7 +124,7 @@ class TestPages:
     def test_swiping_goes_in_and_out_of_server(self, app, finger):
         app.open_page(NEWS)
         settle(app)
-        for page in (SYSTEM, CONTROLS, CONTAINERS, NETWORK, LOGS, AI, CALENDAR):
+        for page in (SYSTEM, CONTAINERS, NETWORK, LOGS, AI, CALENDAR):
             finger.down(800, 300).to(400, 300, steps=4).up()
             settle(app)
             assert app.stack.currentIndex() == page and (BACK in app.rail.items) == (page != CALENDAR)
@@ -145,7 +145,7 @@ class TestPages:
         self.tap(app, finger, BACK)
         finger.down(800, 300).to(400, 300, steps=4).up()
         settle(app)
-        assert app.stack.currentIndex() == CONTROLS and rail.items[0] == BACK
+        assert app.stack.currentIndex() == CONTAINERS and rail.items[0] == BACK
 
     def test_trouble_under_server_shows_on_its_name(self, app):
         app.update_ui(snapshot(cpu=99))
@@ -189,7 +189,7 @@ class TestPages:
         assert app.rail.items == [HOME, REMOTE, MARKETS, NEWS, GROUP, CALENDAR]
 
     def test_one_page_left_keeps_its_own_name(self, app):
-        for page in ('system', 'controls', 'containers', 'network', 'logs'):
+        for page in ('system', 'containers', 'network', 'logs'):
             app.commands.run(['page', 'hide', page])
         assert app.rail.items == [HOME, REMOTE, MARKETS, NEWS, AI, CALENDAR]
 
@@ -555,7 +555,7 @@ class TestOrder:
         for page in ('remote', 'markets'):
             app.book.set_hidden(page, True)
         app._keep_pages()
-        assert app.stack.order == [HOME, NEWS, SYSTEM, CONTROLS, CONTAINERS, 4, LOGS, AI, CALENDAR]
+        assert app.stack.order == [HOME, NEWS, SYSTEM, CONTAINERS, 4, LOGS, AI, CALENDAR]
         finger.down(600, 300).to(300, 300, steps=4).up()
         settle(app)
         assert app.stack.currentIndex() == NEWS
@@ -672,28 +672,6 @@ class TestLock:
         QTest.qWait(300)
         finger.tap(*middle(app, app.alert_overlay))
         assert not app.alert_overlay.showing and app.lock_screen.is_open
-
-    def test_controls_ask_first(self, app, finger, monkeypatch):
-        asked, app.restart_app = [], MagicMock()
-        monkeypatch.setattr('ui.dialogs.confirm.ask', lambda title, *_: asked.append(title))
-        app.stack.slide_to(CONTROLS)
-        settle(app)
-        for key in ('update', 'docker', 'restart', 'reboot', 'shutdown'):
-            finger.tap(*middle(app, app.controls_page.tiles[key]))
-        assert len(asked) == 5 and asked[2] == "Restart the dashboard?"
-        assert app.controls_page.state.text() == "3 updates waiting"
-        app.restart_app.assert_not_called()
-
-    def test_power_asks_for_the_pin(self, app):
-        app.pin.set("1234")
-        app.sys_control.reboot.reset_mock()
-        app._execute_async_action = MagicMock()
-        QTimer.singleShot(100, lambda: open_slabs(app)[-1].reject())
-        app.controls_page.reboot_requested.emit()
-        app._execute_async_action.assert_not_called()
-        QTimer.singleShot(100, lambda: open_slabs(app)[-1].pad.typed.emit("1234"))
-        app.controls_page.reboot_requested.emit()
-        app._execute_async_action.assert_called_once()
 
 
 class TestPairing:

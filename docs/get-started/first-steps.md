@@ -24,13 +24,19 @@ Close it halfway and it goes on there at the next start. Close it again at the s
 | Hold something and carry it | It gets another place: containers, stations, quotes, and the pages and figures in **Arrange** |
 | Tap with two fingers | [The assistant](../use/assistant.md) opens |
 
-With a keyboard: P opens Settings, S the power menu, Esc closes a sheet and Q quits.
+With a keyboard: P opens Settings, S the controls, Esc closes a sheet and Q quits.
 
 ## The shade
 
 ![The shade: tiles for dark, staying on a page, large text, lock, arrange and settings, with past messages beside them](../images/shade.webp)
 
 **Stay on page** stops the pages from turning. **Messages** keeps the alerts you missed.
+
+**Controls** shows how many updates wait, and what you can do to the machine:
+
+![Controls: how many updates wait, and seven tiles for updates, restarts and power](../images/controls.webp)
+
+Each of them asks first. Rebooting and shutting down also ask for your PIN if you set one.
 
 ## After that
 

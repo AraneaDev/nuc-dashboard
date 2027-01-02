@@ -13,7 +13,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 
 from music import folded
-from pagebook import Refused
+from pagebook import SHEETS, Refused
 from reminders import DAYS, read_when
 
 ONES = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
@@ -229,7 +229,7 @@ def _page(text: str, pages: dict) -> list[str] | None:
         return None
     name = folded(asked[1])
     for page, names in PAGES.items():
-        if page in pages.values() and name in names.split("|") and name not in pages:
+        if (page in pages.values() or page in SHEETS) and name in names.split("|") and name not in pages:
             return ['page', 'open', page]
     return ['page', 'open', pages[name]] if name in pages else None
 

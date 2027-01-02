@@ -61,7 +61,7 @@ from night import NightWatch
 from options import value_of
 from orders import HIDDEN, Order, Orders
 from orders import read as read_orders
-from pagebook import PageBook, Refused
+from pagebook import SHEETS, PageBook, Refused
 from phone_link import PhoneLink
 from phone_state import build_state
 from photos import Photos
@@ -81,7 +81,6 @@ from ui.board import (
     Backdrop,
     CalendarPage,
     ContainersPage,
-    ControlsPage,
     HomePage,
     LogsPage,
     MarketsPage,
@@ -108,6 +107,7 @@ from ui.dialogs import (
     CalendarDialog,
     CalendarsDialog,
     CommandDialog,
+    ControlsDialog,
     CryptoDetailDialog,
     DayDialog,
     FolderDialog,
@@ -130,7 +130,6 @@ from ui.dialogs import (
     SitesDialog,
     StationDialog,
     StorageDetailDialog,
-    SystemControlDialog,
     SystemDetailDialog,
     TimerDialog,
     UsageDialog,
@@ -357,6 +356,7 @@ class DashboardApp(QMainWindow):
         self.home_page.figures_moved.connect(lambda keys: self._keep('figures', keys))
         self.home_page.figures_wanted.connect(lambda: self.show_arrange(tab=1))
         self.home_page.navigate.connect(self.open_page)
+        self.home_page.controls_wanted.connect(self.show_controls)
         self.home_page.weather_requested.connect(self.show_weather_detail)
         self.home_page.place_wanted.connect(self.choose_place)
 
@@ -406,15 +406,6 @@ class DashboardApp(QMainWindow):
         self.logs_page = LogsPage()
         self.logs_page.entry_requested.connect(lambda title, text: LogDialog(title, text, self).exec())
 
-        self.controls_page = ControlsPage()
-        self.controls_page.allowed = self.allowed
-        self.controls_page.restart_docker_requested.connect(self.restart_docker)
-        self.controls_page.update_requested.connect(self.start_system_update)
-        self.controls_page.settings_requested.connect(self.show_settings)
-        self.controls_page.restart_app_requested.connect(self.restart_app)
-        self.controls_page.reboot_requested.connect(lambda: self.pin_given() and self.reboot())
-        self.controls_page.shutdown_requested.connect(lambda: self.pin_given() and self.shut_down())
-
         self.ai_page = OwnPage(self.book.pages['ai'], self.thresholds, fixed=True)
         self.ai_page.wanted.connect(self._open_from_widget)
 
@@ -426,7 +417,6 @@ class DashboardApp(QMainWindow):
         self.pages = [
             self.home_page, self.remote_page, self.system_page, self.containers_page, self.network_page,
             self.markets_page, self.news_page, self.logs_page, self.ai_page, self.calendar_page,
-            self.controls_page,
         ]
         for page in self.pages:
             self.stack.addWidget(page)
@@ -450,7 +440,7 @@ class DashboardApp(QMainWindow):
         self.shade.chat_wanted.connect(lambda: self.chat_panel.ask(False))
         self.shade.mute_wanted.connect(lambda: self.keep_voice('muted', not value_of(self.config, 'voice.muted')))
         self.shade.reminders_wanted.connect(lambda: self.assistant.open_reminders())
-        self.shade.power_wanted.connect(self.show_system_menu)
+        self.shade.controls_wanted.connect(self.show_controls)
         self.shade.can_ask = lambda: self.assistant.errands.possible
         self.shade.why_wanted.connect(lambda notice: self.assistant.open_notice(notice))
         self.notices.changed.connect(lambda: self.rail.set_unread(self.notices.unread))
@@ -809,8 +799,11 @@ class DashboardApp(QMainWindow):
 
     # -------------------------------------------------------- for the command line
     def show_page(self, page: str):
-        """By its id."""
-        self.open_page(self.book.number(page))
+        """By its id, or the sheet that goes by one."""
+        if page in SHEETS:
+            self.show_controls()
+        else:
+            self.open_page(self.book.number(page))
 
     def remote_state(self) -> dict:
         """What a phone would get now."""
@@ -1007,12 +1000,16 @@ class DashboardApp(QMainWindow):
             self.voice.say(lines.UPDATED if worked else lines.NOT_UPDATED, 'updates')
         self._execute_async_action(self.sys_control.update_system, "Installing system updates…", ended=ended)
 
-    def show_system_menu(self):
-        """The power sheet."""
-        dialog = SystemControlDialog(self.sys_control, self)
-        dialog.restart_app.connect(self.restart_app)
-        dialog.quit_app.connect(self.close)
-        dialog.exec()
+    def show_controls(self):
+        """The Controls sheet, and then what someone said yes to. Not twice, and not behind the lock."""
+        if self.lock_screen.is_open or any(isinstance(s, ControlsDialog) for s in open_slabs(self)):
+            return
+        sheet = ControlsDialog((self._last_data or {}).get('updates'), self, self.rights and self.rights.may, self.allowed)
+        sheet.exec()
+        if sheet.wanted is None or sheet.wanted in ('reboot', 'shutdown') and not self.pin_given():
+            return
+        {'update': self.start_system_update, 'docker': self.restart_docker, 'network': self.restart_networking, 'restart': self.restart_app,
+         'quit': self.close, 'reboot': self.reboot, 'shutdown': self.shut_down}[sheet.wanted]()
 
     def show_news_detail(self, article_data):
         """The story, to read."""
@@ -1081,7 +1078,6 @@ class DashboardApp(QMainWindow):
 
     def _got_rights(self, state: permissions.State):
         self.rights = state
-        self.controls_page.show_rights(state.may)
 
     def allowed(self, kind: str, command: str = "") -> bool:
         """Whether this may be done; see State.may. Opens the sheet to allow it when it may not. Until it was looked up, trying is fine."""
@@ -1228,7 +1224,7 @@ class DashboardApp(QMainWindow):
         if event.key() == Qt.Key.Key_Q:
             self.close()
         elif event.key() == Qt.Key.Key_S:
-            self.show_system_menu()
+            self.show_controls()
         elif event.key() == Qt.Key.Key_P:
             self.show_settings()
         super().keyPressEvent(event)
@@ -1473,6 +1469,10 @@ class DashboardApp(QMainWindow):
     def restart_docker(self):
         """All containers stop for a moment."""
         self._execute_async_action(self.net_mon.restart_service, "Restarting Docker…", 'docker', done="Docker restarted")
+
+    def restart_networking(self):
+        """Connections drop for a few seconds."""
+        self._execute_async_action(self.sys_control.restart_networking, "Restarting networking…")
 
     def reboot(self):
         """At once: whoever calls this asked for confirmation and the PIN."""

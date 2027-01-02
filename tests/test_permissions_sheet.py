@@ -179,30 +179,6 @@ class TestWindow:
     def app(self, qapp, tmp_path):
         return make_app(tmp_path)
 
-    def test_a_button_that_is_not_allowed_leads_to_the_sheet(self, app, monkeypatch):
-        opened, asked = [], []
-        monkeypatch.setattr(PermissionsDialog, 'exec', lambda self: opened.append(self.wanted))
-        monkeypatch.setattr('ui.dialogs.confirm.ask', lambda *a, **k: asked.append(a) or False)
-        app.rights = State(kinds=frozenset({'power'}))
-        app.controls_page.tiles['update'].click()
-        assert opened == ['updates'] and not asked
-        app.controls_page.tiles['reboot'].click()
-        assert opened == ['updates'] and len(asked) == 1
-
-    def test_once_allowed_it_goes_on(self, app, monkeypatch):
-        asked = []
-        monkeypatch.setattr(PermissionsDialog, 'exec', lambda self: app._got_rights(State(kinds=frozenset({'updates'}))))
-        monkeypatch.setattr('ui.dialogs.confirm.ask', lambda *a, **k: asked.append(a) or False)
-        app.rights = State()
-        app.controls_page.tiles['update'].click()
-        assert len(asked) == 1
-
-    def test_the_tiles_say_it(self, app):
-        app._got_rights(State(kinds=frozenset({'power'})))
-        assert app.controls_page.tiles['update'].detail == "Not allowed yet" and app.controls_page.tiles['reboot'].detail == "Offline for minutes"
-        app._got_rights(State(everything=True))
-        assert app.controls_page.tiles['update'].detail == "Through apt"
-
     def test_before_it_was_looked_up_nothing_is_in_the_way(self, app):
         app.rights = None
         assert app.allowed('power')

@@ -60,7 +60,7 @@ class ScreenRemote(QObject):
             'calendar': self._open_calendar,
             'connections': lambda: app.show_network_info_detail(app.network_page.shown),
             'reminders': app.assistant.open_reminders, 'timer': lambda: app._open_from_widget('timer', None),
-            'briefing': app.assistant.open_briefing,
+            'briefing': app.assistant.open_briefing, 'controls': app.show_controls,
         }
 
     def _open_calendar(self):

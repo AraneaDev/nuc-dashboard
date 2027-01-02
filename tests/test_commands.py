@@ -35,13 +35,9 @@ class TestPageBook:
         ui('ui', 'hidden', value=["Markets", "Home"])
         ui('ui', 'main', value="gone")
         ui('ui', 'times', value={'news': "x", 'system': -4, 'logs': True, 'markets': 1})
-        assert book.order == ['home', 'news', 'remote', 'markets', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'calendar']
+        assert book.order == ['home', 'news', 'remote', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
         assert book.hidden == ['markets'] and book.main == 'home'
         assert [book.seconds(p) for p in ('news', 'system', 'logs', 'markets')] == [600, 60, 0, 10]
-
-    def test_controls_come_after_system_in_an_order_from_before(self, book):
-        book._config.set_nested('ui', 'pages', value=['home', 'calendar', 'system', 'news', 'containers', 'network', 'markets', 'ai', 'logs'])
-        assert book.order == ['home', 'calendar', 'news', 'markets', 'system', 'controls', 'containers', 'network', 'ai', 'logs', 'remote']
 
     def test_media_was_called_remote(self, book):
         book._config.set_nested('ui', 'pages', value=["Home", "Remote", "News"])
@@ -73,23 +69,23 @@ class TestPageBook:
             book.set_time('remote', 0)
 
     def test_pages_under_server_stand_together(self, book):
-        assert book.order == ['home', 'remote', 'markets', 'news', 'system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar']
+        assert book.order == ['home', 'remote', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'ai', 'calendar']
         book.move('logs', 2)        # One of them only moves among them
-        assert book.order == ['home', 'remote', 'markets', 'news', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'calendar']
-        book.move('system', 11)
-        assert book.order[4:] == ['logs', 'controls', 'containers', 'network', 'ai', 'system', 'calendar']
+        assert book.order == ['home', 'remote', 'markets', 'news', 'logs', 'system', 'containers', 'network', 'ai', 'calendar']
+        book.move('system', 10)
+        assert book.order[4:] == ['logs', 'containers', 'network', 'ai', 'system', 'calendar']
         book.move('server', 2)      # All of them
-        assert book.order[:8] == ['home', 'logs', 'controls', 'containers', 'network', 'ai', 'system', 'remote']
-        for place in (2, 4, 6, 7, 11):
+        assert book.order[:7] == ['home', 'logs', 'containers', 'network', 'ai', 'system', 'remote']
+        for place in (2, 4, 6, 7, 10):
             book.move('news', place)
             inside = [book.order.index(p) for p in book.groups[0].pages]
-            assert max(inside) - min(inside) == 5 and book.order[0] == 'home', place
+            assert max(inside) - min(inside) == 4 and book.order[0] == 'home', place
 
     def test_in_and_out_of_server(self, book):
         book.set_group('ai', None)
-        assert book.order[4:] == ['system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.groups[0].pages
+        assert book.order[4:] == ['system', 'containers', 'network', 'logs', 'ai', 'calendar'] and 'ai' not in book.groups[0].pages
         book.set_group('remote', 'server')
-        assert book.order == ['home', 'markets', 'news', 'system', 'controls', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
+        assert book.order == ['home', 'markets', 'news', 'system', 'containers', 'network', 'logs', 'remote', 'ai', 'calendar']
         with pytest.raises(Refused):
             book.set_group('home', 'server')
         for page in list(book.groups[0].pages):
@@ -186,7 +182,7 @@ class TestOptions:
 class TestGroups:
     def test_server_is_the_only_one_until_someone_changes_that(self, book):
         assert [(g.id, g.name, g.pages) for g in book.groups] == [
-            ('server', "Server", ('system', 'controls', 'containers', 'network', 'logs', 'ai'))]
+            ('server', "Server", ('system', 'containers', 'network', 'logs', 'ai'))]
         book._config.set_nested('ui', 'server', value=['logs', 'news'])       # A choice from before
         assert set(book.groups[0].pages) == {'logs', 'news'}
         assert book._config.get_nested('ui', 'groups') is None                # Looking changes nothing
@@ -198,7 +194,7 @@ class TestGroups:
         home = book.add_group("Home lab", ['news', 'containers', 'calendar'])
         assert book.group_of('containers').id == home and 'containers' not in book.find_group("server").pages
         for page in ('markets', 'remote'):
-            for place in range(2, 12):
+            for place in range(2, 11):
                 book.move(page, place)
                 for group in book.groups:
                     at = [book.order.index(p) for p in group.pages]
@@ -210,7 +206,7 @@ class TestGroups:
         book.move("Reading", 2)
         assert book.order[1:3] == ['news', 'calendar']
         book.move('server', 2)
-        assert book.order[1] == 'system' and book.order[7:9] == ['news', 'calendar']
+        assert book.order[1] == 'system' and book.order[6:8] == ['news', 'calendar']
 
     def test_names(self, book):
         reading = book.add_group("Reading")
@@ -273,32 +269,33 @@ class TestGroups:
         assert book.find_group("Reading").pages == ('news', 'markets')
 
     def test_the_bar_has_room_for_fifteen(self, book):
-        for i in range(4):
+        for i in range(5):
             book.add(f"Own {i}", 'one')
         for page in list(book.groups[0].pages):
             book.set_group(page, None)                       # 15 names in the bar itself
         with pytest.raises(Refused, match="group"):
-            book.add("Fifth", 'one')
+            book.add("Sixth", 'one')
         book.add_group("Mine", ['own-0', 'own-1'])
-        book.add("Fifth", 'one')
+        book.add("Sixth", 'one')
         with pytest.raises(Refused):
             book.set_group('own-0', None)
 
     def test_an_empty_group_is_no_way_past_the_limit(self, book):
         for page in list(book.groups[0].pages):
             book.set_group(page, None)
-        for i in range(4):
+        for i in range(5):
             book.add(f"Own {i}", 'one')                      # 15 names, and Server is empty
         with pytest.raises(Refused, match="bar"):
             book.add_view("NAS", [], "Server")
-        assert len(book.own) == 4
+        assert len(book.own) == 5
 
     def test_removing_a_group_that_doesnt_fit_the_bar(self, book):
         for i in range(8):
             book.add(f"Own {i}", 'one')
             book.set_group(f'own-{i}', 'server')
-        with pytest.raises(Refused, match="bar"):            # 14 in Server, 5 beside it
+        with pytest.raises(Refused, match="bar"):            # 13 in Server, 5 beside it
             book.remove_group('server')
+        book.set_group('calendar', 'server')                 # And now as many as fit
         with pytest.raises(Refused):
             book.set_group('news', 'server')
 
@@ -334,11 +331,11 @@ class TestCommands:
         tell("page hide markets")
         tell("page time news 5m")
         assert app.stack.order == [app.book.number(p) for p in
-                                   ('home', 'news', 'remote', 'system', 'controls', 'containers', 'network', 'logs', 'ai', 'calendar')]
+                                   ('home', 'news', 'remote', 'system', 'containers', 'network', 'logs', 'ai', 'calendar')]
         assert json.load(open(app.config._config_path))['ui']['times'] == {'news': 300}
         tell("page move logs before system")
         tell("page move remote after logs")
-        assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'controls', 'containers', 'network', 'ai', 'remote', 'calendar']
+        assert app.book.order == ['home', 'news', 'markets', 'logs', 'system', 'containers', 'network', 'ai', 'remote', 'calendar']
         tell("page open markets")
         turned(app)
         assert app.stack.currentIndex() == app.book.number('markets') and app.rotation.held

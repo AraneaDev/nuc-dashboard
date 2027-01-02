@@ -350,6 +350,7 @@ class Studio:
             BriefingDialog,
             CommandDialog,
             ContainerDialog,
+            ControlsDialog,
             NewsDetailDialog,
             PermissionsDialog,
             ProcessDetailDialog,
@@ -360,7 +361,7 @@ class Studio:
             WeatherDetailDialog,
         )
         window = self.window
-        for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai', 'controls'):
+        for name in ('home', 'system', 'containers', 'network', 'markets', 'news', 'logs', 'calendar', 'remote', 'ai'):
             self.page(name)
         self.own_music()
         window.commands.run(['page', 'add', "Kitchen", 'quarters', 'clock', 'weather', 'note', 'sites'])
@@ -397,6 +398,7 @@ class Studio:
         for name, make, *more in (
                 ('welcome', lambda: tried(window.setup_sheet())),
                 ('briefing', lambda: BriefingDialog(brief, "A quiet day. Dinner is the only thing left tonight, and it stays dry.", window)),
+                ('controls', lambda: ControlsDialog(self.data['updates'], window)),
                 ('container', lambda: ContainerDialog(self.data['containers'][0], window), 'containers'),
                 ('weather', lambda: WeatherDetailDialog(self.data['weather'], window)),
                 ('reminders', lambda: RemindersDialog(window.reminders, window)),

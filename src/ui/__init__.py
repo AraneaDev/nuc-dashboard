@@ -18,7 +18,6 @@ from .dialogs import (
     ProcessDetailDialog,
     SettingsDialog,
     StorageDetailDialog,
-    SystemControlDialog,
     SystemDetailDialog,
     WeatherDetailDialog,
 )
@@ -27,5 +26,5 @@ from .gestures import TouchRouter
 __all__ = [
     'AlertOverlay', 'ArrangeDialog', 'ConfirmDialog', 'ContainerDialog', 'CryptoDetailDialog', 'LogDialog',
     'NetworkInfoDetailDialog', 'NewsDetailDialog', 'Notices', 'PairingDialog', 'PermissionsDialog', 'ProcessDetailDialog', 'SettingsDialog',
-    'StorageDetailDialog', 'SystemControlDialog', 'SystemDetailDialog', 'TouchDialog', 'TouchRouter', 'WeatherDetailDialog',
+    'StorageDetailDialog', 'SystemDetailDialog', 'TouchDialog', 'TouchRouter', 'WeatherDetailDialog',
 ]

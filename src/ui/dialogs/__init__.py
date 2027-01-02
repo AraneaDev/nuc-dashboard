@@ -11,6 +11,7 @@ from .calendar import CalendarDialog, CalendarsDialog, DayDialog
 from .command import CommandDialog
 from .confirm import ConfirmDialog
 from .container import ContainerDialog, LogDialog
+from .controls import ControlsDialog
 from .crypto import CryptoDetailDialog
 from .desk import NoteDialog, SitesDialog, TimerDialog
 from .find import PlaceDialog, StationDialog
@@ -28,7 +29,7 @@ from .report import ReportDialog
 from .settings import SettingsDialog
 from .setup import Offers, SetupDialog
 from .storage import StorageDetailDialog
-from .system import SystemControlDialog, SystemDetailDialog
+from .system import SystemDetailDialog
 from .voice import VoiceDialog
 from .weather import WeatherDetailDialog
 
@@ -45,6 +46,7 @@ __all__ = [
     'CommandDialog',
     'ConfirmDialog',
     'ContainerDialog',
+    'ControlsDialog',
     'CryptoDetailDialog',
     'DayDialog',
     'FolderDialog',
@@ -77,7 +79,6 @@ __all__ = [
     'SitesDialog',
     'StationDialog',
     'StorageDetailDialog',
-    'SystemControlDialog',
     'SystemDetailDialog',
     'TimerDialog',
     'UsageDialog',

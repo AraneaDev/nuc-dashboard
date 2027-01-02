@@ -32,15 +32,15 @@ from .kit import (
     weather_text,
     wind_text,
 )
-from .status import CONTAINERS, CONTROLS, NETWORK, SYSTEM, assess, verdict
+from .status import CONTAINERS, NETWORK, SYSTEM, assess, verdict
 
-# The figures you can have along the bottom, and the page each one opens
+# The figures you can have along the bottom, and the page each one opens; None for the Controls sheet
 Choice = namedtuple('Choice', "name page")
 FIGURES = {
     'cpu': Choice("Processor", SYSTEM), 'ram': Choice("Memory", SYSTEM), 'disk': Choice("Disk", SYSTEM),
     'containers': Choice("Containers", CONTAINERS), 'heat': Choice("Temperature", SYSTEM),
     'down': Choice("Download", NETWORK), 'up': Choice("Upload", NETWORK),
-    'connections': Choice("Connections", NETWORK), 'updates': Choice("Updates", CONTROLS),
+    'connections': Choice("Connections", NETWORK), 'updates': Choice("Updates", None),
 }
 USUAL_FIGURES = ['cpu', 'ram', 'disk', 'containers']
 SHOWN_FIGURES = len(USUAL_FIGURES)
@@ -121,6 +121,7 @@ class HomePage(QWidget):
     """The clock, the weather, the verdict and four figures of someone's choice."""
 
     navigate = pyqtSignal(int)              # The number of a page
+    controls_wanted = pyqtSignal()          # Someone tapped the updates
     weather_requested = pyqtSignal(dict)    # The forecast
     place_wanted = pyqtSignal()             # Nobody said yet where the weather is for
     remark_wanted = pyqtSignal()            # Someone tapped what the dashboard points out
@@ -236,7 +237,7 @@ class HomePage(QWidget):
             figure = self.figures[key] = Figure(name)
             figure.setParent(self)
             figure.hide()
-            figure.clicked.connect(lambda p=page: self.navigate.emit(p))
+            figure.clicked.connect(lambda p=page: self.controls_wanted.emit() if p is None else self.navigate.emit(p))
             setattr(self, key, figure)
         self.figure_row = SortGrid(SHOWN_FIGURES, 98, cell_width=148)
         self.figure_row.reordered.connect(self._figures_moved)

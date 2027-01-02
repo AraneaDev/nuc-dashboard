@@ -560,7 +560,7 @@ $("#askbar").addEventListener("click", () => { about = view === "screen"; show("
 $("#more").addEventListener("click", () => moreSheet());
 
 // ------------------------------------------------------------- the screen
-const PAGE_SIGNS = { home: "home", remote: "media", system: "screen", containers: "box", network: "share", markets: "turning", news: "note", logs: "note", ai: "chat", calendar: "calendar", controls: "sliders" };
+const PAGE_SIGNS = { home: "home", remote: "media", system: "screen", containers: "box", network: "share", markets: "turning", news: "note", logs: "note", ai: "chat", calendar: "calendar" };
 let expected = null;        // { page, until }: what the dashboard will show in a moment, so nothing waits for it
 const nameOf = id => state.pages[state.page_ids.indexOf(id)] || id;
 const real = () => state.screen?.page;
@@ -598,7 +598,7 @@ function pane(id) {
   if (id === "network") { const t = s.speedtest || {}; return big(nameOf(id), t.down != null ? `Last test ${t.down} down, ${t.up} up` : "No speed test yet"); }
   if (id === "calendar") { const d = s.calendar?.days.find(x => x.events.length), e = d?.events[0]; return big(nameOf(id), e ? `${d.name === "Today" ? "" : `${d.name}, `}${e.time} ${e.title}` : s.calendar?.calendars.length ? "Nothing coming up" : "No calendar yet"); }
   if (id === "ai") { const low = (s.usage || []).flatMap(u => u.limits.map(x => ({ ...x, who: u.name }))).sort((a, b) => a.left - b.left)[0]; return big(nameOf(id), low ? `${low.who}, ${low.name.toLowerCase()}: ${low.text}` : ""); }
-  return big(nameOf(id), id === "controls" ? sys.updates : "");
+  return big(nameOf(id), "");
 }
 const track = $("#track");
 let dragging = null, sliding = false;
@@ -672,14 +672,13 @@ const PARTS = {
   home: () => `<div class="row-of">${doing("open", "forecast", "sun", "Forecast")}${state.calendar?.calendars.length ? doing("open", "calendar", "calendar", "Calendar") : `<button class="btn cut" data-more="calendars">${signed("calendar", "Calendar")}</button>`}</div><div class="row-of">${doing("open", "briefing", "note", "Briefing")}${doing("open", "reminders", "bell", "Reminders")}</div>`,
   news: (s, at) => { const link = safeUrl(at.story?.link);
     return `<div class="row-of">${doing("story", -1, "up", "Story back")}${doing("story", 1, "down", "Next story")}</div><div class="row-of">${doing("read", null, "screen", "Read there")}${link ? `<a class="btn cut" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${signed("note", "Read here")}</a>` : ""}</div>`; },
-  system: (s, at) => seg("range", RANGES, at.range) + `<div class="row-of">${doing("open", "processes", "", "Programs")}${doing("open", "storage", "", "Disks")}${doing("open", "system", "", "Details")}</div>`,
+  system: (s, at) => seg("range", RANGES, at.range) + `<div class="row-of">${doing("open", "processes", "", "Programs")}${doing("open", "storage", "", "Disks")}${doing("open", "system", "", "Details")}</div><div class="row-of">${doing("open", "controls", "more", "Controls")}</div>`,
   network: (s, at) => { const t = s.speedtest || {};
     return seg("range", RANGES, at.range) + `<div class="row-of"><button class="btn cut" data-speed ${t.running ? "disabled" : ""}>${t.running ? "Testing, about 30 s…" : "Speed test"}</button>${doing("open", "connections", "", "Connections")}</div>${
       t.failed ? `<p class="meta tone-warn">The speed test failed. Try again.</p>` : t.down != null ? `<p class="meta">${t.down} Mbps down, ${t.up} up, ${t.ping} ms. ${esc(t.when_text || "")}</p>` : ""}`; },
   markets: (s, at) => `<div class="list cols">${(s.quotes || []).map(q => `<button class="item" data-do="quote" data-value="${esc(JSON.stringify(q.key))}" aria-pressed="${q.key === at.quote}"><span class="dot ${q.key === at.quote ? "rise" : ""}"></span><span class="grow title">${esc(q.name)}</span><span class="meta ${q.change == null ? "" : q.change < 0 ? "tone-fault" : "tone-rise"}">${q.change == null ? "" : `${q.change < 0 ? "▼" : "▲"} ${Math.abs(q.change).toFixed(1)}%`}</span><span class="title price">${esc(q.price)}</span></button>`).join("")}</div>`,
   containers: containerList,
   logs: (s, at) => seg("filter", FILTERS.map((t, i) => [i, t]), at.filter),
-  controls: s => (s.system.updates ? `<button class="btn cut" data-system="update">${signed("update", `Install: ${s.system.updates}`)}</button>` : "") + `<button class="btn cut" data-system="restart-app">${signed("update", "Restart the dashboard")}</button>`,
   remote: () => `<button class="btn cut signal" data-view="media">${signed("media", "Open the controls")}</button>`,
   ai: s => `<div class="usage">${(s.usage || []).map(u => `<div><div class="row"><span class="grow title">${esc(u.name)}</span><span class="meta">${esc(u.about)}</span></div>${u.limits.map(x => `<div><div class="row"><span class="grow">${esc(x.name)}</span><span class="meta">${esc(x.resets)}</span><span class="left${x.tone ? ` tone-${x.tone}` : ""}">${esc(x.text)}</span></div><div class="gauge"><i class="${x.tone}" style="width:${x.left}%;--whole:${10000 / Math.max(x.left, 1)}%"></i></div></div>`).join("")}</div>`).join("") || `<p class="meta">No AI agents on this machine, or they haven't answered yet.</p>`}</div>`,
   calendar: s => s.calendar?.calendars.length ? `<div class="row-of">${doing("month", -1, "left", "Month back")}${doing("month", 1, "right", "Next month")}</div><button class="btn cut" data-more="days">${signed("calendar", "What is coming up")}</button><button class="btn cut" data-more="calendars">${signed("calendar", "Add or change calendars")}</button>` : `<button class="btn cut signal" data-more="calendars">${signed("calendar", "Add your calendar")}</button>`,

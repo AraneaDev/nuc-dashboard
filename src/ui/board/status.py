@@ -10,7 +10,7 @@ from .wording import context_line, max_temp, real_disks
 
 # The built-in pages by their number in the pager; PageBook knows the order people chose
 PAGES = [p.name for p in BUILT_IN]
-HOME, REMOTE, SYSTEM, CONTAINERS, NETWORK, MARKETS, NEWS, LOGS, AI, CALENDAR, CONTROLS = range(len(PAGES))
+HOME, REMOTE, SYSTEM, CONTAINERS, NETWORK, MARKETS, NEWS, LOGS, AI, CALENDAR = range(len(PAGES))
 
 SERVICE_NAMES = {'apache2': "Apache", 'docker': "Docker", 'ssh': "SSH", 'database': "The database"}
 

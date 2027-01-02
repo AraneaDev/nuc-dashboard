@@ -4,7 +4,7 @@ The dashboard runs as your own user and works without any of this. A part that i
 
 ## On the screen
 
-Open Settings, Lock and tap **Choose** under "What it may do". A button on Controls or the power sheet that isn't allowed yet opens the same sheet.
+Open Settings, Lock and tap **Choose** under "What it may do". A button on the Controls sheet that isn't allowed yet opens the same sheet.
 
 ![Five switches for what the dashboard may do, and a field for the password](../images/permissions.webp)
 
