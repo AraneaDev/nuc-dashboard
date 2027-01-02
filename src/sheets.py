@@ -109,15 +109,13 @@ class Sheets:
 
     def keep_voice(self, key: str, value):
         """A setting of the voice, from its sheet or the shade. It counts at once."""
-        self._app.config.set_nested('voice', key, value=value)
-        self._app.config.save()
+        self._app.config.keep('voice', key, value=value)
         self._app.voice.problem = ""
         self._app.voice.refresh()
 
     def keep_hearing(self, on: bool):
         """Whether phones can talk to the dashboard. The first time that takes a download."""
-        self._app.config.set_nested('hearing', 'enabled', value=on)
-        self._app.config.save()
+        self._app.config.keep('hearing', 'enabled', value=on)
         if on and not self._app.hearing.ready:
             self._app.hearing.install()
         self._app.hearing.refresh()
@@ -165,8 +163,7 @@ class Sheets:
         return dialog.path if dialog.exec() else ""
 
     def _keep_music(self, key: str, value):
-        self._app.config.set_nested('music', key, value=value)
-        self._app.config.save()
+        self._app.config.keep('music', key, value=value)
         self._app.library.refresh()
 
     def widget(self, page: str, place: int):

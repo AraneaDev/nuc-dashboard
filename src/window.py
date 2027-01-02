@@ -473,8 +473,7 @@ class DashboardApp(QMainWindow):
 
     def keep(self, key: str, value):
         """Remember a choice about how the dashboard looks."""
-        self.config.set_nested('ui', key, value=value)
-        self.config.save()
+        self.config.keep('ui', key, value=value)
 
     def _apply_order(self):
         self._place_own_pages()
@@ -612,8 +611,7 @@ class DashboardApp(QMainWindow):
         self.rotation.restart()
 
     def _keep_stations(self, order: list):
-        self.config.set_nested('radio', 'stations', value=[station_line(s) for s in order])
-        self.config.save()
+        self.config.keep('radio', 'stations', value=[station_line(s) for s in order])
 
     # -------------------------------------------------------- for the command line
     def show_page(self, page: str):

@@ -340,23 +340,9 @@ class RemotePage(QWidget):
         station = d.starting or (d.title if d.title in self.tiles and not d.song else "")
         for name, tile in self.tiles.items():
             tile.set_lit(name == station)
-        if station:
-            url = LOGOS.get(station) or ""
-            fallback = letters(station)
-        else:
-            url = d.image
-            fallback = (f"sign:{d.kind or 'tv'}", SHEET, LIGHT)
-        photo = self._logo(station) if station else self._covers.get(url)
-        self.cover.show_art(photo, *fallback)
-        self._show_glow(url if photo else "", photo)
-        if d.starting:
-            self.title.setText(d.starting)
-            self.artist.setText(f"Starting on {d.name}…")
-        else:
-            self.title.setText(d.title or (d.app if d.busy else "Nothing is playing"))
-            where = {'PAUSED': "Paused", 'BUFFERING': "Loading"}.get(d.state, "Radio" if station else d.app)
-            self.artist.setText((d.artist if d.state == 'PLAYING' and not station else "") or
-                                (where if d.busy else "Choose something to play" if self.sources.currentWidget() is self.shelves else "Tap a station to start"))
+        self._show_art(d, station)
+        self.title.setText(d.starting or d.title or (d.app if d.busy else "Nothing is playing"))
+        self.artist.setText(self._about(d, station))
         self.play.set_sign(("pause" if d.can_pause and not station else "stop") if d.playing or d.starting else "play")
         self.play.setVisible(bool(d.state or d.starting))
         self.previous.setVisible(d.can_skip and not d.starting)
@@ -364,6 +350,23 @@ class RemotePage(QWidget):
         self.stop.setVisible(d.busy and not d.starting and self.play.sign != "stop")
         self.volume.setEnabled(not d.fixed_volume)
         self.volume.set_value(0 if d.muted else d.volume)
+
+    def _show_art(self, d, station: str):
+        """The logo of the station or the cover, and its colours behind the page."""
+        url = LOGOS.get(station) or "" if station else d.image
+        photo = self._logo(station) if station else self._covers.get(url)
+        self.cover.show_art(photo, *(letters(station) if station else (f"sign:{d.kind or 'tv'}", SHEET, LIGHT)))
+        self._show_glow(url if photo else "", photo)
+
+    def _about(self, d, station: str) -> str:
+        """The line under the title: who plays it, how it stands, or what somebody can do."""
+        if d.starting:
+            return f"Starting on {d.name}…"
+        if d.state == 'PLAYING' and not station and d.artist:
+            return d.artist
+        if d.busy:
+            return {'PAUSED': "Paused", 'BUFFERING': "Loading"}.get(d.state, "Radio" if station else d.app)
+        return "Choose something to play" if self.sources.currentWidget() is self.shelves else "Tap a station to start"
 
     def _show_glow(self, url: str, photo: QPixmap | None = None):
         if not self.isVisible() or url == self._glow_url:

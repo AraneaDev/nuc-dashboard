@@ -279,8 +279,8 @@ class Library(QObject):
                 found.add(path)
                 if path not in known:
                     about = read_name(path, root)
-                    fresh.append({**about, 'root': root, 'path': path, 'words': folded(" ".join(
-                        (about['band'], about['album'], about['artist'], about['title'])))})
+                    words = folded(" ".join(about[k] for k in ('band', 'album', 'artist', 'title')))
+                    fresh.append({**about, 'root': root, 'path': path, 'words': words})
             if len(fresh) > 1000:
                 keep()
                 self._take_stock()

@@ -326,29 +326,36 @@ class Assistant(QObject):
         remark, app = self.attention.current, self._app
         if not remark:
             return
-        can_ask = bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
-        sheet = RemarkDialog(remark, can_ask, app, self.finder)
+
+        def can_ask():
+            return bool(app.chat.agents) and not remark.secret and (not remark.private or app.chat.may_read_calendar())
+        sheet = RemarkDialog(remark, can_ask(), app, self.finder)
         choice = sheet.choose()
+        kind, _, what = remark.key.partition(":")
         if choice == 'do':
-            result = app.commands.run(list(sheet.does))
-            if not result['ok']:
-                app.alert_overlay.say(result['text'], alarm=True)
-            elif remark.tone != 'fault':
-                self.attention.put_away(remark.key)
-        elif choice == 'show' and remark.key.startswith('order:'):
-            self.open_orders(int(remark.key.partition(":")[2]))
+            self._do_about(remark, list(sheet.does))
+        elif choice == 'show' and kind == 'order':
+            self.open_orders(int(what))
         elif choice == 'show':
             app.show_page(remark.page)
-        elif choice == 'ask' and can_ask and (not remark.private or app.chat.may_read_calendar()):       # The agent may be another by now
+        elif choice == 'ask' and can_ask():       # The agent may be another by now
             app.chat.send("What does this mean, and what can I do about it?", ("this remark", f"{remark.text}\n{remark.why}\n{remark.cause}".strip()))
             app.chat_panel.ask(False)
         elif choice == 'later':
             self.attention.put_away(remark.key)
-        elif choice == 'never' and remark.key.startswith('order:'):
-            result = app.commands.run(["order", "pause", remark.key.partition(":")[2]])
+        elif choice == 'never' and kind == 'order':
+            result = app.commands.run(["order", "pause", what])
             app.alert_overlay.say(result['text'], alarm=not result['ok'])
         elif choice == 'never':
-            self.attention.mute(remark.key.partition(":")[0] if remark.private or remark.key.startswith('frost') else remark.key)
+            self.attention.mute(kind if remark.private or kind.startswith('frost') else remark.key)
+
+    def _do_about(self, remark, words: list[str]):
+        """Run the command that helps. A problem goes by itself once it is over; anything else is dealt with."""
+        result = self._app.commands.run(words)
+        if not result['ok']:
+            self._app.alert_overlay.say(result['text'], alarm=True)
+        elif remark.tone != 'fault':
+            self.attention.put_away(remark.key)
 
     def open_notice(self, notice):
         """A message from the past about a figure: why was that?"""

@@ -198,8 +198,7 @@ class SitesDialog(TouchDialog):
 
     def _keep(self, sites):
         self._sites = sites
-        self._config.set_nested('sites', 'list', value=[site_line(s) for s in sites])
-        self._config.save()
+        self._config.keep('sites', 'list', value=[site_line(s) for s in sites])
         self._lay_out()
         self.fill({'sites': list(self._known.values())})
 

@@ -128,23 +128,23 @@ def _cleaned(value):
     return {name: _cleaned(v) for name, v in value.items()} if isinstance(value, dict) else value
 
 
+# What each file with settings of its own has to look like, and the part of it that goes along: whole, or what this makes of it
+_WHOLE = {'memory.json': lambda v: _lists_of(str)(v['lines']), 'reminders.json': lambda v: _lists_of(dict)(v['reminders']), 'devices.json': _lists_of(dict),
+          'calendars.json': lambda v: _lists_of(dict)(v['calendars']),
+          'pin.json': lambda v: bytes.fromhex(v['salt']) and len(bytes.fromhex(v['hash'])) == 32}
+_PART = {'config.json': lambda v: settings(v)[0], 'desk.json': lambda v: {'note': str(v['note']), 'timer': {}}, 'look.json': lambda v: look.for_backup(v),
+         'attention.json': lambda v: {'muted': [m for m in v['muted'] if isinstance(m, str)]}}
+
+
 def _shaped(name: str, data: bytes) -> bytes:
     """The same, or only the part of it that belongs in a backup. Raises what it likes when it isn't right."""
     if name.endswith(".json"):
         value = json.loads(data)
-        if name == 'config.json':
-            return json.dumps(settings(value)[0], indent=2).encode()
-        if name == 'desk.json':
-            return json.dumps({'note': str(value['note']), 'timer': {}}).encode()
-        if name == 'look.json':
-            return json.dumps(look.for_backup(value), indent=2).encode()
-        if name == 'attention.json':
-            return json.dumps({'muted': [m for m in value['muted'] if isinstance(m, str)]}).encode()
-        if name == 'memory.json' and _lists_of(str)(value['lines']) or name == 'reminders.json' and _lists_of(dict)(value['reminders']) \
-                or name == 'devices.json' and _lists_of(dict)(value) or name == 'calendars.json' and _lists_of(dict)(value['calendars']) \
-                or name == 'pin.json' and bytes.fromhex(value['salt']) and len(bytes.fromhex(value['hash'])) == 32:
-            return json.dumps(value, indent=2).encode()
-        raise ValueError(name)
+        if name in _PART:
+            value = _PART[name](value)
+        elif name not in _WHOLE or not _WHOLE[name](value):
+            raise ValueError(name)
+        return json.dumps(value, indent=2).encode()
     from cryptography import x509
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
     if name.endswith((".crt", "cert.pem")):

@@ -69,6 +69,11 @@ class ConfigManager:
                 data = data.setdefault(k, {})
             data[keys[-1]] = value
 
+    def keep(self, *keys: str, value: Any) -> bool:
+        """set_nested() and save() in one."""
+        self.set_nested(*keys, value=value)
+        return self.save()
+
     def snapshot(self) -> dict[str, Any]:
         """A copy of everything, to compare with later."""
         with self._lock:

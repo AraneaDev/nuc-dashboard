@@ -389,10 +389,7 @@ class Attention(QObject):
     def _watch_containers(self, containers: list[dict]):
         now = self._clock()
         for c in containers:
-            before = self._containers.get(c['id'])
-            ours = max(self._handled.get(c['id'], 0), self._handled.get("", 0)) > now - 120
-            if before and before['status'] == 'running' and c['status'] == 'exited' and not ours \
-                    and c.get('exit_code') not in FINE_EXITS and not PASSING.match(c['name']):
+            if self._fell_over(c, now):
                 self._stopped[c['id']] = now
             elif c['status'] == 'running' and f"container:{c['name']}" in self._problems:
                 self.solved(f"container:{c['name']}")
@@ -409,6 +406,13 @@ class Attention(QObject):
         names = {f"container:{c['name']}" for c in containers}
         for key in [k for k in self._problems if k.startswith("container:") and k not in names]:
             self.solved(key)
+
+    def _fell_over(self, c: dict, now: float) -> bool:
+        """Whether it just stopped with an error, and nobody asked for that here."""
+        before = self._containers.get(c['id'])
+        ours = max(self._handled.get(c['id'], 0), self._handled.get("", 0)) > now - 120
+        return bool(before) and before['status'] == 'running' and c['status'] == 'exited' and not ours \
+            and c.get('exit_code') not in FINE_EXITS and not PASSING.match(c['name'])
 
     def _restarting(self, containers: list[dict]) -> list[Remark]:
         today, found = str(date.fromtimestamp(self._clock())), []

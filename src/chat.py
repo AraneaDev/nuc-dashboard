@@ -143,8 +143,7 @@ class Chat(QObject):
     def choose(self, agent: str):
         """Talk to another agent. Not while an answer is on its way."""
         if agent in self.agents and agent != self.agent and not self.busy:
-            self._config.set_nested('chat', 'agent', value=agent)
-            self._config.save()
+            self._config.keep('chat', 'agent', value=agent)
             self._tell()
 
     def start_over(self):
