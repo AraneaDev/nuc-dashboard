@@ -20,12 +20,12 @@ from logic.usage import (
     read_claude,
     read_codex,
 )
-from pagebook import LAYOUTS, MOST_OWN, WIDGETS, PageBook, Refused
+from pagebook import LAYOUTS, MOST_OWN, READY, WIDGETS, PageBook, Refused
 from ui.board.nav import CORNER
 from ui.board.own import OwnPage, places
 from ui.board.usage import UsageBars, resets_text, tokens_text
 from ui.board.widgets import PARTS
-from ui.dialogs import UsageDialog, WidgetDialog
+from ui.dialogs import NewPageDialog, UsageDialog, WidgetDialog
 
 from .app import snapshot, turned
 from .test_touch import app, finger  # noqa: F401 (fixtures)
@@ -314,3 +314,45 @@ class TestWindow:
     def test_the_assistant_can_see_the_usage(self, app):
         app.update_ui(snapshot(usage=[usage(("Week", 51, None))]))
         assert self.run(app, 'show', 'usage')['data'][0]['limits'][0]['left'] == 51
+
+
+class TestReadyPages:
+    """Pages to begin with, when someone adds one."""
+
+    def sheet(self, app):
+        return NewPageDialog(app.book, app.last_data or {}, app, app.thresholds)
+
+    def test_what_there_is(self, app):
+        sheet = self.sheet(app)
+        assert [c.text() for c in sheet.cards] == ["Photos", "Family", "Desk", "Morning", "Health", "Make your own"]
+        for ready in READY:
+            assert len(ready.widgets) == len(LAYOUTS[ready.layout].places) and set(ready.widgets) <= set(WIDGETS)
+        assert set().union(*(r.widgets for r in READY)) >= {'photo', 'note', 'timer', 'calendar', 'weather', 'news', 'sites'}
+
+    def test_one_tap_makes_it_and_goes_there(self, app, monkeypatch):
+        monkeypatch.setattr('main.NewPageDialog.exec', lambda self: self.cards[0].click() or 1)
+        app.add_page()
+        made = app.book.own[-1]
+        assert (made.name, made.layout, made.widgets) == ("Photos", 'one', ('photo',))
+        assert app.stack.currentIndex() == app.book.number(made.id) or app.stack.moving
+
+    def test_a_second_one_gets_another_name(self, app):
+        for _ in range(3):
+            self.sheet(app).cards[0].click()
+        assert [p.name for p in app.book.own[-3:]] == ["Photos", "Photos 2", "Photos 3"]
+
+    def test_your_own(self, app, monkeypatch):
+        asked = []
+        monkeypatch.setattr('main.NewPageDialog.exec', lambda self: self.cards[-1].click() or 1)
+        monkeypatch.setattr('main.OwnPageDialog.exec', lambda self: asked.append(self.page))
+        before = len(app.book.own)
+        app.add_page()
+        assert asked == [None] and len(app.book.own) == before
+
+    def test_no_room(self, app, monkeypatch):
+        sheet = self.sheet(app)
+        def full(*_args):
+            raise Refused("The bar is full.")
+        monkeypatch.setattr(app.book, 'add', full)
+        sheet.cards[0].click()
+        assert sheet.problem.text() == "The bar is full." and sheet.page is None

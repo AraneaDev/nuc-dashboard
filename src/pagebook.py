@@ -47,6 +47,16 @@ class Layout:
 
 
 @dataclass(frozen=True)
+class Ready:
+    """A page to begin with, for who doesn't want to choose everything."""
+
+    name: str
+    layout: str
+    widgets: tuple
+    about: str = ""                # In place of the names of its widgets
+
+
+@dataclass(frozen=True)
 class Group:
     """Pages that share one name in the bar."""
 
@@ -70,6 +80,13 @@ WIDGETS = {
     'quotes': "Markets", 'load': "Processor", 'traffic': "Network", 'timer': "Timer", 'note': "Note", 'sites': "Websites",
     'calendar': "Calendar", 'photo': "Photos",
 }
+READY = (
+    Ready("Photos", 'one', ('photo',), "Your pictures, one after the other"),
+    Ready("Family", 'quarters', ('clock', 'weather', 'calendar', 'photo')),
+    Ready("Desk", 'large-two', ('note', 'timer', 'clock')),
+    Ready("Morning", 'large-two', ('news', 'weather', 'calendar')),
+    Ready("Health", 'quarters', ('load', 'traffic', 'containers', 'sites'), "The server and your websites"),
+)
 MOST_OWN, LONGEST_NAME = 8, 14
 MOST_IN_BAR, MOST_IN_GROUP = 15, 14      # As many as the Arrange sheet shows without scrolling; hidden pages count too
 SERVER = 'server'                  # The group there is until someone changes that; also the setting from when there was only one
@@ -435,6 +452,12 @@ class PageBook:
         for widget in widgets:
             self._good_widget(widget)
         return self._good_name(name)
+
+    def add_ready(self, ready: Ready) -> str:
+        """Make one of READY and return its id. When its name is taken it gets a number."""
+        names = [ready.name, *(f"{ready.name} {n}" for n in range(2, 40))]
+        name = next(n for n in names if not self.find(n) and not self.find_group(n))
+        return self.add(name, ready.layout, ready.widgets)
 
     def add(self, name: str, layout: str = 'large-two', widgets=()) -> str:
         """Make a page and return its id."""
