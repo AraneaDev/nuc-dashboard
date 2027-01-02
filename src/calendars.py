@@ -5,8 +5,10 @@ Such a link opens the whole calendar to whoever has it. So the links stay in a f
 phone, an agent or the log, and are only asked for over https. Agents may look at the events only when a person said so.
 """
 
+import hashlib
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -236,6 +238,7 @@ class CalendarMonitor:
         self._events: dict[str, list[Event]] = {}
         self._why: dict[str, str] = {}
         self._at: dict[str, float] = {}
+        self._marks: dict[str, tuple] = {}        # Id -> what was read, and for which day
         self._asked: dict[str, tuple] = {}        # Id -> when, and for which day
 
     def _late(self) -> list[str]:
@@ -257,8 +260,11 @@ class CalendarMonitor:
             today = date.fromtimestamp(now)
             self._asked[key] = now, today
             try:
-                events = read_calendar(self._fetch(links[key]), key, *read_span(today))
-                self._events[key], self._at[key] = events, self._clock()
+                data = self._fetch(links[key])
+                # Writing out every repeat takes seconds, and mostly nothing changed. Google puts the time of asking with each event
+                mark = hashlib.sha256(re.sub(rb"(?m)^DTSTAMP[:;].*$", b"", data)).digest(), today, time.tzname
+                events = self._events[key] if self._marks.get(key) == mark else read_calendar(data, key, *read_span(today))
+                self._events[key], self._at[key], self._marks[key] = events, self._clock(), mark
                 self._why.pop(key, None)
                 if only_busy(events):
                     self._why[key] = ONLY_BUSY

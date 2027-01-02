@@ -490,3 +490,28 @@ class TestLessWork:
         for i in range(101):
             behind._set_mix(i / 100)
         assert len(drawn) <= 21 and drawn[-1] == 1
+
+    def test_a_calendar_that_didnt_change_isnt_read_again(self, monkeypatch):
+        """Writing out all repeats takes seconds. Google puts the time of asking with every event."""
+        from types import SimpleNamespace
+
+        import calendars
+        now = [calendars.datetime(2027, 1, 4, 12).timestamp()]
+        page = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTAMP:{}\r\nDTSTART:20270105T100000\r\n"
+                "DTEND:20270105T110000\r\nSUMMARY:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        sent, read, real = [page.format("20270104T110000Z", "Dentist")], [], calendars.read_calendar
+        monkeypatch.setattr(calendars, 'read_calendar', lambda *args: read.append(1) or real(*args))
+        book = SimpleNamespace(links=lambda: {'a': "https://x.example"}, all=lambda: [{'id': 'a', 'name': "A"}])
+        monitor = calendars.CalendarMonitor(book, fetch=lambda _url: sent[0].encode(), clock=lambda: now[0])
+
+        def again(text, later=calendars.EVERY + 1):
+            sent[0], now[0] = text, now[0] + later
+            monitor.refresh()
+            return [e['title'] for e in monitor.snapshot()['events']]
+        assert again(sent[0]) == ["Dentist"] and len(read) == 1
+        assert again(page.format("20270104T113000Z", "Dentist")) == ["Dentist"] and len(read) == 1
+        assert monitor.snapshot()['calendars'][0]['at'] == now[0]           # It was asked, and is up to date
+        assert again(page.format("20270104T114000Z", "Doctor")) == ["Doctor"] and len(read) == 2
+        assert again(sent[0], 86400) == ["Doctor"] and len(read) == 3        # Another day shows other weeks
+        sent[0] = "not a calendar"
+        assert again("not a calendar") == ["Doctor"] and monitor.snapshot()['calendars'][0]['why']
