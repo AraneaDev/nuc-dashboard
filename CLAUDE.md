@@ -203,8 +203,8 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
 of ours under the one it belongs to, also those that only the phone uses. So never write a colour of ours in another file: take it from `theme.py` (`rgba()` for a stylesheet), and put a new one in `FAMILY`
 (tests check both, also for `mobile.html`, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
 until it can be read. A picture lies in `~/.nuc-dashboard` itself, as a drive that is off would hold up the start; `backdrop.artwork` darkens a bright one. Phones get it at `/api/background`, so only paired ones.
-What comes with the dashboard is in `look.BACKGROUNDS`: pictures in `src/assets/backgrounds` (1920x1080, under 350 kB), and `PAINTED` ones, drawn by `board/scenes.py` in the chosen colours and corners. All but the usual one
-are darkened like somebody's own. The Photos widget shows the pictures until there are photos.
+What comes with the dashboard is in `look.BACKGROUNDS`: the usual picture, the only one shared with Aranea Desktop on purpose, and `PAINTED` ones, which `board/scenes.py` draws in the chosen colours and corners.
+They keep dark at the left and where Home has words (`_quiet`), and take less than 0.3 s. The Photos widget shows them until there are photos.
 
 Each corner can be cut, round or square (`look.CORNERS`), one set for all. `draw.cut_path` is the only place that knows the shape: draw anything with corners through it or `plate`, and a line along the top between `lit_part`.
 In `mobile.html` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).

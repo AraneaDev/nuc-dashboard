@@ -3,7 +3,7 @@ The board's backdrop: the Aranea "Black Signal" wallpaper (a lone mint-lit
 monolith in a dark desert) behind every page, tinted green, with a scrim that
 deepens on data-heavy pages. Of the theme's collection it is the quietest: the
 clock and rows sit on near-black and the monolith shows between the columns.
-Someone can have another of ours, painted or not, or a picture of their own (look.py); a bright one is darkened until text on it can be read.
+Someone can have one that is painted in their colours (scenes.py), or a picture of their own (look.py); a bright one is darkened until text on it can be read.
 """
 
 import os
@@ -49,13 +49,8 @@ def _opened(path: str, size: QSize) -> QImage:
 
 
 def _usual(look: Look, size: QSize) -> QImage:
-    """The picture the dashboard comes with."""
-    image = _tinted(QImage(os.path.abspath(IMAGE)), look)
-    return image.scaled(size * ZOOM, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-
-
-def _tinted(image: QImage, look: Look) -> QImage:
-    """One of our pictures, in the hue of another accent."""
+    """The picture the dashboard comes with. With another accent it is drawn in the hue of that one."""
+    image = QImage(os.path.abspath(IMAGE))
     if look.of(BASE['accent']) != BASE['accent'] and not image.isNull():
         ink = QColor(look.of(BASE['accent']))
         hue, rich = ink.hslHueF(), ink.hslSaturationF()
@@ -63,7 +58,7 @@ def _tinted(image: QImage, look: Look) -> QImage:
         image.reinterpretAsFormat(QImage.Format.Format_Indexed8)
         image.setColorTable([QColor.fromHslF(max(hue, 0), rich * 0.6, i / 255).rgb() for i in range(256)])
         image = image.convertToFormat(QImage.Format.Format_RGB32)
-    return image
+    return image.scaled(size * ZOOM, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
 
 
 def _shade(image: QImage, look: Look) -> float:
@@ -81,11 +76,9 @@ def artwork(look: Look, size: QSize) -> QImage:
     """What lies behind everything, at this size: somebody's own picture, or one of ours."""
     whole = QImage(size, QImage.Format.Format_RGB32)
     whole.fill(QColor(look.of(DEEP)))
-    if look.background in PAINTED:
-        own = scenes.paint(look.background, look, size)
-    else:
-        own = _opened(look.background, size) if look.background else QImage()
-        own = own if look.own else _tinted(own, look)
+    own = QImage()
+    if look.background:
+        own = scenes.paint(look.background, look, size) if look.background in PAINTED else _opened(look.background, size)
     if look.background and own.isNull():
         UNREADABLE[:] = ["The background can't be read, so you see the usual one."]
     p = QPainter(whole)
