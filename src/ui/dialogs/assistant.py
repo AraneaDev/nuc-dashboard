@@ -191,6 +191,8 @@ class BriefingDialog(Readable, TouchDialog):
         for text in brief['orders'][:2]:
             col.addLayout(self._dotted('warn', text))
             self._cause(col, brief, text)
+        if len(brief['orders']) > 2:
+            col.addWidget(lbl(f"and {len(brief['orders']) - 2} more that you asked me to watch", "note", elided=True))
         for text in [*brief['remarks'][:2], *([brief['updates']] if brief['updates'] else [])]:
             col.addLayout(self._dotted('live', text))
             self._cause(col, brief, text)

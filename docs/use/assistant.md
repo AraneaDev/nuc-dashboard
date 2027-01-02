@@ -37,7 +37,7 @@ Your question, and the page you ask about, go to the company behind the agent. Y
 
 With **Let the agent help** on, it also writes a few sentences for the briefing. When something goes wrong, it gets what may explain that, such as the end of a log, to [look for the cause](causes.md). Passwords and keys that the dashboard recognizes are taken out first. Turn it off in Settings, **Assistant**.
 
-On a [view](../customize/views.md) it reads the same figures as you, except your calendar and who logged in on this machine. To let it read those logins, ask it to turn on `assistant.logins` and say yes. What a [command](../customize/views.md#commands) on a view says stays private too, until you tap its block and turn on **The assistant may read the result**. The same goes for a command in an order.
+On a [view](../customize/views.md) it reads the same figures as you, except your calendar and who logged in on this machine. To let it read those logins, turn on **Let it read who logged in** in Settings, **Assistant**. What a [command](../customize/views.md#commands) on a view says stays private too, until you tap its block and turn on **The assistant may read the result**. The same goes for a command in an order.
 
 ## Let it remember something
 

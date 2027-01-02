@@ -27,6 +27,8 @@ Its name shows on Home and in the briefing until it is over. An order that you a
 
 When the dashboard can't check something for a day, for example because a disk is gone, it tells you that. An order for what is off for a night waits until it is back.
 
+An order that doesn't work any more, for example after a change by hand in the settings file, says so in the list. Tap it to remove it.
+
 Orders go on when you turn **Point things out** off.
 
 ## With a command
@@ -52,5 +54,5 @@ scripts/nucdash order remove 1
 ```
 
 - `when` is `over 80`, `under 500 GB`, `is running`, `is not running`, `is empty` or `is not empty`
-- `for` is how long it has to be so: 5 minutes when you leave it out, and at once with a command
+- `for` is how long it has to be so: 5 minutes when you leave it out, and at once with a command. It counts on when the dashboard restarts, unless that takes longer than ten minutes
 - `over` and `under` take the first number that a command says, `is` its first line

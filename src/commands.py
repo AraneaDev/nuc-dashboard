@@ -21,6 +21,7 @@ import orders
 from approved import Ask, mark
 from approved import about as explain
 from context import fenced
+from finder import SAME_S
 from options import OPTIONS, option, switch, value_of, value_text
 from outputs import MOST_COMMANDS
 from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
@@ -445,15 +446,15 @@ class Commands:
         pages = list(dict.fromkeys(self._book.ask(p) for p in pages))
         names = [self._book.name(p) for p in pages]
         inside = f" with {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}" if names else ""
-        return self._change(f"{name} is a new group{inside}", lambda: self._book.add_group(name, pages))
+        return self._change(f"{' '.join(name.split())} is a new group{inside}", lambda: self._book.add_group(name, pages))
 
     def _group_name(self, group, name):
         group = self._book.ask_group(group)
-        return self._change(f"{group.name} is now called {name}", lambda: self._book.rename_group(group.id, name))
+        return self._change(f"{group.name} is now called {' '.join(name.split())}", lambda: self._book.rename_group(group.id, name))
 
     def _group_remove(self, group):
         group = self._book.ask_group(group)
-        return self._change(f"{group.name} is no longer a group; its pages are in the bar", lambda: self._book.remove_group(group.id))
+        return self._change(f"{group.name} is no longer a group{'; its pages are in the bar' if group.pages else ''}", lambda: self._book.remove_group(group.id))
 
     # -- pages people make ----------------------------------------------------------------
     def _widgets(self):
@@ -488,7 +489,7 @@ class Commands:
 
     def _page_name(self, page, name):
         own = self._book.ask_own(page)
-        return self._change(f"{own.name} is now called {name}", lambda: self._book.rename(own.id, name))
+        return self._change(f"{own.name} is now called {' '.join(name.split())}", lambda: self._book.rename(own.id, name))
 
     def _page_remove(self, page):
         own = self._book.ask_own(page)
@@ -592,10 +593,11 @@ class Commands:
 
     # -- standing orders ---------------------------------------------------------------------------
     def _orders(self) -> list[dict]:
-        return list(self._config.get_nested('assistant', 'orders') or [])
+        kept = self._config.get_nested('assistant', 'orders')
+        return list(kept) if isinstance(kept, list) else []
 
     def _order(self, number: str) -> orders.Order:
-        found = next((o for o in self._app.standing_orders() if number.isdecimal() and o.id == int(number)), None)
+        found = next((o for o in self._app.standing_orders() if str(o.id) == number.strip()), None)
         if not found:
             raise Refused(f"There is no order {number[:10]}. “order list” has them.")
         return found
@@ -616,7 +618,7 @@ class Commands:
 
     def _order_list(self):
         data, rows, lines = self._data(), [], []
-        kept = {e.get('id'): e for e in self._orders() if isinstance(e, dict)}
+        kept = {n: e for n, e in zip(orders.numbers(self._orders()), self._orders(), strict=True) if isinstance(e, dict)}
         for o in self._app.standing_orders():
             secret, off = self._app.is_secret(o), self._app.orders.off(o.id)
             if o.wrong or o.paused or orders.waits(o, data):
@@ -635,23 +637,26 @@ class Commands:
         entry, there = self._checked_order(text), self._app.standing_orders()
         if len(there) >= orders.MOST_ORDERS:
             raise Refused(f"There is room for {orders.MOST_ORDERS} orders. Remove one first.")
-        number = max([0, *(o.id for o in there)]) + 1
+        number = self._new_number()
         self._app.attention.welcome(f"order:{number}")
         what, data = self._keep_orders(f"I keep an eye on it: {entry['name']}", [*self._orders(), {'id': number, **entry}])
         return f"{what}\n{orders.words(self._order(str(number)))}{self._order_waits(number)}", data
 
     def _order_change(self, number, text):
         old = self._order(number)
-        entry = {'id': old.id, **self._checked_order(text, old.id), **({'paused': True} if old.paused else {})}
+        new = old.id if old.id > 0 else self._new_number()
+        entry = {'id': new, **self._checked_order(text, old.id), **({'paused': True} if old.paused else {})}
         if orders.read([entry])[0].print != old.print:
-            self._app.attention.welcome(f"order:{old.id}")
+            self._app.attention.welcome(f"order:{new}")
         what, data = self._keep_orders(f"The order is changed: {entry['name']}", self._instead(old.id, entry))
-        return f"{what}\n{orders.words(self._order(number))}{self._order_waits(old.id)}", data
+        return f"{what}\n{orders.words(self._order(str(new)))}{self._order_waits(new)}", data
+
+    def _new_number(self) -> int:
+        return max([0, *orders.numbers(self._orders())]) + 1
 
     def _instead(self, number: int, entry: dict | None) -> list:
         """The list with another one in its place, or without it."""
-        return [entry if isinstance(e, dict) and e.get('id') == number else e for e in self._orders()
-                if entry or not isinstance(e, dict) or e.get('id') != number]
+        return [entry if n == number else e for n, e in zip(orders.numbers(self._orders()), self._orders(), strict=True) if entry or n != number]
 
     def _order_pause(self, number, quiet='on'):
         return self._switch_order(number, 'paused', switch(quiet), "Paused", "Watching again")
@@ -664,7 +669,7 @@ class Commands:
         old = self._order(number)
         if old.wrong:
             raise Refused(f"{old.wrong} Change it or remove it.")
-        entry = next(e for e in self._orders() if isinstance(e, dict) and e.get('id') == old.id)
+        entry = self._orders()[orders.numbers(self._orders()).index(old.id)]
         return self._keep_orders(f"{yes if on else no}: {old.name}", self._instead(old.id, {**entry, key: on}))
 
     def _order_remove(self, number):
@@ -875,9 +880,15 @@ class Commands:
 
     def _why(self):
         found = [f for f in self._app.assistant.finder.found() if not self._private(f.key)]
-        rows = [{'about': f.key, 'busy': f.busy, 'cause': f.cause, 'sure': f.sure} for f in found]
-        lines = [f"{f.key}: " + ("looking into it" if f.busy else f"{'likely' if f.sure else 'not clear'}: {f.cause}" if f.cause else "no cause found") for f in found]
+        rows = [{'about': f.key, 'at': f.at, 'busy': f.busy, 'cause': f.cause, 'sure': f.sure} for f in found]
+        lines = [f"{f.key}{self._when(f)}: " + ("looking into it" if f.busy else f"{'likely' if f.sure else 'not clear'}: {f.cause}" if f.cause else "no cause found")
+                 for f in found]
         return "\n".join([*(lines or ["Nobody looked for a cause lately."]), self._askable()]), {'found': rows}
+
+    @staticmethod
+    def _when(found) -> str:
+        """Only for a look at the past."""
+        return f" on {time.strftime('%d %b at %H:%M', time.localtime(found.at))}" if (found.done_at or time.time()) - found.at > SAME_S else ""
 
     def _askable(self) -> str:
         data = self._data()
