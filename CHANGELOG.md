@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.5.0...v1.6.0) (2027-01-02)
+
+
+### Features
+
+* corners of your own: cut, round or square ([#51](https://github.com/AraneaDev/nuc-dashboard/issues/51)) ([b046617](https://github.com/AraneaDev/nuc-dashboard/commit/b046617ace95848e784f0f9db5c80a2bb46c0d84))
+* ten more backgrounds to choose from, painted in your own colours and corners ([e65681a](https://github.com/AraneaDev/nuc-dashboard/commit/e65681abc99ebedd23a304efd107b268bb51037f))
+
 ## [1.5.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.4.0...v1.5.0) (2027-01-02)
 
 
