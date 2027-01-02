@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from options import OPTIONS, value_of
-from pagebook import Refused
+from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton, VolumeBar

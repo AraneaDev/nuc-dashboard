@@ -5,7 +5,7 @@ What the dashboard says by itself: something it points out, the morning briefing
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from pagebook import Refused
+from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton

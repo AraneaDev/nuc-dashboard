@@ -11,7 +11,8 @@ import time
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from files import kept, write_private
-from pagebook import Refused, time_text
+from pagebook import time_text
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

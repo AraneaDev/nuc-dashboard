@@ -14,7 +14,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from files import kept, write_private
 from moments import EVERY, following
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

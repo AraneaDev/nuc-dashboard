@@ -13,7 +13,8 @@ from checkup import checkup
 from lock import PinStore
 from pagebook import PageBook
 from tests.app import make_app
-from ui.dialogs.setup import MOST, GestureField, Offers, SetupDialog
+from ui.dialogs.setup import SetupDialog
+from ui.dialogs.setup_steps import MOST, GestureField, Offers
 
 GESTURES, PLACE, SERVER, PAGES, PHONE, PIN = range(6)
 
@@ -256,7 +257,7 @@ class TestSteps:
     def test_a_pin(self, qapp, offers):
         sheet = at(offers, PIN)
         assert sheet.next.text() == "Done"
-        with patch('ui.dialogs.setup.PinDialog') as pad:
+        with patch('ui.dialogs.setup_steps.PinDialog') as pad:
             pad.return_value.exec.side_effect = lambda: offers.pin.set("1234")
             sheet.step.set.click()
         assert "A PIN is set" in texts(sheet.step) and not sheet.step.set.isVisibleTo(sheet)

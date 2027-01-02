@@ -4,7 +4,7 @@ Changes made with a command, and taking them back: only what the command itself 
 
 from collections import deque, namedtuple
 
-from pagebook import Refused
+from refusal import Refused
 
 # changes: {(section, key): (before, after)} in the config; back: for what lives elsewhere, takes it back itself
 # asks: an agent may not take it back, as doing the opposite needs a yes

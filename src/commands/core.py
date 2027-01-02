@@ -10,7 +10,8 @@ from dataclasses import asdict
 import orders
 from approved import Ask
 from options import OPTIONS, value_of
-from pagebook import Refused, sheet_of, whole
+from pagebook import sheet_of
+from refusal import Refused, whole
 from views import asks
 from views import read as read_view
 from wording import breakable

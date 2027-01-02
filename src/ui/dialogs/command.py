@@ -5,7 +5,8 @@ The sheet on which a person reads the command behind a block of a view before it
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
 from approved import Approvals, Ask, look_twice
-from pagebook import Refused, time_text
+from pagebook import time_text
+from refusal import Refused
 from ui.base import TouchDialog
 from ui.board.draw import Switch
 from ui.board.kit import code, lbl

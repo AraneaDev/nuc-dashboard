@@ -15,8 +15,8 @@ from assistant import still_wrong
 from attention import Attention
 from errands import Errands
 from memory import MOST, Memory
-from pagebook import Refused
 from phone_state import build_state
+from refusal import Refused
 from remarks import Facts, Remark, filling_disk, full_in, growing_memory, little_room, loose_ends, weather_and_day
 from tests.app import make_app, snapshot
 from ui.board.status import assess

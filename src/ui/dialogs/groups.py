@@ -4,7 +4,7 @@ A group of pages, which share one name in the bar: making one, its name, and tak
 
 from PyQt6.QtWidgets import QPushButton, QSizePolicy
 
-from pagebook import Refused
+from refusal import Refused
 from ui.board.kit import chip, lbl
 
 from .confirm import ask

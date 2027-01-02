@@ -13,8 +13,10 @@ from PyQt6.QtWidgets import QLabel
 import theme
 from approved import Approvals, Ask, mark
 from config import ConfigManager
-from pagebook import MOST_GROUPS, WIDGETS, Page, PageBook, Refused
+from pagebook import PageBook
+from pagelist import MOST_GROUPS, WIDGETS, Page
 from readings import Value
+from refusal import Refused
 from ui.board import view as drawing
 from ui.board.view import ViewPage, place_of
 from ui.dialogs import CommandDialog, OwnPageDialog

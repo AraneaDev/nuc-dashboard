@@ -15,7 +15,8 @@ from logic.radio import MOST, STATIONS, parse_station, station_line
 from logic.shelves import MOST_SHELVES, parse_shelf
 from logic.sites import MOST as MOST_SITES
 from logic.sites import parse_site
-from pagebook import USUAL_SECONDS, Refused
+from pagelist import USUAL_SECONDS
+from refusal import Refused
 from voices import ENGINES
 
 FIGURE_KEYS = ('cpu', 'ram', 'disk', 'containers', 'heat', 'down', 'up', 'connections', 'updates')

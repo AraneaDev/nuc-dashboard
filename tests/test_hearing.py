@@ -17,7 +17,8 @@ from briefing import weather_now
 from config import ConfigManager
 from device import Device
 from hearing import LONGEST, Hearing
-from pagebook import BUILT_IN, Refused
+from pagelist import BUILT_IN
+from refusal import Refused
 from spoken import Around, bare, understand
 from tests.app import make_app
 from tests.test_away import call

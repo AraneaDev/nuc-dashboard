@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock_time
 
 from calendars import day_name
-from pagebook import Refused
+from refusal import Refused
 
 EVERY = {'day': "every day", 'weekday': "every weekday", 'week': "every week", 'month': "every month"}
 DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')

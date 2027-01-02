@@ -9,7 +9,7 @@ from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from calendars import COLORS, DAYS, LONGEST_LINK, LONGEST_NAME, MOST, day_name, on_day, time_words
-from pagebook import Refused
+from refusal import Refused
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.agenda import DayCell, color_of

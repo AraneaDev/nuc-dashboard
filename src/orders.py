@@ -18,7 +18,8 @@ from dataclasses import dataclass
 import readings
 from approved import Ask
 from files import kept, write_private
-from pagebook import Refused, time_text, whole
+from pagebook import time_text
+from refusal import Refused, whole
 from views import LONGEST_COMMAND, MOST_FOLDERS, first_number, read_ask
 
 logger = logging.getLogger(__name__)

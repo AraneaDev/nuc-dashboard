@@ -12,7 +12,7 @@ import lines
 from bridge import RemoteBridge
 from listener import Listener
 from logic.radio import stations
-from pagebook import Refused
+from refusal import Refused
 from screen_remote import ScreenRemote
 from tvremote import APPS
 from ui.dialogs import PairingDialog

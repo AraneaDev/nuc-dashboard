@@ -5,7 +5,7 @@ Turns a DataWorker snapshot into plain-language findings for the board.
 from dataclasses import dataclass
 
 from options import is_over
-from pagebook import BUILT_IN
+from pagelist import BUILT_IN
 from wording import context_line, max_temp, real_disks
 
 # The built-in pages by their number in the pager; PageBook knows the order people chose

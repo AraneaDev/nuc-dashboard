@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 import files
 import look
 from options import OPTIONS  # The package cryptography takes long to load, so it waits until it is needed
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

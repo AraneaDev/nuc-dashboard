@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLineEdit, Q
 
 from calendars import day_name
 from moments import EVERY, when_words
-from pagebook import Refused
+from refusal import Refused
 from reminders import LONGEST_TEXT
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog

@@ -5,7 +5,8 @@ What a page tells an agent when someone asks about it: the same figures as in "n
 import json
 import re
 
-from pagebook import PageBook, Refused
+from pagebook import PageBook
+from refusal import Refused
 
 SECTIONS = {
     'home': ('system', 'weather'), 'remote': ('remote',), 'system': ('system',), 'containers': ('containers',),

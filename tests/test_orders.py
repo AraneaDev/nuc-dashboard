@@ -13,8 +13,8 @@ import briefing
 import orders
 from approved import Ask, mark
 from orders import Orders, amount, asks, check, judge, reason, shown, wanted, words
-from pagebook import Refused
 from readings import Value
+from refusal import Refused
 from tests.app import make_app, snapshot
 from ui.dialogs import BriefingDialog, MemoryDialog, RemarkDialog
 

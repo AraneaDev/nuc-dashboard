@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 from away import AwayError, home_address, is_ip
-from pagebook import Refused
+from refusal import Refused
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch

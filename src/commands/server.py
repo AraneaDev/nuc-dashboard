@@ -4,7 +4,7 @@ What is done to this machine and the dashboard itself.
 
 
 
-from pagebook import Refused
+from refusal import Refused
 
 from .topic import Topic
 

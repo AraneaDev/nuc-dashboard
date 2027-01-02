@@ -13,7 +13,7 @@ from logic.coins import MOST, RATE, quotes
 from logic.coins import name as name_of
 from look import PAINTED
 from options import is_over
-from pagebook import BUILT_IN
+from pagelist import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
 
 from .agenda import AgendaFace

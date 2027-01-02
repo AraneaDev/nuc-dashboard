@@ -7,8 +7,10 @@ import json
 from approved import Ask, mark
 from approved import about as explain
 from outputs import MOST_COMMANDS
-from pagebook import WIDGETS, PageBook, Refused
+from pagebook import PageBook
+from pagelist import WIDGETS
 from readings import offered
+from refusal import Refused
 from views import asks, check, kept, rules, sketch
 from views import read as read_view
 

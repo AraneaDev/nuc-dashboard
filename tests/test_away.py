@@ -11,8 +11,8 @@ import theme
 from api_server import CONTAINER_ACTIONS, COOKIE, SYSTEM_ACTIONS, PhoneApp, RemoteBridge
 from away import CLOSED_S, FILTER, LINK, QUIET_S, TRIES, UNLOCKED_S, Away, AwayError
 from lock import PinStore
-from pagebook import Refused
 from pairing import PairingManager
+from refusal import Refused
 from tests.app import make_app
 from ui.dialogs import AwayCodeDialog, AwayDialog
 

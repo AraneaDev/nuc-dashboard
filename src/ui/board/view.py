@@ -10,7 +10,7 @@ from PyQt6.QtCore import QRect, QRectF, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import QAbstractButton, QWidget
 
-from pagebook import Page
+from pagelist import Page
 from readings import KINDS, Value, label, live, split, value
 from theme import FAULT_TEXT, MINT, MUTED, TEXT, TOUCH, VIOLET, WARN, px
 from views import COLUMNS, ROWS, Block, output, read

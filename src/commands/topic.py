@@ -5,7 +5,8 @@ What the commands about one subject share: a line in the table for each, and the
 import re
 from collections import namedtuple
 
-from pagebook import Refused, parse_time
+from pagebook import parse_time
+from refusal import Refused
 
 # asks: an agent needs a person's yes for it, also when the level alone doesn't ask for that
 Command = namedtuple('Command', "level usage about run asks", defaults=(False,))

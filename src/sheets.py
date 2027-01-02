@@ -12,7 +12,7 @@ from fitting import measured
 from logic.external import find_places
 from logic.radio import find_stations
 from options import value_of
-from pagebook import Refused
+from refusal import Refused
 from ui.dialogs import (
     AgentsDialog,
     ArrangeDialog,

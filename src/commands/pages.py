@@ -6,7 +6,9 @@ The pages and the groups in the bar: their order, time and names, and the pages 
 from PyQt6.QtCore import QTimer
 
 from options import switch
-from pagebook import LAYOUTS, SERVER, SHEETS, WIDGETS, Refused, parse_time, sheet_of, time_text
+from pagebook import parse_time, sheet_of, time_text
+from pagelist import LAYOUTS, SERVER, SHEETS, WIDGETS
+from refusal import Refused
 
 from .topic import Topic
 

@@ -29,8 +29,8 @@ from calendars import (
     read_span,
     time_words,
 )
-from pagebook import Refused
 from photos import Photos
+from refusal import Refused
 from theme import TOUCH
 from ui.board.calendar_faces import ChosenFace, DaysFace, Legend, MonthFace, TodayFace, away_words, bars_of, next_one, weeks_of, when_words
 from ui.board.photo import photo_for_phone, photo_now, read_photo

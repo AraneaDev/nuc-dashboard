@@ -129,7 +129,7 @@ class TestPhotosPage:
 
     def test_a_preview_has_the_picture_at_once(self, qtbot):
         """A card under Add page is drawn once, so it can't wait for a file."""
-        from pagebook import READY
+        from pagelist import READY
         from ui.dialogs.own import ReadyCard
         card = ReadyCard(next(r for r in READY if r.name == "Photos"), {'photos': {'files': {}, 'seconds': 60, 'ready': True}})
         qtbot.addWidget(card)

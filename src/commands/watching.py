@@ -8,7 +8,7 @@ import orders
 from approved import Ask, mark
 from approved import about as explain
 from options import switch
-from pagebook import Refused
+from refusal import Refused
 from views import PRIVATE
 
 from .descriptions import asked_by_views, check_room

@@ -16,7 +16,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 import agents
 from approved import about as explain
 from context import prompt_about
-from pagebook import Refused
+from refusal import Refused
 from workers import agent_process, tell_agent
 
 logger = logging.getLogger(__name__)

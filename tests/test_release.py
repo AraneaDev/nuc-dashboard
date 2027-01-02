@@ -20,7 +20,7 @@ from logic.external import InfoManager, find_places, place_of
 from logic.network import NetworkMonitor
 from logic.radio import MOST, STATIONS, _tidy, find_stations
 from options import option
-from pagebook import Refused
+from refusal import Refused
 from services.external_data import ExternalDataService
 from tests.app import make_app, snapshot
 from ui.board.markets import MarketsPage

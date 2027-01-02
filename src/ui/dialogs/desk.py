@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QTextEdit, QVBoxLayout, QW
 
 from desk import IDLE, LONGEST_NOTE, OVER, PAUSED, RUNNING
 from logic.sites import LONGEST_NAME, MOST, parse_site, read_sites, site_line
-from pagebook import Refused
+from refusal import Refused
 from theme import FAULT_TEXT, FONT, px
 from ui.base import TouchDialog
 from ui.board.desk import TimerFace

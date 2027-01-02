@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QWidget
 import backup
 import backups
 from backups import DAY_S, WEEK_S, Backups
-from pagebook import Refused
+from refusal import Refused
 from tests.app import make_app
 from ui.dialogs import BackupDialog, RestoreDialog
 

@@ -15,7 +15,8 @@ from functools import lru_cache
 
 import readings
 from approved import Ask, folder_problem
-from pagebook import WIDGETS, Refused, whole
+from pagelist import WIDGETS
+from refusal import Refused, whole
 
 COLUMNS, ROWS = 6, 4
 MOST_BLOCKS, MOST_READS, MOST_LINES = 12, 8, 2

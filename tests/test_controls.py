@@ -6,8 +6,9 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtTest import QTest
 
 from config import ConfigManager
-from pagebook import PageBook, Refused
+from pagebook import PageBook
 from permissions import State
+from refusal import Refused
 from screen_remote import ScreenRemote
 from spoken import Around, understand
 from tests.app import make_app, snapshot

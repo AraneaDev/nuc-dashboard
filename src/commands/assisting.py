@@ -12,7 +12,8 @@ from context import fenced
 from finder import SAME_S
 from moments import USE, read_when, when_words
 from options import switch
-from pagebook import Refused, time_text
+from pagebook import time_text
+from refusal import Refused
 from ui.dialogs import KINDS, kind_name
 
 from .topic import Topic, timer_seconds

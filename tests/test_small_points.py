@@ -10,7 +10,8 @@ import orders
 from config import ConfigManager
 from context import fenced
 from orders import Orders
-from pagebook import PageBook, Refused
+from pagebook import PageBook
+from refusal import Refused
 from tests.app import make_app, snapshot
 from ui.board.nav import NavRail
 from ui.dialogs import BriefingDialog, OrdersDialog, RemarkDialog

@@ -4,7 +4,7 @@ The name of a page or a group, and a line for what is wrong with it.
 
 from PyQt6.QtWidgets import QLineEdit
 
-from pagebook import LONGEST_NAME
+from pagelist import LONGEST_NAME
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.kit import lbl

@@ -27,8 +27,10 @@ from logic.system import SystemMonitor
 from night import NightWatch, in_window
 from orders import Orders
 from orders import read as read_orders
-from pagebook import MOST_IN_GROUP, MOST_OWN, PageBook, Refused
+from pagebook import PageBook
+from pagelist import MOST_IN_GROUP, MOST_OWN
 from photos import Photos
+from refusal import Refused
 from remarks import Remark
 from rotation import Rotation
 from ui.alerts import AlertOverlay, Notices, is_urgent

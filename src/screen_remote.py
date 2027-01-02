@@ -12,7 +12,7 @@ from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QAbstractSpinBox, QLineEdit, QTextEdit
 
 import lines
-from pagebook import Refused
+from refusal import Refused
 from ui.board import CALENDAR, LOGS, MARKETS, NETWORK, NEWS, SYSTEM
 from ui.dialogs import PhotoDialog, SharedDialog
 from ui.layers import KEYS, LOCK, open_slabs

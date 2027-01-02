@@ -8,7 +8,8 @@ from PyQt6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton
 
-from pagebook import LAYOUTS, READY, WIDGETS, Ready, Refused
+from pagelist import LAYOUTS, READY, WIDGETS, Ready
+from refusal import Refused
 from theme import FAULT_TEXT, LIGHT, MINT, TEXT, px
 from ui.base import TouchDialog
 from ui.board.controls import type_of

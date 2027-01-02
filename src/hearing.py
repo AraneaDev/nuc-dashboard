@@ -17,7 +17,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 import voices
 from files import kept
 from options import value_of
-from pagebook import Refused
+from refusal import Refused
 
 logger = logging.getLogger(__name__)
 

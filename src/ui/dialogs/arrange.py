@@ -7,7 +7,9 @@ from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
-from pagebook import HOME, MOST_GROUPS, MOST_OWN, Refused, time_text
+from pagebook import time_text
+from pagelist import HOME, MOST_GROUPS, MOST_OWN
+from refusal import Refused
 from theme import FAULT_TEXT, TEXT
 from ui.base import TouchDialog
 from ui.board.draw import alpha

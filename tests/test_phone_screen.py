@@ -11,9 +11,9 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QLineEdit, QPushButton
 
 from api_server import REMINDER_ACTIONS, PhoneApp
-from pagebook import Refused
 from pairing import PairingManager
 from phone_state import build_live, build_phone
+from refusal import Refused
 from screen_remote import SCREEN_ACTIONS, fits
 from tests.app import make_app, snapshot
 from tests.test_pairing import call
