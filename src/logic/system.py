@@ -143,7 +143,7 @@ class SystemMonitor:
         except OSError as e:
             logger.error(f"Error getting processes: {e}")
             return []
-        found, met, started = [], {}, dict(self._used)
+        found, met, started = [], {}, dict(self._used.keys())     # By number
         # Everything about every program would cost ten times as much as all other figures together
         for pid, (cpu, memory) in sorted(shares.items(), key=lambda s: sum(s[1]), reverse=True):
             if len(found) == count:
