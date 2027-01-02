@@ -10,6 +10,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QColor, QImage
 
 import look
+from tests.app import phone_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -159,8 +160,7 @@ class TestEverywhere:
                     assert not [m for m in marks if m in text], name
 
     def test_the_phone_knows_every_colour_in_its_page(self):
-        with open(os.path.join(ROOT, 'src', 'ui', 'templates', 'mobile.html')) as f:
-            page = f.read()
+        page = phone_page()
         style = page[:page.index("</style>")]
         known = {c for colors in look.FAMILY.values() for c in colors} | {"#000000", "#ffffff"}
         assert set(re.findall(r"#[0-9a-f]{6}\b", style)) <= known

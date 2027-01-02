@@ -15,7 +15,7 @@ from pairing import PairingManager
 from phone_state import build_live, build_phone
 from refusal import Refused
 from screen_remote import SCREEN_ACTIONS, fits
-from tests.app import make_app, snapshot
+from tests.app import make_app, phone_page, snapshot
 from tests.test_pairing import call
 from ui.dialogs import PairingDialog, ReminderDialog, RemindersDialog, SharedDialog
 from ui.layers import open_slabs
@@ -373,7 +373,7 @@ class TestRoutes:
 class TestThePage:
     """The phone's page itself has to know the same words as the server."""
 
-    page = property(lambda _self: (TEMPLATES / "mobile.html").read_text())
+    page = property(lambda _self: phone_page())
 
     def test_only_actions_that_exist(self):
         used = set(re.findall(r'(?:doing|onScreen|seg)\("(\w+)"', self.page)) | set(re.findall(r'"/api/screen/(\w+)"', self.page))
@@ -403,14 +403,14 @@ class TestThePage:
 
 def test_the_page_has_a_layout_for_tablets():
     """On its side a tablet gets the places on a rail; upright, everything keeps to one width."""
-    page = (TEMPLATES / "mobile.html").read_text()
+    page = phone_page()
     assert "@media (min-width: 600px)" in page and "@media (min-width: 900px)" in page
     wide = page[page.index("On its side: the places on a rail"):]
     assert ".dock { grid-area: 1 / 1" in wide and 'matchMedia("(min-width: 900px)")' in page      # Both halves change at the same width
 
 
 def test_a_command_to_approve_shows_in_full():
-    page = (TEMPLATES / "mobile.html").read_text()
+    page = phone_page()
     assert "m.details" in page and "esc(command)" in page and "esc(about)" in page
     style = next(line for line in page.splitlines() if line.startswith(".msg.ask .mono"))
     assert "pre-wrap" in style and "ligatures: none" in style and "anywhere" in style

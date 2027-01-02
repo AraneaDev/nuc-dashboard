@@ -1,8 +1,10 @@
 """The whole main window for tests, without anything that reaches outside: no threads, devices, ports or real files."""
 import time
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from jinja2 import Environment, FileSystemLoader
 from PyQt6.QtCore import QAbstractAnimation, QEvent, QObject, QPoint, QPointF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtTest import QTest
@@ -20,6 +22,12 @@ from reminders import Reminders
 from ui.board.news import Pictures
 
 GB = 1024 ** 3
+TEMPLATES = Path(__file__).parent.parent / "src/ui/templates"
+
+
+def phone_page() -> str:
+    """The phone's page with all its parts in place, before its colours are looked at."""
+    return Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True).get_template("mobile.html").render()
 
 
 class Worker(QObject):

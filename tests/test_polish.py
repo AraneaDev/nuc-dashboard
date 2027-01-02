@@ -2,7 +2,6 @@
 import re
 import time
 from datetime import date, datetime
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -18,7 +17,7 @@ from logic.network import _range
 from photos import Photos
 from remarks import Remark
 from styles import board_theme
-from tests.app import make_app, snapshot
+from tests.app import make_app, phone_page, snapshot
 from theme import MINT
 from ui.base import TouchDialog
 from ui.board.charts import LineChart, Sparkline
@@ -142,7 +141,7 @@ def test_a_day_without_events_says_so(qapp):
 
 def test_the_phone_defines_each_mark_once():
     """The colour button of a calendar once shared its name with the marks in a legend, and made those huge."""
-    page = (Path(__file__).parent.parent / "src/ui/templates/mobile.html").read_text()
+    page = phone_page()
     names = re.findall(r"^(\.[\w-]+) \{", page.split("@media")[0], re.M)
     assert names and sorted(names) == sorted(set(names))
 
