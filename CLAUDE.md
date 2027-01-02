@@ -179,6 +179,7 @@ People can add up to eight pages of their own (`own.py`), each a layout with a w
 widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
 change. `DashboardApp._place_own_pages` rebuilds them when the page book says something else. A new widget is a `Part` that
 fits every place of every layout (`test_every_widget_in_every_place`); a tap opens what is behind it, holding it swaps it.
+`pagebook.READY` has the ready-made ones that Add page offers (`NewPageDialog`), each drawn as it would look now.
 
 - `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
   `EmptyState`, `text_font`, `draw_text`), `board/controls.py` the signs, `SignButton` and `Tile`; `board/kit.py` adds

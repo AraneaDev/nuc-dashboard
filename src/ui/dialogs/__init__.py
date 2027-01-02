@@ -18,7 +18,7 @@ from .music import FolderDialog, MusicDialog
 from .network import NetworkInfoDetailDialog
 from .news import NewsDetailDialog
 from .orders import OrderDialog, OrdersDialog
-from .own import OwnPageDialog, UsageDialog, WidgetDialog
+from .own import NewPageDialog, OwnPageDialog, UsageDialog, WidgetDialog
 from .pairing import PairingDialog
 from .permissions import PermissionsDialog
 from .photo import PhotoDialog
@@ -54,6 +54,7 @@ __all__ = [
     'MemoryDialog',
     'MusicDialog',
     'NetworkInfoDetailDialog',
+    'NewPageDialog',
     'NewsDetailDialog',
     'NoteDialog',
     'Offers',

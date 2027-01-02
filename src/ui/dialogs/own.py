@@ -5,16 +5,16 @@ Making a page of your own: its name and layout, and what goes in each place.
 import json
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPushButton
 
-from pagebook import LAYOUTS, LONGEST_NAME, WIDGETS, Refused
+from pagebook import LAYOUTS, LONGEST_NAME, READY, WIDGETS, Ready, Refused
 from theme import FAULT_TEXT, LIGHT, MINT, TEXT, TOUCH, px
 from ui.base import TouchDialog
-from ui.board.controls import type_of
+from ui.board.controls import paint_sign, type_of
 from ui.board.draw import alpha, lit, plate
 from ui.board.kit import lbl
-from ui.board.own import make_part, places
+from ui.board.own import USUAL_HEIGHT, USUAL_WIDTH, make_part, places
 from ui.board.usage import UsageBars
 from ui.utils import picture_of
 
@@ -112,6 +112,88 @@ class WidgetCard(_Card):
     def paint_picture(self, p, area):
         """The widget itself, in small."""
         p.drawPixmap(area.topLeft(), self._picture)
+
+
+class ReadyCard(_Card):
+    """A page to begin with, as it would look now; without one a plus, for a page someone fills by themselves."""
+
+    HEIGHT = 250
+
+    def __init__(self, ready: Ready | None, data: dict, thresholds=None, parent=None):
+        super().__init__(ready.name if ready else "Make your own", self.HEIGHT)
+        self.setParent(parent)
+        self._pictures = []
+        self._about = (ready.about or ", ".join(WIDGETS[w] for w in ready.widgets)) if ready else "You choose every widget"
+        self.setAccessibleDescription(self._about)
+        for widget, place in zip(ready.widgets, places(ready.layout), strict=True) if ready else ():
+            part = make_part(widget, place, thresholds)
+            part.setParent(self)      # For the colours of its text
+            part.resize(place.size())
+            part.fill(data)
+            self._pictures.append((place, picture_of(part)))
+            part.hide()
+            part.deleteLater()
+
+    def paintEvent(self, event):
+        """The page on top, its name and what is on it under that."""
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        area = QRectF(self.rect())
+        ink = self.paint_plate(p, area)
+        words = area.adjusted(18, 0, -18, -12)
+        p.setPen(QColor(LIGHT))
+        p.setFont(type_of(px(18), QFont.Weight.Medium))
+        line = QFontMetricsF(p.font()).elidedText(self._about, Qt.TextElideMode.ElideRight, words.width())
+        p.drawText(words, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, line)
+        words.adjust(0, 0, 0, -px(26))
+        p.setPen(ink)
+        p.setFont(type_of(px(22), QFont.Weight.DemiBold))
+        p.drawText(words, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, self.text())
+        self.paint_picture(p, QRectF(area.left() + 14, area.top() + 14, area.width() - 28, words.bottom() - px(34) - area.top() - 14))
+
+    def paint_picture(self, p, area):
+        """Each widget in its place, in small."""
+        if not self._pictures:
+            paint_sign(p, 'plus', area.center(), 56, QColor(MINT))
+            return
+        scale = min(area.width() / USUAL_WIDTH, area.height() / USUAL_HEIGHT)
+        corner = QPointF(area.center().x() - USUAL_WIDTH * scale / 2, area.top())
+        for place, picture in self._pictures:
+            spot = QRectF(corner + QPointF(place.topLeft()) * scale, QSizeF(place.size()) * scale)
+            p.fillRect(spot.adjusted(-3, -3, 3, 3), alpha(MINT, 0.07))
+            p.drawPixmap(spot, picture, QRectF(picture.rect()))
+
+
+class NewPageDialog(TouchDialog):
+    """Pages to begin with. `page` is the id of the one that was made; None after accept() when someone rather makes their own."""
+
+    def __init__(self, book, data: dict, parent=None, thresholds=None):
+        """data: a snapshot, to show each page as it would look now."""
+        super().__init__(parent, self.WIDEST, title="Add a page", area="Dashboard")
+        self._book, self.page = book, None
+        self.problem = lbl("", "note")
+        self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
+        self.problem.hide()
+        self.body_layout.addWidget(self.problem)
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        self.cards = []
+        for i, ready in enumerate((*READY, None)):
+            card = ReadyCard(ready, data, thresholds, self.body)
+            card.clicked.connect(lambda _on, r=ready: self._pick(r))
+            grid.addWidget(card, i // 3, i % 3)
+            self.cards.append(card)
+        self.body_layout.addLayout(grid)
+
+    def _pick(self, ready: Ready | None):
+        try:
+            self.page = self._book.add_ready(ready) if ready else None
+        except Refused as e:
+            self.problem.setText(str(e))
+            self.problem.show()
+            self.refit()
+            return
+        self.accept()
 
 
 class OwnPageDialog(TouchDialog):

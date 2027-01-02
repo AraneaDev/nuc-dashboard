@@ -437,8 +437,9 @@ class Studio:
 
     def arranging(self):
         """Arrange, and a group of pages in it."""
-        from ui.dialogs import ArrangeDialog
+        from ui.dialogs import ArrangeDialog, NewPageDialog
         window = self.window
+        self.sheet('add-page', lambda: NewPageDialog(window.book, window.last_data, window, window.thresholds))
         window.commands.run(['group', 'add', "Reading", 'news', 'calendar'])
         self.sheet('arrange', lambda: ArrangeDialog(window.book, [], window))
         self.sheet('groups', lambda: ArrangeDialog(window.book, [], window), ready=lambda sheet: sheet.tabs.setCurrentIndex(1))

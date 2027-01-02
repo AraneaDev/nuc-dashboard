@@ -39,7 +39,7 @@ Remove every line to get the standard list back.
 
 ## Photos
 
-Put pictures in `~/.nuc-dashboard/photos`, or send them from a phone. The Photos [widget](own-pages.md) shows them one after the other.
+Put pictures in `~/.nuc-dashboard/photos`, or send them from a phone. To see them, add the page [Photos](own-pages.md#make-one) in **Arrange**, or put the Photos widget on a page of your own. They show one after the other.
 
 ## The file behind it
 

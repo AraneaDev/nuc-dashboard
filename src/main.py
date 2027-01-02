@@ -112,6 +112,7 @@ from ui.dialogs import (
     LogDialog,
     MusicDialog,
     NetworkInfoDetailDialog,
+    NewPageDialog,
     NewsDetailDialog,
     NoteDialog,
     Offers,
@@ -744,9 +745,15 @@ class DashboardApp(QMainWindow):
             self._keep_pages()
 
     def add_page(self):
-        """Make a page and go to it, to fill its places."""
-        dialog = OwnPageDialog(self.book, None, self)
-        if dialog.exec():
+        """Make a page out of the ready ones, or an empty one, and go to it."""
+        dialog = NewPageDialog(self.book, self._last_data or {}, self, self.thresholds)
+        if not dialog.exec():
+            return
+        if not dialog.page:
+            dialog = OwnPageDialog(self.book, None, self)
+            if not dialog.exec():
+                return
+        if dialog.page:
             self._keep_pages()
             self.show_page(dialog.page)
 

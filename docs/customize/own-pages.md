@@ -6,7 +6,19 @@ Add up to eight pages with the widgets you choose. For figures, charts and butto
 
 ## Make one
 
-Pull down the shade, tap **Arrange**, and add a page. Choose a layout, then a widget for every place. To swap a widget later, hold it.
+Pull down the shade, tap **Arrange**, then **Add page**. Tap a ready-made page and it is there:
+
+![Add a page: Photos, Family, Desk, Morning and Health as they would look now, and a card to make your own](../images/add-page.webp)
+
+| Page | What is on it |
+| --- | --- |
+| Photos | Your pictures, over the whole page |
+| Family | Clock, weather, calendar and photos |
+| Desk | A note, a timer and the clock |
+| Morning | News, weather and calendar |
+| Health | Processor, network, containers and websites |
+
+Hold a widget to swap it. With **Make your own** you choose the name, the layout and then a widget for every place. These are the widgets:
 
 | Widget | What it shows |
 | --- | --- |

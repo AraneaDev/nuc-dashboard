@@ -75,7 +75,7 @@ from ui.dialogs.find import PlaceDialog, StationDialog
 from ui.dialogs.groups import GroupDialog
 from ui.dialogs.music import MusicDialog
 from ui.dialogs.orders import OrderDialog, OrdersDialog
-from ui.dialogs.own import OwnPageDialog, UsageDialog, WidgetDialog
+from ui.dialogs.own import NewPageDialog, OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
 
@@ -533,6 +533,7 @@ class TestDialogs:
         lambda: GroupDialog(grouped_pages()),
         lambda: GroupDialog(grouped_pages(), 'wwwwwwwwwwwww1'),
         lambda: OwnPageDialog(own_pages(0)),
+        lambda: NewPageDialog(own_pages(0), {}),
         lambda: WidgetDialog('clock', {}),
         lambda: UsageDialog(USAGE),
         lambda: TimerDialog(MagicMock(state='idle', snapshot=lambda: {'timer': {'state': 'idle', 'length': 0, 'ends': 0, 'left': 0}})),
