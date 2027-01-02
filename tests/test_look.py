@@ -117,11 +117,14 @@ class TestPicture:
         picture(home.folder / 'dark.png', "#101820")
         assert artwork(home(background="dark.png", dim=0.9), QSize(1280, 720)).pixelColor(300, 300).lightness() < 16
 
-    def test_one_that_cant_be_read_gives_the_usual_picture(self, home):
+    def test_one_that_cant_be_read_gives_the_usual_picture(self, home, monkeypatch):
+        from ui.board import backdrop
         from ui.board.backdrop import artwork
+        monkeypatch.setattr(backdrop, 'UNREADABLE', [])       # A window made after this would tell about it
         (home.folder / 'cut.jpg').write_bytes(b"\xff\xd8\xff\xe0 and no more")
         usual = artwork(look.Look(), QSize(1280, 720))
         assert artwork(home(background="cut.jpg"), QSize(1280, 720)) == usual
+        assert len(backdrop.UNREADABLE) == 1
 
     def test_our_own_picture_takes_the_accent(self, home):
         from ui.board.backdrop import artwork
@@ -394,3 +397,96 @@ class TestOddFiles:
             pictures._keep_open(str(i), QPixmap(1200, 1800))
         first = [pictures.get(str(i)) for i in range(4)]
         assert [pictures.get(str(i)) for i in range(4)] == first
+
+
+class TestLessWork:
+    """What cost time over and over without anything to see."""
+
+    def test_the_dark_screen_isnt_drawn_again_for_a_figure(self, qtbot):
+        from PyQt6.QtWidgets import QWidget
+
+        from ui.board.night import NightNews, NightScreen
+        parent = QWidget()
+        qtbot.addWidget(parent)
+        parent.resize(1280, 720)
+        screen, drawn = NightScreen(parent), []
+        screen.update = lambda: drawn.append(1)
+        screen.show_news(NightNews("All is well", figures=(("3%", None, "Processor"),)))
+        assert len(drawn) == 1
+        screen.show_news(NightNews("All is well", figures=(("4%", None, "Processor"),)))
+        assert len(drawn) == 1 and screen.news.figures[0][0] == "4%"        # It comes along with the next minute
+        screen.show_news(NightNews("All is well", figures=(("97%", 'fault', "Processor"),)))
+        assert len(drawn) == 2
+        screen.show_news(NightNews("Something stopped", 'fault', figures=(("97%", 'fault', "Processor"),)))
+        assert len(drawn) == 3
+        screen._minute = "before"
+        screen._look()
+        assert len(drawn) == 4
+
+    def test_a_small_photo_is_scaled_once(self, qtbot, monkeypatch):
+        from PyQt6.QtGui import QPixmap
+
+        from ui.board.news import NextStory
+        tile, made, real = NextStory(), [], QPixmap.scaled
+        qtbot.addWidget(tile)
+        tile.resize(380, 96)
+        monkeypatch.setattr(QPixmap, 'scaled', lambda self, *args: made.append(1) or real(self, *args))
+        photo = QPixmap(1280, 800)
+        photo.fill(QColor("#aa0000"))
+        tile.show_story("A headline", photo)
+        for _ in range(5):
+            shown = tile.grab().toImage()
+        assert len(made) == 1 and shown.pixelColor(60, 50).name() == "#aa0000" == shown.pixelColor(2, 94).name()
+        other = QPixmap(500, 1200)
+        other.fill(QColor("#00aa00"))
+        tile.show_story("A headline", other)
+        assert tile.grab().toImage().pixelColor(60, 50).name() == "#00aa00" and len(made) == 2
+
+    def test_a_feed_that_didnt_change_isnt_read_again(self, monkeypatch):
+        import feedparser
+
+        from logic import news
+        read, real = [], feedparser.parse
+        monkeypatch.setattr(feedparser, 'parse', lambda content: read.append(1) or real(content))
+        monkeypatch.setattr(news, '_feeds', {})
+        page = ("<rss version='2.0'><channel><title>T</title><lastBuildDate>{}</lastBuildDate><item><title>{}</title><link>https://x.example/1</link>"
+                "<pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate></item></channel></rss>")
+        answer = type('Answer', (), {'raise_for_status': lambda self: None})()
+        monkeypatch.setattr(news.requests, 'get', lambda *_, **__: answer)
+        feed = ('world', "X", "https://x.example/rss")
+        answer.content = page.format("10:00", "One").encode()
+        first = news.read_feed(feed)
+        first[0]['title'] = "Changed by someone"
+        answer.content = page.format("10:10", "One").encode()
+        assert news.read_feed(feed)[0]['title'] == "One" and len(read) == 1
+        answer.content = page.format("10:20", "Two").encode()
+        assert news.read_feed(feed)[0]['title'] == "Two" and len(read) == 2
+        assert news.read_feed(('tech', "Y", feed[2]))[0]['topic'] == 'tech'         # The same address under another name
+
+    def test_the_bar_works_out_its_names_once(self, qtbot, monkeypatch):
+        from ui.board.nav import BACK, NavRail
+        rail = NavRail(["Home", "Media", "System", "Logs"])
+        qtbot.addWidget(rail)
+        rail.resize(1280, 64)
+        rail.set_groups([("Server", [2, 3])])
+        asked, real = [], NavRail._members
+        monkeypatch.setattr(NavRail, '_members', lambda self, item: asked.append(1) or real(self, item))
+        for _ in range(5):
+            rail.grab()
+        assert len(asked) <= 4
+        rail.set_current(2)
+        assert rail.items == [BACK, 2, 3]
+        rail.set_current(0)
+        rail.set_order([0, 3, 2, 1])
+        assert len(rail.items) == 3 and rail.items[2] == 1
+        rail.set_current(3, by_itself=True)
+        assert BACK not in rail.items
+
+    def test_a_fade_is_drawn_no_more_often_than_it_shows(self, qtbot):
+        from ui.board.backdrop import Backdrop
+        behind, drawn = Backdrop(), []
+        qtbot.addWidget(behind)
+        behind.update = lambda: drawn.append(behind._mix)
+        for i in range(101):
+            behind._set_mix(i / 100)
+        assert len(drawn) <= 21 and drawn[-1] == 1

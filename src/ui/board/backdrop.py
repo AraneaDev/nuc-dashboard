@@ -21,6 +21,7 @@ from .draw import alpha
 IMAGE = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "img", "black-signal.jpg")
 
 FADE_MS = 600
+FADE_STEP = 0.0499      # Twenty pictures for a fade: more can't be told apart
 ZOOM = 1.2   # Enlarged from the left edge, so the monolith stands clear of the text
 READABLE = 7       # The contrast text gets on a bright part of somebody's own picture
 UNREADABLE: list[str] = []      # What to tell about a picture that turned out broken
@@ -134,6 +135,8 @@ class Backdrop(QWidget):
         self._fade.start()
 
     def _set_mix(self, value):
+        if 0 < value - self._mix < FADE_STEP and value < 1.0:        # Everything on the page is drawn again with it
+            return
         self._mix = value
         if value >= 1.0:
             self._previous = None

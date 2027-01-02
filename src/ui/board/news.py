@@ -125,12 +125,13 @@ class NextStory(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._title, self._photo, self._progress, self._down = "", None, None, False
+        self._thumb = None          # The photo at its size here
         self.setFixedHeight(self.H + 12)
 
     def show_story(self, title: str, photo: QPixmap | None):
         """Without a title there is nothing here, also nothing to tap."""
         if (title, photo) != (self._title, self._photo):
-            self._title, self._photo = title, photo
+            self._title, self._photo, self._thumb = title, photo, None
             self.update()
 
     def set_progress(self, fraction: float | None):
@@ -149,6 +150,12 @@ class NextStory(QWidget):
         if self._title and self.rect().contains(event.position().toPoint()):
             self.clicked.emit()
 
+    def _small(self, photo: QPixmap, ratio: float) -> QPixmap:
+        """Cut to the shape of its place, keeping more of the top, and made small: once, as a fade behind it draws this again and again."""
+        part = QSize(self.THUMB_W, self.H).scaled(photo.size(), Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1, 1))
+        cut = photo.copy((photo.width() - part.width()) // 2, round((photo.height() - part.height()) * 0.3), part.width(), part.height())
+        return cut.scaled(QSize(self.THUMB_W, self.H) * ratio, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+
     def paintEvent(self, event):
         if not self._title:
             return
@@ -162,10 +169,8 @@ class NextStory(QWidget):
             return
         thumb = QRectF(0, 12, self.THUMB_W, self.H)
         if self._photo:
-            pw, ph = self._photo.width(), self._photo.height()
-            scale = max(thumb.width() / pw, thumb.height() / ph)
-            vw, vh = thumb.width() / scale, thumb.height() / scale
-            p.drawPixmap(thumb, self._photo, QRectF((pw - vw) / 2, (ph - vh) * 0.3, vw, vh))
+            self._thumb = self._thumb or self._small(self._photo, self.devicePixelRatioF())
+            p.drawPixmap(thumb, self._thumb, QRectF(self._thumb.rect()))
         else:
             p.fillRect(thumb, QColor(SURFACE))
         if self._down:

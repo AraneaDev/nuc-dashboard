@@ -7,6 +7,7 @@ that fills the screen; when a feed has none, the article's own preview is used.
 """
 
 import calendar
+import hashlib
 import html
 import logging
 import re
@@ -47,6 +48,7 @@ PER_TOPIC = 8
 PER_SOURCE = 2                                   # Per topic, so one busy feed can't fill it
 MAX_AGE_H = {'world': 24, 'tech': 72, 'ai': 120}  # World news dates fastest
 TIMEOUT = 8
+MOST_FEEDS = 60
 HEADERS = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) RSS reader'}
 # Shopping advice and programme announcements aren't news
 SKIP = re.compile(r"\breview\b|pros and cons|nieuwsuur|week in pictures|promo code|coupon|\bdeals?\b|\bdiscount|% off|\$\d+ off"
@@ -108,12 +110,20 @@ def preview(link: str) -> str | None:
     return _previews[link]
 
 
+_feeds: dict[tuple, tuple[bytes, list[dict]]] = {}        # By feed: a mark of its stories, and what was read in them
+
+
 def read_feed(feed) -> list[dict]:
     """The stories of one feed; none when it doesn't answer."""
     topic, source, url = feed
     try:
         response = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
         response.raise_for_status()
+        # Most feeds say the same as ten minutes ago, apart from the time at the top, and reading one takes a while
+        at = re.search(rb"<(?:item|entry)[\s>]", response.content)
+        mark = hashlib.sha256(response.content[at.start() if at else 0:]).digest()
+        if _feeds.get(feed, (b"",))[0] == mark:
+            return [dict(story) for story in _feeds[feed][1]]
         import feedparser  # Takes a while to load, and the screen doesn't wait for it
         entries = feedparser.parse(response.content).entries
     except Exception as e:
@@ -129,6 +139,9 @@ def read_feed(feed) -> list[dict]:
             'title': title, 'summary': clean(entry.get('summary'), 260), 'image_url': picture(entry),
             'link': entry.link, 'published': calendar.timegm(when), 'source': source, 'topic': topic,
         })
+    if len(_feeds) > MOST_FEEDS:        # Someone keeps changing the list
+        _feeds.clear()
+    _feeds[feed] = mark, [dict(story) for story in stories]
     return stories
 
 

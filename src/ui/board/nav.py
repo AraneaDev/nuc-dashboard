@@ -42,6 +42,7 @@ class NavRail(QWidget):
         self._groups: list[tuple[str, list[int]]] = []
         self._group_tones: list[str] = []
         self._last: dict[str, int] = {}      # The page of each group that showed last
+        self._worked_out = {}        # What stands for which page, until something changes: it is asked for with every frame of a turning page
         self._outside = False        # The other pages show, though one in a group is open: someone tapped the arrow, or it turned up by itself
         self._current = 0
         self._travel = None          # From, to and how far, while a page turns
@@ -62,6 +63,7 @@ class NavRail(QWidget):
         if any(getattr(self, k) != v for k, v in values.items()):
             for k, v in values.items():
                 setattr(self, k, v)
+            self._worked_out = {}
             self.update()
 
     def set_pages(self, names: list[str]):
@@ -75,7 +77,7 @@ class NavRail(QWidget):
     def set_current(self, index: int, by_itself: bool = False):
         """Underline the page that shows, by its number. by_itself: nobody chose it, so the bar keeps to the names of the groups."""
         if index != self._current:
-            self._outside = by_itself
+            self._outside, self._worked_out = by_itself, {}
         for name, pages in self._groups:
             if index in pages:
                 self._last[name] = index
@@ -109,16 +111,19 @@ class NavRail(QWidget):
 
     def _group_at(self, index: int) -> int | None:
         """What stands for the group of this page. One page alone just has its own name in the bar."""
-        found = next((GROUP - k for k, (_, pages) in enumerate(self._groups) if index in pages), None)
-        return found if found is not None and index in self._order and len(self._members(found)) > 1 else None
+        if index not in self._worked_out:
+            found = next((GROUP - k for k, (_, pages) in enumerate(self._groups) if index in pages), None)
+            self._worked_out[index] = found if found is not None and index in self._order and len(self._members(found)) > 1 else None
+        return self._worked_out[index]
 
     @property
     def items(self) -> list[int]:
         """What the bar shows now: pages, with GROUP and below in place of those in a group, or the pages of one group with BACK before them."""
-        here = self._group_at(self._current)
-        if here is not None and not self._outside:
-            return [BACK, *self._members(here)]
-        return list(dict.fromkeys(i if (group := self._group_at(i)) is None else group for i in self._order))
+        if 'items' not in self._worked_out:
+            here = self._group_at(self._current)
+            self._worked_out['items'] = [BACK, *self._members(here)] if here is not None and not self._outside else \
+                list(dict.fromkeys(i if (group := self._group_at(i)) is None else group for i in self._order))
+        return self._worked_out['items']
 
     def _item_of(self, index: int) -> int | None:
         """What stands for a page in the bar now."""

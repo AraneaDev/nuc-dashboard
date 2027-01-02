@@ -5,7 +5,7 @@ Everything moves a little every minute so nothing burns in. Something urgent lig
 dim and red, until it is over. The touch that wakes the screen does nothing else here.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, pyqtSignal
@@ -60,10 +60,14 @@ class NightScreen(QWidget):
         self._light.valueChanged.connect(lambda _: self.update())
 
     def show_news(self, news: NightNews):
-        """Put this under the clock."""
-        if news != self.news:
-            self.news = news
+        """Put this under the clock. Figures that only move a little wait for the next minute, when everything is drawn anyway."""
+        before, self.news = self.news, news
+        if self._without_values(news) != self._without_values(before):
             self.update()
+
+    @staticmethod
+    def _without_values(news: NightNews) -> NightNews:
+        return replace(news, figures=tuple((tone, name) for _, tone, name in news.figures))
 
     def flare(self):
         """Something urgent, or a reminder: light up for a moment."""
