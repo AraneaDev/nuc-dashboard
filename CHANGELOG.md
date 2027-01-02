@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.3.0...v1.4.0) (2027-01-02)
+
+
+### Features
+
+* ready-made pages to begin with, such as Photos and Family ([#47](https://github.com/AraneaDev/nuc-dashboard/issues/47)) ([1e614ee](https://github.com/AraneaDev/nuc-dashboard/commit/1e614ee266665c93c17cea5425a90afa8c4b2e1e))
+
+
+### Fixes
+
+* small points in orders, looking for causes and groups ([#46](https://github.com/AraneaDev/nuc-dashboard/issues/46)) ([3a386f6](https://github.com/AraneaDev/nuc-dashboard/commit/3a386f689b6889aafd1850a91dd39a173b3498c9))
+
 ## [1.3.0](https://github.com/AraneaDev/nuc-dashboard/compare/v1.2.1...v1.3.0) (2027-01-01)
 
 
