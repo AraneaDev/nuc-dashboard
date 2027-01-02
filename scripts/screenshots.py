@@ -34,6 +34,8 @@ if LOOK:
 LOOKS = ({'colors': {'accent': "#ffb454"}}, {'colors': {'accent': "#5cc8ff", 'second': "#ff8ad1"}},
          {'background': "hills.jpg", 'colors': {'accent': "#ff9ecb", 'second': "#8fb8ff", 'glass': "#2a2038"}},
          {'colors': {'accent': "#e6e6e6", 'second': "#8a8a8a", 'glass': "#202224", 'ground': "#0b0c0d"}})
+SHAPES = tuple({'corners': dict(zip(('top_left', 'top_right', 'bottom_right', 'bottom_left'), shapes.split(), strict=True))}
+               for shapes in ("round round round round", "square cut square cut", "square square square square", "round cut round cut"))
 
 from PyQt6.QtCore import QObject, QPointF, Qt, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
@@ -287,16 +289,20 @@ class Studio:
         self.window.grab().toImage().save(str(self.out / f"{name}.webp"), quality=90)
 
     def looks(self):
-        """Home in other colours. Colours are read at the start, so each is drawn by another run of this script."""
-        if not self._wants('looks') or LOOK:
-            return
+        """Home in other colours, and a sheet with other corners."""
+        for name, page, looks in (('looks', 'home', LOOKS), ('corners', 'settings-display', SHAPES)):
+            if self._wants(name) and not LOOK:
+                self._four(name, page, looks)
+
+    def _four(self, name: str, page: str, looks):
+        """One picture of a page in four looks. They are read at the start, so each is drawn by another run of this script."""
         made = []
         with tempfile.TemporaryDirectory() as folder:
             dusk(4).save(f"{folder}/hills.jpg", quality=92)
-            for look in LOOKS:
-                subprocess.run([sys.executable, __file__, 'home'], env={**os.environ, 'NUCDASH_LOOK': json.dumps(look), 'NUCDASH_PICTURES': folder},
+            for look in looks:
+                subprocess.run([sys.executable, __file__, page], env={**os.environ, 'NUCDASH_LOOK': json.dumps(look), 'NUCDASH_PICTURES': folder},
                                check=True, stdout=subprocess.DEVNULL)
-                made.append(QImage(f"{folder}/home.webp").scaledToWidth(790, Qt.TransformationMode.SmoothTransformation))
+                made.append(QImage(f"{folder}/{page}.webp").scaledToWidth(790, Qt.TransformationMode.SmoothTransformation))
         w, h, gap = made[0].width(), made[0].height(), 20
         whole = QImage(2 * w + gap, 2 * h + gap, QImage.Format.Format_ARGB32)
         whole.fill(0)
@@ -304,7 +310,7 @@ class Studio:
         for i, image in enumerate(made):
             p.drawImage(i % 2 * (w + gap), i // 2 * (h + gap), image)
         p.end()
-        whole.save(str(self.out / 'looks.webp'), quality=90)
+        whole.save(str(self.out / f"{name}.webp"), quality=90)
 
     def screen(self):
         """Every picture of the screen itself."""

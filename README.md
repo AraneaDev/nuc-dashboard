@@ -67,7 +67,7 @@ When something stops, it can [look for the cause](docs/use/causes.md). Describe 
 | ![Calendar: today with its hours as a bar, and the coming days beside it](docs/images/calendar.webp) | ![Media: what plays in the kitchen, with large controls and radio stations](docs/images/remote.webp) |
 | ![News: one story over its photo, with the next three below](docs/images/news.webp) | ![A page of its own with a clock, the weather, a note and three websites](docs/images/own-page.webp) |
 
-Choose your town, coins, news feeds and radio stations, put the pages in your own order, [build pages](docs/customize/own-pages.md) from widgets, and give it [a background and colours of your own](docs/customize/look.md). Everything can also be done [from a terminal](docs/customize/command-line.md), and taken back:
+Choose your town, coins, news feeds and radio stations, put the pages in your own order, [build pages](docs/customize/own-pages.md) from widgets, and give it [a background, colours and corners of your own](docs/customize/look.md). Everything can also be done [from a terminal](docs/customize/command-line.md), and taken back:
 
 ```bash
 scripts/nucdash page time news 5m

@@ -1,5 +1,5 @@
 """
-Somebody's own background and colours, out of ~/.nuc-dashboard/look.json. It is read when the dashboard starts.
+Somebody's own background, colours and corners, out of ~/.nuc-dashboard/look.json. It is read when the dashboard starts.
 
 Seven colours can be chosen. All the others belong to one of those, and move along with it: a darker glass, a softer text.
 What would make the screen hard to read is left out and named. Nothing here needs Qt, so `nucdash look` works without the dashboard.
@@ -9,6 +9,7 @@ import colorsys
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -38,6 +39,12 @@ DARK = {'ground': 0.03, 'glass': 0.06}         # The most light each may give
 LIGHT = {'text': 0.5, 'accent': 0.18, 'second': 0.1, 'warning': 0.18, 'fault': 0.18}     # And the least
 SEEN = 3                # The least contrast of accent, warning and fault on the glass
 MOST_DIM = 0.9
+CORNERS = {'top_left': 'cut', 'top_right': 'square', 'bottom_right': 'cut', 'bottom_left': 'square'}       # As it comes, clockwise
+SHAPES = ('cut', 'round', 'square')
+SIZES = (0.5, 1.5)      # How much smaller or larger corners can be
+# That shape in the styles of the phone's page: how much goes off, and the other side of it
+SIGNATURE = re.compile(r"polygon\((?P<off>[^;{}]+?) 0, 100% 0, 100% (?P<rest>[^;{}]+?), (?P=rest) 100%, 0 100%, 0 (?P=off)\)(?=;)")
+LIT = "left: var(--c); right: 0;"       # There, the line along the top of a sheet
 LARGEST = 64_000        # Bytes of look.json
 STANDARD = "/assets/img/black-signal.jpg"
 PICTURES = (b"\xff\xd8\xff", b"\x89PNG\r\n", b"RIFF")
@@ -89,6 +96,8 @@ class Look:
     chosen: dict[str, str] = field(default_factory=dict)        # One of FAMILY, and its colour
     background: str = ""            # The path of a picture, or nothing for the usual one
     dim: float = 0.0                # How much darker than it has to be
+    corners: dict[str, str] = field(default_factory=dict)       # One of CORNERS, and its shape
+    size: float = 1.0               # Of the corners
     wrong: tuple[str, ...] = ()     # What couldn't be used, for a person
     _colors: dict[str, str] = field(default_factory=dict)
 
@@ -110,7 +119,13 @@ class Look:
     @property
     def usual(self) -> bool:
         """Whether nothing is different from how it comes."""
-        return not self.background and not self.dim and all(BASE[name] == color for name, color in self.chosen.items())
+        return (not self.background and not self.dim and self.size == 1 and self.shapes == tuple(CORNERS.values())
+                and all(BASE[name] == color for name, color in self.chosen.items()))
+
+    @cached_property
+    def shapes(self) -> tuple[str, ...]:
+        """What each corner looks like, clockwise from the top left."""
+        return tuple({**CORNERS, **self.corners}.values())
 
     def of(self, color: str) -> str:
         """What one of our own colours has become."""
@@ -135,7 +150,7 @@ class Look:
         return re.sub(r"#[0-9a-f]{6}\b", lambda m: self._colors.get(m[0], m[0]), text)
 
     def page(self, text: str) -> str:
-        """The phone's page, or its manifest, in these colours. In the page only the styles: the rest has colours of calendars."""
+        """The phone's page, or its manifest, in these colours and with these corners. In the page only the styles: the rest has colours of calendars."""
         if self.usual:
             return text
         styles, end, rest = text.partition("</style>")
@@ -145,7 +160,34 @@ class Look:
             color = hexed(*(int(v) for v in found.groups()))
             return "rgba({}, {}, {}".format(*rgb(self._colors[color])) if color in self._colors else found[0]
         styles = re.sub(r"rgba\((\d+), (\d+), (\d+)", shade, styles)
+        styles = SIGNATURE.sub(lambda m: self._polygon(m['off']), styles)
+        ends = ("0" if shape == 'square' else self._off("var(--c)") for shape in self.shapes[:2])
+        styles = styles.replace(LIT, "left: {}; right: {};".format(*ends))
         return styles.replace(STANDARD, f"/api/background?{self.mark}") + end + rest
+
+    def _off(self, length: str) -> str:
+        """How much of a corner goes off on the phone."""
+        return length if self.size == 1 else f"calc(({length}) * {self.size:g})"
+
+    def _polygon(self, length: str) -> str:
+        """The shape of a part on the phone. A round corner is a row of short lines, as a style can't mix the two."""
+        off, points = self._off(length), []
+        sides = ((False, False), (True, False), (True, True), (False, True))        # Whether a corner is at the right, and at the foot
+        for n, (shape, (right, foot)) in enumerate(zip(self.shapes, sides, strict=True)):
+            steps = {'square': [(0.0, 0.0)], 'cut': [(1.0, 0.0), (0.0, 1.0)],
+                     'round': [(1 - math.sin(a), 1 - math.cos(a)) for a in (math.pi / 2 * i / 8 for i in range(9))]}[shape]
+            for x, y in steps[::1 if n % 2 else -1]:        # Clockwise, each corner is walked the other way round
+                points.append(" ".join(self._from(off, share, far) for share, far in ((x, right), (y, foot))))
+        return f"polygon({', '.join(points)})"
+
+    @staticmethod
+    def _from(off: str, share: float, far: bool) -> str:
+        """A place at this share of a corner, from the near side or the far one."""
+        share = round(share, 3)
+        if not share:
+            return "100%" if far else "0"
+        length = off if share == 1 else f"({off}) * {share:g}"
+        return f"calc(100% - {length})" if far else length if share == 1 else f"calc({length})"
 
 
 def _shown(name) -> str:
@@ -185,6 +227,26 @@ def _picture(name, folder: str) -> str:
     return path
 
 
+def _corners(told) -> tuple[dict[str, str], float, list[str]]:
+    """Which corners look different, how large they are, and what couldn't be used."""
+    if not isinstance(told, dict):
+        return {}, 1.0, ["corners has to hold names and shapes between { and }."]
+    found, size, wrong = {}, 1.0, []
+    for name, value in told.items():
+        if name == 'size':
+            if type(value) in (int, float) and SIZES[0] <= value <= SIZES[1]:
+                size = float(value)
+            else:
+                wrong.append("The size of corners has to be a number from {} to {}.".format(*SIZES))
+        elif name not in CORNERS:
+            wrong.append(f"{_shown(name)} isn't a corner. These are: {', '.join(CORNERS)}. And size, for all of them.")
+        elif value not in SHAPES:
+            wrong.append(f"{name} has to be one of: {', '.join(SHAPES)}.")
+        else:
+            found[name] = value
+    return found, size, wrong
+
+
 def read(path: str | None = None) -> Look:
     """The look someone chose. What is wrong in the file is left out, and named in `wrong`."""
     path = path or FILE
@@ -201,7 +263,8 @@ def read(path: str | None = None) -> Look:
     if not isinstance(told, dict):
         return Look(wrong=("The file has to hold names and values between { and }.",))
     wrong, chosen, background, dim = [], {}, "", 0.0
-    wrong += [f"{_shown(name)} means nothing here. You can set background, dim and colors." for name in told if name not in ('background', 'dim', 'colors')]
+    wrong += [f"{_shown(name)} means nothing here. You can set background, dim, colors and corners."
+              for name in told if name not in ('background', 'dim', 'colors', 'corners')]
     colors = told.get('colors', {})
     if isinstance(colors, dict):
         for name, value in colors.items():
@@ -220,22 +283,27 @@ def read(path: str | None = None) -> Look:
         dim = float(told.get('dim', 0))
     else:
         wrong.append(f"dim has to be a number from 0 to {MOST_DIM}.")
+    corners, size, odd = _corners(told.get('corners', {}))
+    wrong += odd
     found = Look(chosen, background, dim)
     for name in ('accent', 'warning', 'fault'):
         if name in chosen and contrast(found.of(BASE[name]), found.of(BASE['glass'])) < SEEN:
             wrong.append(f"{name} {chosen.pop(name)} is too close to the glass to see on it.")
-    return Look(chosen, background, dim, tuple(wrong))
+    return Look(chosen, background, dim, corners, size, tuple(wrong))
 
 
 def for_backup(told: dict) -> dict:
-    """What of a look.json goes in a backup: colours that are right, and the name of the picture, which itself stays behind."""
+    """What of a look.json goes in a backup: colours and corners that are right, and the name of the picture, which itself stays behind."""
     dim, colors = told.get('dim', 0), {}
     for name, value in told.get('colors', {}).items():
         with contextlib.suppress(ValueError):
             colors[name] = _color(name, value)
     name = told.get('background')
     picture = {'background': name} if isinstance(name, str) and re.fullmatch(r"\w[\w .()@+-]{0,120}", name) else {}
-    return {'colors': colors, **picture, **({'dim': dim} if type(dim) in (int, float) and 0 < dim <= MOST_DIM else {})}
+    corners, size, _ = _corners(told.get('corners', {}))
+    corners |= {'size': size} if size != 1 else {}
+    shapes = {'corners': corners} if corners else {}
+    return {'colors': colors, **picture, **shapes, **({'dim': dim} if type(dim) in (int, float) and 0 < dim <= MOST_DIM else {})}
 
 
 def main(words: list[str]) -> int:
@@ -244,7 +312,7 @@ def main(words: list[str]) -> int:
         if os.path.lexists(FILE):
             print(f"There is already one: {FILE}", file=sys.stderr)
             return 1
-        write_private(FILE, {'background': None, 'dim': 0, 'colors': BASE})
+        write_private(FILE, {'background': None, 'dim': 0, 'colors': BASE, 'corners': {**CORNERS, 'size': 1}})
         print(f"Made {FILE}\nChange it, then restart the dashboard. Without the file everything looks as it did.")
         return 0
     if words:
@@ -255,6 +323,10 @@ def main(words: list[str]) -> int:
     print(f"\n{'background':<12}{os.path.basename(found.background) or 'the usual picture'}")
     for name, words_for in WORDS.items():
         print(f"{name:<12}{found.of(BASE[name])}  {words_for}")
+    print()
+    for name, shape in zip(CORNERS, found.shapes, strict=True):
+        print(f"{name:<14}{shape}")
+    print(f"{'size':<14}{found.size:g}  of all corners")
     for line in found.wrong:
         print(f"\nNot used: {line}")
     return 1 if found.wrong else 0

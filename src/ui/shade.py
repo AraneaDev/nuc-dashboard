@@ -10,9 +10,9 @@ from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
-from theme import MINT, SHEET, SHEET_LOW, TEXT, TOUCH
+from theme import LOOK, MINT, SHEET, SHEET_LOW, TEXT, TOUCH
 from ui.board.controls import SignButton, Tile, VolumeBar
-from ui.board.draw import EmptyState, alpha, cut_path, edge_gradient, paint_web
+from ui.board.draw import EmptyState, alpha, corner_size, cut_path, edge_gradient, paint_web
 from ui.board.kit import BoardRow, Dot, Rule, TouchScroll, button, fmt_ago, lbl
 from ui.layers import SHADE, Slab
 from ui.utils import clear_layout
@@ -29,7 +29,10 @@ class _Panel(QFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        shape = cut_path(QRectF(-60, -60, w + 60, h + 58), 34)
+        *_, right, left = LOOK.shapes
+        out = 60 if left == 'square' else 0        # Its outline at the left only shows when that corner has a shape
+        area = QRectF(-out, -60, w + out, h + 58)
+        shape, c = cut_path(area, 34), corner_size(area, 34)
         glass = QLinearGradient(0, 0, 0, h)
         glass.setColorAt(0, QColor(SHEET_LOW))
         glass.setColorAt(1, QColor(SHEET))
@@ -40,7 +43,8 @@ class _Panel(QFrame):
         p.setPen(QPen(alpha(MINT, 0.55), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(shape)
-        p.fillRect(QRectF(0, h - 4, w - 34, 3), edge_gradient(0, w))   # Lit where it hangs over the page
+        begin, end = 0 if left == 'square' else c, w if right == 'square' else w - c
+        p.fillRect(QRectF(begin, h - 4, end - begin, 3), edge_gradient(0, w))   # Lit where it hangs over the page
         p.fillRect(QRectF(w / 2 - 30, h - 16, 60, 4), alpha(TEXT, 0.30))
 
 

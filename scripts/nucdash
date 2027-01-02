@@ -6,7 +6,7 @@ Tell the running dashboard what to do: nucdash help
     nucdash set night.start 22
     nucdash status --json
     nucdash report              (when something goes wrong, also when the dashboard doesn't start)
-    nucdash look                (your own background and colours, and what is wrong with them)
+    nucdash look                (your own background, colours and corners, and what is wrong with them)
     nucdash view make - < page.json
 """
 import json

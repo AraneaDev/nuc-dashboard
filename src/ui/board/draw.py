@@ -3,7 +3,7 @@ Drawing shared by the board: buttons, dialog sheets and the empty state.
 
 The pages are calm: type on the wallpaper, no boxes. What you press, and what slides over
 the pages, is "Straylight", the language of the Aranea desktop: green glass with two cut
-corners, a mint outline and one lit edge (its docs/develop/visual-language.md).
+corners (unless someone chose others), a mint outline and one lit edge (its docs/develop/visual-language.md).
 """
 
 import math
@@ -24,6 +24,7 @@ from theme import (
     FONT,
     INK,
     LIGHT,
+    LOOK,
     MINT,
     MUTED,
     SHEET,
@@ -87,14 +88,37 @@ def draw_text(p: QPainter, area: QRectF, text: str, color, right: bool = False) 
 
 
 def cut_path(rect: QRectF, cut: float = SMALL_CUT) -> QPainterPath:
-    """A rectangle without its top left and bottom right corner: the shape of everything Aranea draws."""
-    c = max(0.0, min(cut, rect.width() / 2, rect.height() / 2))
-    path = QPainterPath(QPointF(rect.left() + c, rect.top()))
-    for x, y in ((rect.right(), rect.top()), (rect.right(), rect.bottom() - c), (rect.right() - c, rect.bottom()),
-                 (rect.left(), rect.bottom()), (rect.left(), rect.top() + c)):
-        path.lineTo(x, y)
+    """The shape of everything Aranea draws: a rectangle without its top left and bottom right corner, or with the corners someone chose."""
+    c, shapes = corner_size(rect, cut), LOOK.shapes
+    left, top, right, foot = rect.left(), rect.top(), rect.right(), rect.bottom()
+    path = QPainterPath(QPointF(left if shapes[0] == 'square' else left + c, top))
+    # Clockwise: where each corner lies, where it begins and ends, and the angle a round one begins at
+    for shape, (x, y), begin, end, angle in ((shapes[1], (right, top), (right - c, top), (right, top + c), 90),
+                                             (shapes[2], (right, foot), (right, foot - c), (right - c, foot), 0),
+                                             (shapes[3], (left, foot), (left + c, foot), (left, foot - c), 270),
+                                             (shapes[0], (left, top), (left, top + c), None, 180)):
+        if shape == 'square':
+            if end:
+                path.lineTo(x, y)
+            continue
+        path.lineTo(*begin)
+        if shape == 'round':
+            path.arcTo(QRectF(x - (2 * c if x == right else 0), y - (2 * c if y == foot else 0), 2 * c, 2 * c), angle, -90)
+        elif end:
+            path.lineTo(*end)
     path.closeSubpath()
     return path
+
+
+def corner_size(rect: QRectF, cut: float) -> float:
+    """How much really goes off a corner: as large as someone wants them, and never more than fits."""
+    return max(0.0, min(cut * LOOK.size, rect.width() / 2, rect.height() / 2))
+
+
+def lit_part(rect: QRectF, cut: float) -> tuple[float, float]:
+    """From where to where the top edge is straight, so a line on it stays on the glass."""
+    c = corner_size(rect, cut)
+    return tuple(x if shape == 'square' else x + way * c for shape, x, way in zip(LOOK.shapes, (rect.left(), rect.right()), (1, -1), strict=False))
 
 
 def plate(p: QPainter, rect: QRectF, fill, border=None, cut: float = SMALL_CUT, width: float = 1.5):
@@ -173,11 +197,12 @@ def paint_glass(p: QPainter, rect: QRectF, cut: float = CUT, alert: bool = False
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.setPen(QPen(alpha(ink, 0.55), 1.5))
     p.drawPath(shape)
-    edge = QLinearGradient(rect.left() + cut, 0, rect.right(), 0)
+    begin, end = lit_part(rect, cut)
+    edge = QLinearGradient(begin, 0, end, 0)
     edge.setColorAt(0, QColor(ink))
     edge.setColorAt(0.7, alpha(FAULT if alert else VIOLET, 0.9))
     edge.setColorAt(1, alpha(FAULT if alert else VIOLET, 0.2))
-    p.fillRect(QRectF(rect.left() + cut, rect.top(), rect.width() - cut, 3), edge)
+    p.fillRect(QRectF(begin, rect.top(), end - begin, 3), edge)
 
 
 def edge_gradient(x1: float, x2: float) -> QLinearGradient:

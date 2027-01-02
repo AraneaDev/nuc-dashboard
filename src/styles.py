@@ -3,6 +3,7 @@ The board's stylesheet: the type scale and the stock controls. Buttons, charts
 and dialog sheets paint themselves (ui/board/draw.py, ui/board/kit.py).
 """
 
+from look import CORNERS
 from theme import (
     BG,
     BG_DEEP,
@@ -13,10 +14,12 @@ from theme import (
     FONT_MONO,
     HIGHLIGHT,
     LIGHT,
+    LOOK,
     MINT,
     MUTED,
     SECONDARY,
     SELECTION,
+    SMALL_CUT,
     SURFACE,
     TEXT,
     VIOLET,
@@ -33,6 +36,9 @@ CONTROL = rgba(MINT, 0.38)  # The outline of whatever takes input
 
 def board_theme() -> str:
     """The stylesheet at the chosen text size."""
+    # A stylesheet can't cut a corner, only make it round
+    places = (name.replace('_', '-') for name, shape in zip(CORNERS, LOOK.shapes, strict=True) if shape == 'round')
+    rounded = "".join(f" border-{place}-radius: {round(SMALL_CUT * LOOK.size)}px;" for place in places)
     return f"""
 /* ---------------------------------------------------------------- base */
 QMainWindow, QDialog {{ background-color: {BG}; }}
@@ -103,12 +109,12 @@ QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {BORDER}; pa
 /* ------------------------------------------------------- stock controls */
 QTextEdit, QPlainTextEdit {{
     background: {rgba(BG_DEEP, 0.75)}; color: {LIGHT}; border: 1px solid {CONTROL};
-    font-family: "{FONT_MONO}"; font-size: {px(19)}px; padding: 10px;
+    font-family: "{FONT_MONO}"; font-size: {px(19)}px; padding: 10px;{rounded}
     selection-background-color: {SELECTION}; selection-color: {TEXT};
 }}
 QLineEdit, QSpinBox, QComboBox {{
     background: {rgba(BG_DEEP, 0.75)}; color: {TEXT}; border: 1px solid {CONTROL};
-    padding: 4px 12px; min-height: 54px; font-size: {px(22)}px;
+    padding: 4px 12px; min-height: 54px; font-size: {px(22)}px;{rounded}
     selection-background-color: {SELECTION}; selection-color: {TEXT};
 }}
 QLineEdit:focus, QSpinBox:focus, QTextEdit:focus {{ border-color: {MINT}; }}

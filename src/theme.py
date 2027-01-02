@@ -1,5 +1,5 @@
 """
-The colours, fonts and sizes of everything on the screen. Someone can have colours of their own: look.py reads which.
+The colours, fonts and sizes of everything on the screen. Someone can have colours and corners of their own: look.py reads which.
 """
 
 import look
@@ -44,7 +44,7 @@ ALERT = LOOK.of("#2a1a18")        # Top of the glass of an alert
 ALERT_LOW = LOOK.of("#0d1512")    # and its foot
 INK = LOOK.ink                    # Type and signs on mint
 
-CUT = 26                   # Corners cut off a sheet: top left and bottom right
+CUT = 26                   # How much goes off the corners of a sheet; LOOK says which, and how
 SMALL_CUT = 11             # The same on buttons and tiles
 
 FONT = "Inter"             # Interface: names, headings, body
