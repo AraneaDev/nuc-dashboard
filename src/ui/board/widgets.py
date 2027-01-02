@@ -15,33 +15,14 @@ from options import is_over
 from pagelist import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
 from ui.utils import hbox, vbox
+from wording import day_temps, degrees, fmt_ago, fmt_bytes, fmt_price, max_temp, since_start, stale_note, weather_icon, weather_text
 
 from .agenda import AgendaFace
+from .charts import Drawing, LineChart
 from .desk import NoteFace, TimerFace
 from .draw import alpha
 from .home import rain_outlook, short_rate
-from .kit import (
-    BoardRow,
-    ClockFace,
-    Dot,
-    Drawing,
-    Figure,
-    HighLow,
-    LineChart,
-    WeatherIcon,
-    day_temps,
-    degrees,
-    fmt_ago,
-    fmt_bytes,
-    fmt_price,
-    lbl,
-    max_temp,
-    set_tone,
-    since_start,
-    stale_note,
-    weather_icon,
-    weather_text,
-)
+from .kit import BoardRow, ClockFace, Dot, Figure, HighLow, WeatherIcon, lbl, set_tone
 from .markets import change_text, change_tone
 from .news import fit_lines
 from .photo import ADD_YOURS, PhotoFace, photo_now

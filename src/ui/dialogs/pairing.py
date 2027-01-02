@@ -9,8 +9,9 @@ from PyQt6.QtWidgets import QWidget
 
 from pairing import CODE_TTL
 from ui.base import TouchDialog
-from ui.board.kit import BoardRow, button, fmt_ago, lbl
+from ui.board.kit import BoardRow, button, lbl
 from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 
 class PairingDialog(TouchDialog):

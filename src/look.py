@@ -242,6 +242,19 @@ def read_picture(name, folder: str = ".") -> str:
     return path
 
 
+def _colors(told) -> tuple[dict[str, str], list[str]]:
+    """The colours that can be used, and what is wrong with the others."""
+    if not isinstance(told, dict):
+        return {}, ["colors has to hold names and colours between { and }."]
+    found, wrong = {}, []
+    for name, value in told.items():
+        try:
+            found[name] = _color(name, value)
+        except ValueError as e:
+            wrong.append(str(e))
+    return found, wrong
+
+
 def _corners(told) -> tuple[dict[str, str], float, list[str]]:
     """Which corners look different, how large they are, and what couldn't be used."""
     if not isinstance(told, dict):
@@ -277,29 +290,22 @@ def read(path: str | None = None) -> Look:
         return Look(wrong=(f"The file can't be read{where}.",))
     if not isinstance(told, dict):
         return Look(wrong=("The file has to hold names and values between { and }.",))
-    wrong, chosen, background, dim = [], {}, "", 0.0
-    wrong += [f"{_shown(name)} means nothing here. You can set background, dim, colors and corners."
-              for name in told if name not in ('background', 'dim', 'colors', 'corners')]
-    colors = told.get('colors', {})
-    if isinstance(colors, dict):
-        for name, value in colors.items():
-            try:
-                chosen[name] = _color(name, value)
-            except ValueError as e:
-                wrong.append(str(e))
-    else:
-        wrong.append("colors has to hold names and colours between { and }.")
+    wrong = [f"{_shown(name)} means nothing here. You can set background, dim, colors and corners."
+             for name in told if name not in ('background', 'dim', 'colors', 'corners')]
+    chosen, odd = _colors(told.get('colors', {}))
+    wrong += odd
+    background, dim = "", told.get('dim', 0)
     if told.get('background') is not None:
         try:
             background = read_picture(told['background'], os.path.dirname(path))
         except ValueError as e:
             wrong.append(str(e))
-    if type(told.get('dim', 0)) in (int, float) and 0 <= told.get('dim', 0) <= MOST_DIM:
-        dim = float(told.get('dim', 0))
-    else:
+    if type(dim) not in (int, float) or not 0 <= dim <= MOST_DIM:
         wrong.append(f"dim has to be a number from 0 to {MOST_DIM}.")
+        dim = 0
     corners, size, odd = _corners(told.get('corners', {}))
     wrong += odd
+    dim = float(dim)
     found = Look(chosen, background, dim)
     for name in ('accent', 'warning', 'fault'):
         if name in chosen and contrast(found.of(BASE[name]), found.of(BASE['glass'])) < SEEN:

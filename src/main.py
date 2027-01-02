@@ -19,7 +19,7 @@ from backup import bring_back
 from files import FOLDER, kept
 from fitting import fit_screen, start_over
 from theme import FONT, LOOK
-from ui.board.kit import tabular
+from ui.board.draw import tabular
 from upgrade import bring_along
 from version import VERSION
 from window import DashboardApp

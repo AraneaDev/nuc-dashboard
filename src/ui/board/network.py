@@ -9,8 +9,10 @@ from PyQt6.QtCore import Qt, pyqtSignal
 
 from theme import MINT, VIOLET
 from ui.utils import hbox, vbox
+from wording import fmt_ago, fmt_bytes, fmt_rate
 
-from .kit import BoardRow, Figure, LineChart, button, fmt_ago, fmt_bytes, fmt_rate, lbl
+from .charts import LineChart
+from .kit import BoardRow, Figure, button, lbl
 from .measured import MeasuredPage
 
 

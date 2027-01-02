@@ -12,7 +12,8 @@ from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton, VolumeBar
-from ui.board.kit import Rule, Switch, button, chip, lbl
+from ui.board.draw import Switch
+from ui.board.kit import Rule, button, chip, lbl
 from ui.utils import hbox, vbox
 from voices import ENGINES, choices
 

@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QSizePolicy, Q
 
 from songs import OTHER, Listing, Row, letter_of
 from theme import FAINT, LIGHT, MINT, TEXT, TOUCH, px
-from ui.utils import hbox, vbox
+from ui.utils import clear_layout, hbox, vbox
 
 from .controls import SignButton, Tab
 from .draw import alpha, draw_text, lit, text_font
@@ -252,11 +252,7 @@ class Shelves(QWidget):
         self._show_state()
 
     def _make_tabs(self, tabs):
-        while self._tabs.count():
-            old = self._tabs.takeAt(0).widget()
-            self._group.removeButton(old)
-            old.hide()
-            old.deleteLater()
+        clear_layout(self._tabs, self._group)
         for name, place in tabs:
             tab = Tab("", name)
             tab.setProperty("place", place)

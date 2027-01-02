@@ -17,7 +17,7 @@ from ui.board.kit import Dot, button, lbl
 from ui.utils import clear_layout, hbox, vbox
 
 from .confirm import ask
-from .parts import adder
+from .parts import adder, two_columns
 
 
 class TimerDialog(TouchDialog):
@@ -133,12 +133,7 @@ class SitesDialog(TouchDialog):
         self._sites = read_sites(config.get_nested('sites', 'list'))
         self._known: dict[str, dict] = {}       # Address: how it was at the last look
         self._list = QWidget()
-        self._grid = QGridLayout(self._list)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(40)
-        self._grid.setVerticalSpacing(4)
-        self._grid.setColumnStretch(0, 1)
-        self._grid.setColumnStretch(1, 1)
+        self._grid = two_columns(self._list)
         self.body_layout.addWidget(self._list)
         self.body_layout.addStretch()
         self.problem = lbl("", "note", elided=True)

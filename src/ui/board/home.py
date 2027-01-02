@@ -13,27 +13,9 @@ from options import is_over
 from theme import TEXT, rgba
 from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
+from wording import day_temps, degrees, disk_tone, max_temp, real_disks, stale_note, weather_icon, weather_text, wind_text
 
-from .kit import (
-    SIDE,
-    BoardRow,
-    ClockFace,
-    Dot,
-    Figure,
-    HighLow,
-    WeatherIcon,
-    day_temps,
-    degrees,
-    disk_tone,
-    lbl,
-    max_temp,
-    real_disks,
-    set_tone,
-    stale_note,
-    weather_icon,
-    weather_text,
-    wind_text,
-)
+from .kit import SIDE, BoardRow, ClockFace, Dot, Figure, HighLow, WeatherIcon, lbl, set_tone
 from .status import CONTAINERS, NETWORK, SYSTEM, assess, verdict
 
 # The figures you can have along the bottom, and the page each one opens; None for the Controls sheet

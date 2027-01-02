@@ -14,9 +14,10 @@ from PyQt6.QtWidgets import QLabel, QWidget
 from logic.news import TOPICS
 from theme import FONT, LIGHT, MINT, SURFACE, TEXT, px
 from ui.utils import get_network_manager, hbox, vbox
+from wording import fmt_ago, stale_note
 
-from .draw import alpha
-from .kit import SIDE, BoardRow, EmptyState, fmt_ago, lbl, stale_note
+from .draw import EmptyState, alpha
+from .kit import SIDE, BoardRow, lbl
 
 STORY_MS = 30_000
 HOLD_MS = 3_600_000  # How long a story someone picked stays

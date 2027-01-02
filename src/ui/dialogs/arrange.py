@@ -12,9 +12,9 @@ from pagelist import HOME, MOST_GROUPS, MOST_OWN
 from refusal import Refused
 from theme import FAULT_TEXT, TEXT
 from ui.base import TouchDialog
-from ui.board.draw import alpha
+from ui.board.draw import Switch, alpha
 from ui.board.home import FIGURES, SHOWN_FIGURES
-from ui.board.kit import BoardRow, Switch, button, chip, lbl
+from ui.board.kit import BoardRow, button, chip, lbl
 from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
 

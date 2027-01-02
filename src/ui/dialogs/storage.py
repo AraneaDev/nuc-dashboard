@@ -5,7 +5,9 @@ Every mounted disk with its use.
 from PyQt6.QtWidgets import QHBoxLayout
 
 from ui.base import TouchDialog
-from ui.board.kit import Meter, disk_tone, fmt_bytes, lbl
+from ui.board.charts import Meter
+from ui.board.kit import lbl
+from wording import disk_tone, fmt_bytes
 
 from .parts import Readable
 

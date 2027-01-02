@@ -13,8 +13,8 @@ from desk import IDLE, OVER, PAUSED, RUNNING, left_of
 from pagebook import time_text
 from theme import FONT, LIGHT, TEXT, WARN, px
 
-from .draw import alpha, edge_gradient
-from .kit import Drawing, display, tabular
+from .charts import Drawing
+from .draw import alpha, display, edge_gradient, tabular
 from .news import fit_lines
 
 
@@ -25,7 +25,7 @@ def clock_text(seconds: float) -> str:
     return f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
 
 
-def timer_words(timer: dict, now: float) -> str:
+def timer_words(timer: dict) -> str:
     """What stands under the clock."""
     if timer['state'] == RUNNING:
         return f"Until {datetime.fromtimestamp(timer['ends']).strftime('%H:%M')}, of {time_text(timer['length'])}"
@@ -84,7 +84,7 @@ class TimerFace(Drawing):
         if state in (RUNNING, PAUSED) and self._timer['length']:
             part = min(1.0, left_of(self._timer, time.time()) / self._timer['length'])
             p.fillRect(QRectF(0, y, max(6.0, w * part), 6), edge_gradient(0, w) if state == RUNNING else alpha(TEXT, 0.45))
-        said = timer_words(self._timer, time.time())
+        said = timer_words(self._timer)
         if state != IDLE or self._hint:
             p.setFont(words)
             p.setPen(QColor(WARN) if state == OVER else QColor(LIGHT))

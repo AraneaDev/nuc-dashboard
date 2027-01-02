@@ -5,8 +5,10 @@ Listening ports, network interfaces and open connections.
 from PyQt6.QtWidgets import QWidget
 
 from ui.base import TouchDialog
-from ui.board.kit import EmptyState, fmt_bytes, lbl
+from ui.board.draw import EmptyState
+from ui.board.kit import lbl
 from ui.utils import vbox
+from wording import fmt_bytes
 
 from .parts import Readable, figures, in_columns, line, with_tabs
 

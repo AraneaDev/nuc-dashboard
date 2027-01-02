@@ -11,9 +11,10 @@ from PyQt6.QtWidgets import QSizePolicy
 
 from logic.usage import LOW, NEARLY_OUT, percent_text
 from theme import LIGHT, MUTED, TEXT, px
+from wording import fmt_ago, fmt_duration
 
+from .charts import Drawing
 from .draw import TONES, alpha, draw_text, edge_gradient, text_font
-from .kit import Drawing, fmt_ago, fmt_duration
 
 OLD = 1800       # Seconds after which the figures are worth calling old
 

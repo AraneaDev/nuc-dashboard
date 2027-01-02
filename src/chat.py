@@ -208,27 +208,30 @@ class Chat(QObject):
     # -- what the agent asks -----------------------------------------------------------------
     def from_agent(self, words: list[str]) -> dict:
         """Everything an agent asks of the dashboard comes through here: see the rules at the top of this file."""
+        def no(why: str) -> dict:
+            return {'ok': False, 'text': why, 'data': None}
+
         if not self.busy:
-            return {'ok': False, 'text': "Nobody is asking you anything now.", 'data': None}
+            return no("Nobody is asking you anything now.")
         self._silence.start()
         self.doing = " ".join(words)[:60]
         self._tell()
         if [w.lower() for w in words[:2]] == ['show', 'calendar'] and not self.may_read_calendar():
-            return {'ok': False, 'data': None, 'text': NO_CALENDAR}
+            return no(NO_CALENDAR)
         if self._commands.undo_needs_person(words):
-            return {'ok': False, 'data': None, 'text': "Only the person can take that back, on the command line: it needed their yes."}
+            return no("Only the person can take that back, on the command line: it needed their yes.")
         if words and words[0].lower() == 'backup':
-            return {'ok': False, 'data': None, 'text': "Only the person makes backups: in Settings, Data, or on the command line."}
+            return no("Only the person makes backups: in Settings, Data, or on the command line.")
         if self._commands.needs_yes(words):
             if any(m.state == 'open' and m.words == words for m in self.talk.messages):
                 return {'ok': True, 'text': "The person already sees a button for this and hasn't answered yet.", 'data': None}
             if sum(m.state == 'open' for m in self.talk.messages) >= MOST_ASKS:
-                return {'ok': False, 'text': "Too many questions are open. Wait for the person to answer.", 'data': None}
+                return no("Too many questions are open. Wait for the person to answer.")
             try:
                 asks = self._commands.to_read(words)
                 many = f"{len(asks)} commands want to run on a view. Read each of them." if len(asks) > 1 else self._commands.about(words)
             except Refused as e:
-                return {'ok': False, 'text': str(e), 'data': None}
+                return no(str(e))
             self._add('ask', many, state='open', words=list(words), asks=asks)
             return {'ok': True, 'data': None,
                     'text': "This needs the person's yes. They now see a button for it. It has not been done."}

@@ -11,9 +11,9 @@ from PyQt6.QtGui import QColor, QPainter
 from theme import MINT
 from ui.base import TouchDialog
 from ui.board.draw import lit
-from ui.board.kit import BoardRow, fmt_bytes, fmt_duration, lbl, set_tone
+from ui.board.kit import BoardRow, lbl, set_tone
 from ui.utils import hbox
-from wording import busiest
+from wording import busiest, fmt_bytes, fmt_duration
 
 from .parts import Readable, in_columns
 

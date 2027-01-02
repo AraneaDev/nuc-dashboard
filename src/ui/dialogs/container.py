@@ -10,7 +10,8 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QLineEdit
 
 from ui.base import TouchDialog
-from ui.board.kit import chip, fmt_bytes, lbl, set_tone
+from ui.board.kit import chip, lbl, set_tone
+from wording import fmt_bytes
 
 from .parts import Readable, figures
 

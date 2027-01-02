@@ -12,8 +12,8 @@ from theme import MUTED, TEXT, TOUCH, px
 from ui.utils import hbox, vbox
 from wording import group_logs, plain_log
 
-from .draw import alpha, draw_text, text_font
-from .kit import SIDE, BoardRow, EmptyState, TouchScroll, chip
+from .draw import EmptyState, alpha, draw_text, text_font
+from .kit import SIDE, BoardRow, TouchScroll, chip
 
 ERROR_LEVELS = {'ERROR', 'CRIT', 'ALERT', 'EMERG'}
 WARN_LEVELS = {'WARN', 'WARNING'} | ERROR_LEVELS

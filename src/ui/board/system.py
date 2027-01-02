@@ -8,17 +8,10 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from options import is_over
 from theme import MINT, VIOLET
 from ui.utils import hbox
-from wording import busiest, memory_text
+from wording import busiest, disk_tone, max_temp, memory_text, real_disks
 
-from .kit import (
-    BoardRow,
-    Figure,
-    LineChart,
-    disk_tone,
-    lbl,
-    max_temp,
-    real_disks,
-)
+from .charts import LineChart
+from .kit import BoardRow, Figure, lbl
 from .measured import MeasuredPage
 
 

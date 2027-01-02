@@ -24,7 +24,8 @@ from options import value_of
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
-from ui.board.kit import Rule, Slider, Switch, button, lbl
+from ui.board.draw import Switch
+from ui.board.kit import Rule, Slider, button, lbl
 from ui.layers import OPEN_MS
 from ui.lock import PinDialog, ask_pin
 from ui.utils import clear_layout, hbox, vbox

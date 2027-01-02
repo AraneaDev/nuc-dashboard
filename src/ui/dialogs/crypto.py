@@ -6,9 +6,11 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from logic.coins import RATE, histories, name, quotes
 from ui.base import TouchDialog
-from ui.board.kit import Sparkline, compact_eur, fmt_price, lbl
+from ui.board.charts import Sparkline
+from ui.board.kit import lbl
 from ui.board.markets import span
 from ui.utils import vbox
+from wording import compact_eur, fmt_price
 
 from .parts import Readable
 

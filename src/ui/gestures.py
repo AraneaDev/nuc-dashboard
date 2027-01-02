@@ -132,7 +132,7 @@ class TouchRouter(QObject):
             return False
         if kind == QEvent.Type.MouseMove:
             return self._move(event.globalPosition())
-        return event.button() == Qt.MouseButton.LeftButton and self._release(event.globalPosition())
+        return event.button() == Qt.MouseButton.LeftButton and self._release()
 
     def _touch(self, kind, points):
         tapped = self._two.follow(kind, [(p.id(), p.globalPosition(), p.state() == QEventPoint.State.Released) for p in points])
@@ -180,7 +180,7 @@ class TouchRouter(QObject):
         self._follow(pos, delta)
         return True
 
-    def _release(self, pos) -> bool:
+    def _release(self) -> bool:
         self._hold.stop()
         self._down = False
         mode, self._mode = self._mode, None

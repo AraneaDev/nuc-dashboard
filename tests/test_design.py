@@ -48,7 +48,8 @@ from ui.board import (
     NewsPage,
     SystemPage,
 )
-from ui.board.kit import ICON_DIR, WEATHER_ICONS, LineChart, stale_note, weather_icon
+from ui.board.charts import LineChart
+from ui.board.kit import ICON_DIR
 from ui.board.night import NightScreen
 from ui.dialogs import (
     ConfirmDialog,
@@ -78,6 +79,7 @@ from ui.dialogs.orders import OrderDialog, OrdersDialog
 from ui.dialogs.own import NewPageDialog, OwnPageDialog, UsageDialog, WidgetDialog
 from ui.dialogs.photo import PhotoDialog
 from ui.dialogs.voice import VoiceDialog
+from wording import WEATHER_ICONS, stale_note, weather_icon
 
 GB = 1024 ** 3
 BIG_COIN = {'eur': 145133, 'eur_24h_change': -12.81, 'eur_24h_vol': 120.8e9, 'eur_market_cap': 908.5e9}
@@ -634,7 +636,7 @@ def test_phone_state_carries_updates_and_weather_icons():
 
 
 def test_charts_start_where_recording_started():
-    from ui.board.kit import since_start
+    from wording import since_start
     assert since_start([0.0, 0.0, 5.0, 0.0]) == [None, None, 5.0, 0.0]
     assert since_start([0.0, 0.0]) == [None, None] and since_start(None) == []
 

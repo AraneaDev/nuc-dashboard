@@ -15,11 +15,12 @@ from ui.base import TouchDialog
 from ui.board.agenda import DayCell, color_of
 from ui.board.controls import SignButton
 from ui.board.draw import Switch
-from ui.board.kit import button, fmt_ago, lbl
+from ui.board.kit import button, lbl
 from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 from .confirm import ask
-from .parts import adder
+from .parts import adder, two_columns
 
 
 class _Mark(QWidget):
@@ -148,12 +149,7 @@ class CalendarsDialog(TouchDialog):
         self._states = {}                       # Calendar id: the label under its name
         self._known: dict[str, dict] = {}       # Calendar id: when it was read and what went wrong
         box = QWidget()
-        self._grid = QGridLayout(box)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(40)
-        self._grid.setVerticalSpacing(4)
-        self._grid.setColumnStretch(0, 1)
-        self._grid.setColumnStretch(1, 1)
+        self._grid = two_columns(box)
         self.body_layout.addWidget(box)
         self.body_layout.addStretch()
         self.switches = {}

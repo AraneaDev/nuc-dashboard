@@ -6,8 +6,10 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QGridLayout
 
 from ui.base import TouchDialog
-from ui.board.kit import Meter, disk_tone, fmt_bytes, fmt_duration, lbl
+from ui.board.charts import Meter
+from ui.board.kit import lbl
 from ui.utils import hbox, vbox
+from wording import disk_tone, fmt_bytes, fmt_duration
 
 from .parts import Readable, figures
 

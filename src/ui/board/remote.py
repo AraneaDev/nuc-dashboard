@@ -12,7 +12,7 @@ from logic.radio import LOGOS, SHORT, letters
 from speaker import HERE
 from theme import BG_DEEP, LIGHT, SHEET
 from ui.sorting import SortGrid
-from ui.utils import hbox, vbox
+from ui.utils import clear_layout, hbox, vbox
 
 from .controls import Artwork, SignButton, Tab, VolumeBar
 from .draw import EmptyState, alpha
@@ -266,11 +266,7 @@ class RemotePage(QWidget):
         ids = [(d.id, d.name) for d in devices]
         if ids != self._shown_ids:
             self._shown_ids = ids
-            while self._tabs.count():
-                old = self._tabs.takeAt(0).widget()
-                self._group.removeButton(old)
-                old.hide()
-                old.deleteLater()
+            clear_layout(self._tabs, self._group)
             for d in devices:
                 b = Tab(d.kind or "tv", d.name)
                 b.setProperty("device", d.id)

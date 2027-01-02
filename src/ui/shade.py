@@ -13,9 +13,10 @@ from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QWidget
 from theme import LOOK, MINT, SHEET, SHEET_LOW, TEXT, TOUCH
 from ui.board.controls import SignButton, Tile, VolumeBar
 from ui.board.draw import EmptyState, alpha, corner_size, cut_path, edge_gradient, paint_web
-from ui.board.kit import BoardRow, Dot, Rule, TouchScroll, button, fmt_ago, lbl
+from ui.board.kit import BoardRow, Dot, Rule, TouchScroll, button, lbl
 from ui.layers import SHADE, Slab
 from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 HEIGHT = 580
 MOST_NOTICES = 30      # More than anyone reads back; each one costs a few widgets

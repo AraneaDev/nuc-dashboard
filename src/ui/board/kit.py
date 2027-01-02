@@ -1,7 +1,7 @@
 """
 Aranea board toolkit: labels, rows, buttons and small painted widgets shared by every board page.
 
-The charts are in charts.py and the words in wording.py; both can be imported from here too.
+The charts are in charts.py and the words in wording.py.
 """
 
 import os
@@ -22,33 +22,12 @@ from PyQt6.QtWidgets import (
 
 from theme import FAINT, FONT, LOOK, MINT, MUTED, TEXT, TOUCH, rgba
 from ui.utils import hbox, vbox
-from wording import (  # noqa: F401
-    WEATHER_ICONS,
+from wording import (
     breakable,
-    compact_eur,
-    compass,
-    context_line,
-    day_temps,
-    degrees,
-    disk_tone,
-    fmt_ago,
-    fmt_bytes,
-    fmt_duration,
-    fmt_price,
-    fmt_rate,
-    max_temp,
-    real_disks,
-    since_start,
-    stale_note,
-    updates_text,
-    weather_icon,
-    weather_text,
-    wind_text,
 )
 
-# Not all of these are used here: some are only passed on
-from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
-from .draw import TONES, Button, EmptyState, Switch, alpha, cut_path, display, edge_gradient, tabular, typeset  # noqa: F401
+from .charts import LineChart
+from .draw import TONES, Button, alpha, cut_path, display, edge_gradient, tabular, typeset
 
 SIDE = 48  # Page gutter
 ICON_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "img", "weather"))

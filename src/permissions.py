@@ -69,6 +69,9 @@ fi
 done=yes
 '''
 OWN_FILE, REFUSED, BROKEN, NO_GROUP, WENT_WRONG = 43, 44, 45, 47, 48
+WHY_NOT = {**dict.fromkeys((REFUSED, BROKEN), "sudo didn't accept the change, so everything is as it was."),
+           NO_GROUP: "This user couldn't be put in the group for Docker, or taken out, so everything is as it was.",
+           WENT_WRONG: "The change couldn't be written, so everything is as it was. Is the disk full?"}
 
 
 class NotAllowed(Exception):
@@ -246,11 +249,5 @@ def allow(kinds: Iterable[str], needs: Needs, password: str, before: State, repl
         raise NotAllowed(f"sudo didn't start: {type(e).__name__}.") from None
     if code == OWN_FILE:
         raise SomebodysOwn("There is a file of your own already: /etc/sudoers.d/nuc-dashboard.")
-    if code in (REFUSED, BROKEN):
-        raise NotAllowed("sudo didn't accept the change, so everything is as it was.")
-    if code == NO_GROUP:
-        raise NotAllowed("This user couldn't be put in the group for Docker, or taken out, so everything is as it was.")
-    if code == WENT_WRONG:
-        raise NotAllowed("The change couldn't be written, so everything is as it was. Is the disk full?")
     if code:
-        raise NotAllowed("That's not the password, or this user may not use sudo.")
+        raise NotAllowed(WHY_NOT.get(code, "That's not the password, or this user may not use sudo."))

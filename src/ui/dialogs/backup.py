@@ -12,8 +12,9 @@ from refusal import Refused
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch
-from ui.board.kit import button, fmt_ago, lbl, set_tone
+from ui.board.kit import button, lbl, set_tone
 from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 SHOWN = 6
 FORGET_MS = 60_000      # A password somebody typed and walked away from

@@ -297,6 +297,17 @@ def line(cells, height: int = 50) -> QWidget:
     return row
 
 
+def two_columns(on: QWidget) -> QGridLayout:
+    """A grid for compact rows, in two columns of the same width."""
+    grid = QGridLayout(on)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(40)
+    grid.setVerticalSpacing(4)
+    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(1, 1)
+    return grid
+
+
 def in_columns(rows: list, columns: int = 2, gap: int = 48) -> QGridLayout:
     """Rows side by side, read down first."""
     grid = QGridLayout()

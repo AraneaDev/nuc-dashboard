@@ -9,8 +9,10 @@ from PyQt6.QtWidgets import QWidget
 
 from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
+from wording import fmt_bytes
 
-from .kit import SIDE, BoardRow, Dot, EmptyState, TouchScroll, fmt_bytes, lbl, set_tone
+from .draw import EmptyState
+from .kit import SIDE, BoardRow, Dot, TouchScroll, lbl, set_tone
 
 
 class _ContainerRow(BoardRow):

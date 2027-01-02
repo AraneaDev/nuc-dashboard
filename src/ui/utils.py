@@ -5,7 +5,7 @@ Shared helpers for the interface.
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtNetwork import QNetworkAccessManager
-from PyQt6.QtWidgets import QBoxLayout, QHBoxLayout, QLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QBoxLayout, QButtonGroup, QHBoxLayout, QLayout, QVBoxLayout, QWidget
 
 _shared_network_manager = None
 
@@ -35,11 +35,13 @@ def vbox(gap: int | None = None, on: QWidget | None = None, edges: tuple = (0, 0
     return _spaced(QVBoxLayout(on), gap, edges)
 
 
-def clear_layout(layout: QLayout):
-    """Take the widgets out of a layout for good. They are hidden first, as deleting waits for the event loop."""
+def clear_layout(layout: QLayout, group: QButtonGroup | None = None):
+    """Take the widgets out of a layout for good, and out of their group. They are hidden first, as deleting waits for the event loop."""
     while layout.count():
         widget = layout.takeAt(0).widget()
         if widget:
+            if group:
+                group.removeButton(widget)
             widget.hide()
             widget.deleteLater()
 

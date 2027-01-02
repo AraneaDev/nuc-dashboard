@@ -12,7 +12,9 @@ from PyQt6.QtWidgets import QWidget
 from logic.news import article_text, clean
 from theme import CUT
 from ui.base import TouchDialog
-from ui.board.kit import cut_path, fmt_ago, lbl
+from ui.board.draw import cut_path
+from ui.board.kit import lbl
+from wording import fmt_ago
 
 from .parts import Readable
 

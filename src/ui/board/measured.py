@@ -7,8 +7,10 @@ from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from theme import MINT, VIOLET
 from ui.utils import hbox, vbox
+from wording import since_start
 
-from .kit import SIDE, Figure, LineChart, RangePicker, since_start
+from .charts import LineChart
+from .kit import SIDE, Figure, RangePicker
 
 
 class MeasuredPage(QWidget):

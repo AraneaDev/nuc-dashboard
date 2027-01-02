@@ -21,7 +21,7 @@ from ui.board import (
     assess,
     worst_tone,
 )
-from ui.board.kit import compass, fmt_ago, fmt_bytes, fmt_duration, fmt_rate, real_disks, weather_text
+from wording import compass, fmt_ago, fmt_bytes, fmt_duration, fmt_rate, real_disks, weather_text
 
 
 def snapshot(**overrides):

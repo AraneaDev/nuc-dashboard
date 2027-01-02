@@ -14,7 +14,8 @@ from ui.utils import hbox, vbox
 
 from .calendar_faces import ChosenFace, DaysFace, Legend, MonthFace, TodayFace, _Weather, weeks_of
 from .controls import SignButton
-from .kit import SIDE, EmptyState, button, lbl
+from .draw import EmptyState
+from .kit import SIDE, button, lbl
 
 
 class CalendarPage(QWidget):

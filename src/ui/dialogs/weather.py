@@ -9,8 +9,9 @@ from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 from ui.base import TouchDialog
 from ui.board.hours import HourChart
-from ui.board.kit import HighLow, WeatherIcon, day_temps, degrees, lbl, weather_icon, weather_text, wind_text
+from ui.board.kit import HighLow, WeatherIcon, lbl
 from ui.utils import hbox, vbox
+from wording import day_temps, degrees, weather_icon, weather_text, wind_text
 
 from .parts import Readable, figures
 

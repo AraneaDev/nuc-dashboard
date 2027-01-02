@@ -12,11 +12,12 @@ from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from calendars import COLORS, coming, day_name, day_start, month_after, on_day, time_words
 from theme import LIGHT, MINT, MUTED, TEXT, TOUCH, WARN, px
 from ui.utils import hbox, vbox
+from wording import degrees, fmt_duration, stale_note, weather_icon, weather_text
 
 from .agenda import _Lines, color_of
 from .draw import alpha, cut_path, draw_text, text_font
 from .home import rain_outlook
-from .kit import BoardRow, WeatherIcon, degrees, fmt_duration, lbl, stale_note, weather_icon, weather_text
+from .kit import BoardRow, WeatherIcon, lbl
 from .news import fit_lines
 
 
@@ -144,7 +145,7 @@ class _Written(_Days):
         fit = max(0, int((room - px(30)) // (rows[0].height + self.GAP)))
         return rows[:fit], len(rows) - fit
 
-    def _event_row(self, p, row: Row, colors: dict, y: float, when: str, soon: str, now: float):
+    def _event_row(self, p, row: Row, colors: dict, y: float, when: str, soon: str):
         w, event = float(self.width()), row.event
         p.fillRect(QRectF(0, y + 3, 5, row.height - 5), QColor(colors.get(event['calendar'], MINT)))
         busy, left = when.startswith("Now"), 22
@@ -203,7 +204,7 @@ class TodayFace(_Written):
         first = next((row.event for row in rows if row.event['start'] > now), None)
         for row in rows:
             soon = f"in {fmt_duration(row.event['start'] - now + 59)}" if row.event is first and not row.short else ""
-            self._event_row(p, row, colors, y, when_words(row.event, today, now), soon, now)
+            self._event_row(p, row, colors, y, when_words(row.event, today, now), soon)
             y += row.height + self.GAP
         if more:
             p.setFont(text_font(px(22)))
@@ -218,7 +219,7 @@ class TodayFace(_Written):
             day, event = found
             words = when_words(event, day, now)
             when = f"{day_name(day, date.today(), True)}, {words[:1].lower() + words[1:]}"
-            self._event_row(p, self._row(event, 40, 3, True), colors, y + px(34) + 20, when, "", now)
+            self._event_row(p, self._row(event, 40, 3, True), colors, y + px(34) + 20, when, "")
         return y
 
     def _hours(self, p, events: list[dict], colors: dict, now: float):
@@ -336,32 +337,41 @@ class DaysFace(_Days):
             p.setFont(text_font(px(22)))
             draw_text(p, QRectF(0, 8, self.width(), high), "Nothing planned after today", MUTED)
         for day, r, lines, more in tiles:
-            p.fillRect(QRectF(r.left(), r.top(), r.width(), 1), alpha(TEXT, 0.16))
-            p.fillRect(QRectF(r.left(), r.top(), 36, 2), QColor(MINT))
-            away = (day - today).days
-            p.setFont(text_font(px(20)))
-            side = f"+{more}" if more else f"in {away} days" if away > 6 else ""
-            name = "Tomorrow" if away == 1 else f"{day:%A} {day.day}" if away < 7 else f"{day:%a} {day.day} {day:%b}"
-            bold = text_font(px(22), QFont.Weight.DemiBold)
-            wide = QFontMetricsF(bold).horizontalAdvance(name) + 12 + p.fontMetrics().horizontalAdvance(side)
-            if wide > r.width() and not more:       # The date says enough
-                side = ""
-            used = draw_text(p, QRectF(r.left(), r.top() + 9, r.width(), high), side, MINT if more else MUTED, True) if side else 0
-            p.setFont(bold)
-            draw_text(p, QRectF(r.left(), r.top() + 9, r.width() - used - 8, high), name, TEXT)
-            y, before = r.top() + px(self.HEAD), None
-            p.setFont(text_font(px(20)))
-            clock_wide = p.fontMetrics().horizontalAdvance("00:00") + 10
-            for event, clock, words in lines:
-                gap = 5 if event is not before else 0
-                p.fillRect(QRectF(r.left(), y + gap, 4, high - gap), QColor(colors.get(event['calendar'], MINT)))
-                left = r.left() + 14
-                if clock:
-                    draw_text(p, QRectF(left, y, clock_wide, high), clock, MUTED)
-                left += 0 if event['whole'] else clock_wide
-                note = event is before and words.startswith("until ") and is_bar(event)
-                draw_text(p, QRectF(left, y, r.right() - left, high), words, MUTED if note else LIGHT)
-                y, before = y + high, event
+            self._head(p, r, day, (day - today).days, more)
+            self._events_of(p, r, lines, colors)
+
+    @staticmethod
+    def _head(p: QPainter, r: QRectF, day: date, away: int, more: int):
+        """The day, and at the right how far away it is, or how many more it has."""
+        high = px(28)
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), 1), alpha(TEXT, 0.16))
+        p.fillRect(QRectF(r.left(), r.top(), 36, 2), QColor(MINT))
+        p.setFont(text_font(px(20)))
+        side = f"+{more}" if more else f"in {away} days" if away > 6 else ""
+        name = "Tomorrow" if away == 1 else f"{day:%A} {day.day}" if away < 7 else f"{day:%a} {day.day} {day:%b}"
+        bold = text_font(px(22), QFont.Weight.DemiBold)
+        wide = QFontMetricsF(bold).horizontalAdvance(name) + 12 + p.fontMetrics().horizontalAdvance(side)
+        if wide > r.width() and not more:       # The date says enough
+            side = ""
+        used = draw_text(p, QRectF(r.left(), r.top() + 9, r.width(), high), side, MINT if more else MUTED, True) if side else 0
+        p.setFont(bold)
+        draw_text(p, QRectF(r.left(), r.top() + 9, r.width() - used - 8, high), name, TEXT)
+
+    def _events_of(self, p: QPainter, r: QRectF, lines: list, colors: dict):
+        high = px(28)
+        y, before = r.top() + px(self.HEAD), None
+        p.setFont(text_font(px(20)))
+        clock_wide = p.fontMetrics().horizontalAdvance("00:00") + 10
+        for event, clock, words in lines:
+            gap = 5 if event is not before else 0
+            p.fillRect(QRectF(r.left(), y + gap, 4, high - gap), QColor(colors.get(event['calendar'], MINT)))
+            left = r.left() + 14
+            if clock:
+                draw_text(p, QRectF(left, y, clock_wide, high), clock, MUTED)
+            left += 0 if event['whole'] else clock_wide
+            note = event is before and words.startswith("until ") and is_bar(event)
+            draw_text(p, QRectF(left, y, r.right() - left, high), words, MUTED if note else LIGHT)
+            y, before = y + high, event
 
 
 class MonthFace(_Days):
@@ -466,7 +476,7 @@ class ChosenFace(_Written):
             p.setFont(text_font(px(24)))
             draw_text(p, QRectF(0, y, w, px(34)), "Nothing planned", LIGHT)
         for row in rows:
-            self._event_row(p, row, colors, y, when_words(row.event, self.day, now), "", now)
+            self._event_row(p, row, colors, y, when_words(row.event, self.day, now), "")
             y += row.height + self.GAP
         if more:
             p.setFont(text_font(px(22)))

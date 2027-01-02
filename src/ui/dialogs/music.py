@@ -13,7 +13,8 @@ from songs import Row
 from theme import TOUCH
 from ui.base import TouchDialog
 from ui.board.controls import SignButton
-from ui.board.kit import Switch, TouchScroll, button, lbl
+from ui.board.draw import Switch
+from ui.board.kit import TouchScroll, button, lbl
 from ui.board.shelves import RowList
 from ui.utils import clear_layout, hbox, vbox
 

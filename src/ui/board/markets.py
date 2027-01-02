@@ -11,18 +11,10 @@ from logic.coins import name as name_of
 from theme import TOUCH
 from ui.sorting import SortGrid
 from ui.utils import hbox, vbox
+from wording import fmt_ago, fmt_price, stale_note
 
-from .kit import (
-    SIDE,
-    BoardRow,
-    ClockFace,
-    Sparkline,
-    fmt_ago,
-    fmt_price,
-    lbl,
-    set_tone,
-    stale_note,
-)
+from .charts import Sparkline
+from .kit import SIDE, BoardRow, ClockFace, lbl, set_tone
 
 TODAY, HALF_YEAR = "today", "in 6 months"         # What the change covers: of a coin, of the euro
 

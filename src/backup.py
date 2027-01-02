@@ -258,6 +258,25 @@ def _photos(home: str) -> tuple[list[str], int]:
     return taken, len(found) - len(taken)
 
 
+def _write(path: str, parts: dict, photos: list[str]):
+    """All of it or nothing: it gets its name once it is on the disk."""
+    part = f"{path}.part"
+    try:
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            with zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED) as z:
+                for name, data in parts.items():
+                    z.writestr(name, data)
+                for name in photos:
+                    z.write(name, f"photos/{os.path.basename(name)}", zipfile.ZIP_STORED)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(part, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(part)
+        raise
+
+
 def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home: str | None = None, now: float | None = None,
          mark: str = "0000") -> tuple[str, list[str]]:
     """Write one in the folder. key: of key_of(); without it what is secret stays out. mark: four signs that only this machine uses, also
@@ -281,24 +300,8 @@ def make(folder: str, version: str, key: tuple[bytes, bytes] | None = None, home
     about = {'format': FORMAT, 'version': version, 'made': now, 'left_out': left_out, 'sealed': bool(key), 'stripped': stripped}
     os.makedirs(folder, mode=0o700, exist_ok=True)
     path = os.path.join(folder, f"nucdash-{_machine()}-{mark}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}.zip")
-    part = f"{path}.part"
-    try:
-        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
-            with zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED) as z:
-                z.writestr('about.json', json.dumps(about, indent=2))
-                for name, data in contents.items():
-                    z.writestr(name, data)
-                if key:
-                    z.writestr('secret', _seal(hidden, key))
-                for name in photos:
-                    z.write(os.path.join(home, 'photos', name), f"photos/{name}", zipfile.ZIP_STORED)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(part, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(part)
-        raise
+    _write(path, {'about.json': json.dumps(about, indent=2), **contents, **({'secret': _seal(hidden, key)} if key else {})},
+           [os.path.join(home, 'photos', name) for name in photos])
     for old in [name for name in _ours(folder, mark) if name != os.path.basename(path)][:1 - STAY]:       # Never the new one, whatever the clock says
         os.remove(os.path.join(folder, old))
     return path, left_out

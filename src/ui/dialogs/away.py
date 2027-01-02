@@ -11,8 +11,9 @@ from refusal import Refused
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.draw import Switch
-from ui.board.kit import BoardRow, button, fmt_ago, lbl
+from ui.board.kit import BoardRow, button, lbl
 from ui.utils import clear_layout, hbox, vbox
+from wording import fmt_ago
 
 from .confirm import ask
 from .parts import CodeToScan, field

@@ -13,8 +13,9 @@ from calendars import COLORS, coming, day_name, on_day, time_words
 from theme import DIM, LIGHT, MINT, TEXT, px
 from ui.utils import vbox
 
+from .charts import Drawing
 from .draw import alpha, draw_text, text_font
-from .kit import BoardRow, Drawing
+from .kit import BoardRow
 from .news import fit_lines
 
 
