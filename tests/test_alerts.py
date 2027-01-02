@@ -49,3 +49,15 @@ def test_limits_follow_the_settings_at_once(alerts):
     ConfigManager().set_nested('alerts', 'cpu_threshold', value=50)
     service.check(cpu=60)
     assert said == ["HIGH CPU LOAD: 60.0%"]
+
+
+def test_a_zero_typed_into_the_config_means_the_usual(alerts):
+    from config import ConfigManager
+    service, said, _now = alerts
+    ConfigManager().set_nested('alerts', 'cpu_threshold', value=0)
+    ConfigManager().set_nested('alerts', 'cooldown_seconds', value=0)
+    service.check(cpu=60)
+    assert said == []
+    service.check(cpu=99)
+    service.check(cpu=99)
+    assert said == ["HIGH CPU LOAD: 99.0%"]

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from config import ConfigManager
-from options import value_of
+from options import option, value_of
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,10 @@ class AlertService:
         self._on_alert, self._config, self._clock = on_alert, config or ConfigManager(), clock
         self._said: dict[str, float] = {}      # What it was about -> when
 
+    def _limit(self, key: str) -> float:
+        """Nobody can choose 0 in the settings; typed into the file it means the usual."""
+        return value_of(self._config, f'alerts.{key}') or option(f'alerts.{key}').usual
+
     def tell(self, alert_type: str, message: str):
         """An alert from someone who already decided that it is worth one."""
         logger.warning(f"Alert: {message}")
@@ -43,14 +47,14 @@ class AlertService:
 
     def _tell_once(self, about: str, alert_type: str, message: str):
         """Unless the same was said a short while ago."""
-        if about not in self._said or self._clock() - self._said[about] >= value_of(self._config, 'alerts.cooldown_seconds'):
+        if about not in self._said or self._clock() - self._said[about] >= self._limit('cooldown_seconds'):
             self._said[about] = self._clock()
             self.tell(alert_type, message)
 
     def check(self, **figures: float):
         """Percentages, and degrees for temp; the names are those in MESSAGES."""
         for name, value in figures.items():
-            if value > value_of(self._config, f'alerts.{name}_threshold'):
+            if value > self._limit(f'{name}_threshold'):
                 self._tell_once(name, name, MESSAGES[name].format(value))
 
     def check_service(self, service: str, active: bool):
