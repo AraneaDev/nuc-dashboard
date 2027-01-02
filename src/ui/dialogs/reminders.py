@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QLineEdit, QWidget
 
 from calendars import day_name
 from moments import EVERY, when_words
@@ -19,7 +19,7 @@ from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState
 from ui.board.kit import Dot, button, chip, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 from wording import fmt_ago
 
 from .parts import Stepper, field
@@ -64,9 +64,7 @@ class _DayPicker(QWidget):
     def __init__(self, first: date):
         super().__init__()
         self._first, self.day = first, first
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(8)
+        h = hbox(8, self)
         self._less, self._more = SignButton('minus', "Day before", TOUCH, held=True), SignButton('plus', "Day after", TOUCH, held=True)
         self._name = lbl("", "title")
         self._name.setMinimumWidth(170)
@@ -95,8 +93,7 @@ class ReminderDialog(TouchDialog):
         self.text.setFixedHeight(TOUCH)
         self.text.setPlaceholderText("What should I remind you of?")
         self.body_layout.addWidget(self.text)
-        soon = QHBoxLayout()
-        soon.setSpacing(12)
+        soon = hbox(12)
         self.soon = {}
         now = time.time()
         evening = evening_of(now)
@@ -109,8 +106,7 @@ class ReminderDialog(TouchDialog):
             b.clicked.connect(lambda _on=False, w=when: self.show_when(w()))
             soon.addWidget(b, 1)
         self.body_layout.addLayout(soon)
-        row = QHBoxLayout()
-        row.setSpacing(36)
+        row = hbox(36)
         self.day = _DayPicker(date.today())
         hour, minute = Stepper(0, 23, 1, digits=True), Stepper(0, 59, 5, digits=True)
         self.hour, self.minute = hour.spin, minute.spin
@@ -120,8 +116,7 @@ class ReminderDialog(TouchDialog):
         row.addWidget(field("Hour", hour), 4)
         row.addWidget(field("Minute", minute), 4)
         self.body_layout.addLayout(row)
-        often = QHBoxLayout()
-        often.setSpacing(12)
+        often = hbox(12)
         self.often = QButtonGroup(self)
         self._every = ['', *EVERY]
         for i, words in enumerate(("Once", *(w.capitalize() for w in EVERY.values()))):
@@ -211,14 +206,11 @@ class RemindersDialog(TouchDialog):
 
     def _row(self, r: dict) -> QWidget:
         row, now = QWidget(), time.time()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 2, 0, 2)
-        h.setSpacing(14)
+        h = hbox(14, row, edges=(0, 2, 0, 2))
         dot = Dot(12)
         dot.set_tone('warn' if r['due'] else 'rise')
         h.addWidget(dot)
-        words = QVBoxLayout()
-        words.setSpacing(0)
+        words = vbox(0)
         words.addWidget(lbl(r['text'], "text", "paper", elided=True))
         words.addWidget(lbl(f"Due {fmt_ago(r['at'])}" if r['due'] else when_words(r['at'], now, r['every']), "note", elided=True))
         h.addLayout(words, 1)

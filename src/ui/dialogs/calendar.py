@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QPushButton, QWidget
 
 from calendars import COLORS, DAYS, LONGEST_LINK, LONGEST_NAME, MOST, day_name, on_day, time_words
 from refusal import Refused
@@ -16,7 +16,7 @@ from ui.board.agenda import DayCell, color_of
 from ui.board.controls import SignButton
 from ui.board.draw import Switch
 from ui.board.kit import button, fmt_ago, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .confirm import ask
 from .parts import adder
@@ -105,9 +105,7 @@ class DayDialog(TouchDialog):
     @staticmethod
     def _row(event, day, colors, names) -> QWidget:
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(16)
+        h = hbox(16, row)
         end = datetime.fromtimestamp(event['end'])
         when = time_words(event, day)
         if not event['whole'] and end.date() == day and not when.startswith("until") and event['end'] > event['start']:
@@ -116,11 +114,8 @@ class DayDialog(TouchDialog):
         clock.setFixedWidth(196)       # Also for Large text
         h.addWidget(clock, 0, Qt.AlignmentFlag.AlignTop)
         h.addWidget(_Mark(colors.get(event['calendar'], COLORS['mint'])))
-        words = QVBoxLayout()
-        words.setSpacing(0)
-        title = lbl(event['title'], "text", "paper")
-        title.setWordWrap(True)
-        words.addWidget(title)
+        words = vbox(0)
+        words.addWidget(lbl(event['title'], "text", "paper", wrap=True))
         words.addWidget(lbl(", ".join(filter(None, (event['place'], names.get(event['calendar'])))), "note", elided=True))
         h.addLayout(words, 1)
         return row
@@ -163,8 +158,7 @@ class CalendarsDialog(TouchDialog):
         self.body_layout.addStretch()
         self.switches = {}
         if agents:
-            row = QHBoxLayout()
-            row.setSpacing(10)
+            row = hbox(10)
             row.addWidget(lbl("May read your calendar:", "text"))
             for agent in agents:
                 row.addSpacing(18)
@@ -206,8 +200,7 @@ class CalendarsDialog(TouchDialog):
             self._grid.addWidget(self._row(calendar), i // 2, i % 2)
         if not calendars:
             hint = lbl("Add a calendar with its private link. In Google Calendar: Settings, your calendar, “Secret address in iCal "
-                       "format”. In Outlook on the web: Settings, Shared calendars, Publish a calendar, and copy the ICS link.", "text")
-            hint.setWordWrap(True)
+                       "format”. In Outlook on the web: Settings, Shared calendars, Publish a calendar, and copy the ICS link.", "text", wrap=True)
             self._grid.addWidget(hint, 0, 0, 1, 2)
         self.add.setEnabled(len(calendars) < MOST)
         self._say("")
@@ -215,15 +208,12 @@ class CalendarsDialog(TouchDialog):
 
     def _row(self, calendar: dict) -> QWidget:
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(10)
+        h = hbox(10, row)
         paint = _ColorButton(calendar['color'], f"Another colour for {calendar['name']}")
         paint.clicked.connect(lambda: self._paint(calendar))
         h.addWidget(paint)
         state = self._states[calendar['id']] = lbl("", "note", elided=True)
-        words = QVBoxLayout()
-        words.setSpacing(0)
+        words = vbox(0)
         words.addWidget(lbl(calendar['name'], "text", "paper", elided=True))
         words.addWidget(state)
         h.addLayout(words, 1)

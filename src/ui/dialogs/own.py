@@ -6,7 +6,7 @@ import json
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPixmap
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton
+from PyQt6.QtWidgets import QGridLayout, QPushButton
 
 from pagelist import LAYOUTS, READY, WIDGETS, Ready
 from refusal import Refused
@@ -18,7 +18,7 @@ from ui.board.kit import lbl
 from ui.board.own import USUAL_HEIGHT, USUAL_WIDTH, make_part, places
 from ui.board.signs import paint_sign
 from ui.board.usage import UsageBars
-from ui.utils import picture_of
+from ui.utils import hbox, picture_of
 
 from .naming import NamingDialog
 
@@ -219,8 +219,7 @@ class OwnPageDialog(NamingDialog):
         if self._view:
             return
         self.body_layout.addWidget(lbl("Layout", "title"))
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         for layout in LAYOUTS:
             card = self.cards[layout] = LayoutCard(layout, layout == self.layout_id)
             card.clicked.connect(lambda _on, k=layout: self._pick(k))

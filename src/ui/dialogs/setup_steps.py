@@ -9,13 +9,13 @@ from typing import Any
 from PyQt6 import sip
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 
 from theme import TEXT
 from ui.board.draw import Switch, alpha, plate
 from ui.board.kit import Dot, button, chip, lbl
 from ui.lock import PinDialog
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .parts import CodeToScan
 
@@ -55,12 +55,6 @@ class Offers:
     making: Callable[[], bool] = lambda: False                      # Whether one is being made
     picked: list | None = None              # Containers chosen on this sheet, in order
     rest: list = field(default_factory=list)        # The others that had a place already
-
-
-def _wrapped(text: str, role: str = "meta", tone: str | None = None):
-    label = lbl(text, role, tone)
-    label.setWordWrap(True)
-    return label
 
 
 class GestureField(QWidget):
@@ -116,12 +110,10 @@ class Step(QWidget):
     def __init__(self, offers: Offers):
         super().__init__()
         self.offers = offers
-        self.rows = QVBoxLayout(self)
-        self.rows.setContentsMargins(0, 0, 0, 0)
-        self.rows.setSpacing(6)
+        self.rows = vbox(6, self)
         self.rows.addWidget(lbl(self.TITLE, "lead"))
         if self.ABOUT:
-            self.rows.addWidget(_wrapped(self.ABOUT, "note"))
+            self.rows.addWidget(lbl(self.ABOUT, "note", wrap=True))
         self.rows.addSpacing(16)
 
     @property
@@ -146,8 +138,7 @@ class GestureStep(Step):
     def __init__(self, offers: Offers):
         super().__init__(offers)
         self.tried, self._dots = set(), {}
-        across = QHBoxLayout()
-        across.setSpacing(48)
+        across = hbox(48)
         words = QGridLayout()
         words.setHorizontalSpacing(18)
         words.setVerticalSpacing(18)
@@ -155,8 +146,7 @@ class GestureStep(Step):
         for i, (key, name, does) in enumerate(GESTURES):
             dot = self._dots[key] = Dot(14)
             words.addWidget(dot, i, 0, Qt.AlignmentFlag.AlignVCenter)
-            pair = QVBoxLayout()
-            pair.setSpacing(0)
+            pair = vbox(0)
             pair.addWidget(lbl(name, "title"))
             pair.addWidget(lbl(does, "note"))
             words.addLayout(pair, i, 1)
@@ -197,8 +187,7 @@ class PlaceStep(Step):
         self.rows.addSpacing(34)
         self.rows.addWidget(lbl("How do you read the weather?", "title"))
         self.rows.addSpacing(10)
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         self.units = {}
         for key, words in (('metric', "Celsius and km/h"), ('imperial', "Fahrenheit and mph")):
             c = self.units[key] = chip(words)
@@ -243,11 +232,9 @@ class ServerStep(Step):
     def __init__(self, offers: Offers):
         super().__init__(offers)
         self.chips, self._shown = {}, None
-        across = QHBoxLayout()
-        across.setSpacing(48)
-        left, self._grid, self._right = QVBoxLayout(), QGridLayout(), QVBoxLayout()
-        left.setSpacing(10)
-        self.state = _wrapped("", "note")
+        across = hbox(48)
+        left, self._grid, self._right = vbox(10), QGridLayout(), vbox()
+        self.state = lbl("", "note", wrap=True)
         left.addWidget(self.state)
         self._grid.setSpacing(10)
         left.addLayout(self._grid)
@@ -307,7 +294,7 @@ class ServerStep(Step):
         self._right.addSpacing(8)
         for check in missing:
             self._right.addWidget(lbl(check.name, "text", "paper"))
-            self._right.addWidget(_wrapped(check.words))
+            self._right.addWidget(lbl(check.words, "meta", wrap=True))
             self._right.addSpacing(10)
         self.allow = None
         if any(c and not c.there for c in (docker, checks.get('sudo'))):
@@ -345,10 +332,8 @@ class PagesStep(Step):
         grid.setVerticalSpacing(0)
         book = offers.book
         for i, (page, about) in enumerate(PAGES.items()):
-            row = QHBoxLayout()
-            row.setSpacing(12)
-            words = QVBoxLayout()
-            words.setSpacing(0)
+            row = hbox(12)
+            words = vbox(0)
             words.addStretch()
             words.addWidget(lbl(book.name(page), "text", "paper"))
             words.addWidget(lbl("The main page" if page == book.main else about, "meta"))
@@ -379,8 +364,7 @@ class PhoneStep(Step):
         super().__init__(offers)
         self._shown, self._busy, self._failed = None, offers.making(), False
         self.make = None
-        self._body = QHBoxLayout()
-        self._body.setSpacing(48)
+        self._body = hbox(48)
         self.rows.addLayout(self._body, 1)
         self.refresh()
         if self._busy:
@@ -402,24 +386,22 @@ class PhoneStep(Step):
         clear_layout(self._body)
         self.make = None
         side = QWidget()        # One thing to take away again
-        words = QVBoxLayout(side)
-        words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(10)
+        words = vbox(10, side)
         if ready and address:
             self._body.addWidget(CodeToScan(f"https://{address}:8081", 330), 0, Qt.AlignmentFlag.AlignTop)
             for line in ("1.  Scan this, or open the address below.", "2.  The phone warns about the certificate. It is your own, so go on.",
                          "3.  Tap “Show the code”. The code comes on this screen."):
-                words.addWidget(_wrapped(line, "text"))
+                words.addWidget(lbl(line, "text", wrap=True))
             words.addSpacing(6)
             words.addWidget(lbl(f"https://{address}:8081", "mono"))
             words.addSpacing(10)
             paired = " and ".join(filter(None, [", ".join(f"“{n}”" for n in phones[:2]), f"{len(phones) - 2} more" if len(phones) > 2 else ""]))
-            words.addWidget(_wrapped(f"Paired: {paired}", "title", 'live') if phones else lbl("No phone is paired yet", "title"))
+            words.addWidget(lbl(f"Paired: {paired}", "title", 'live', wrap=True) if phones else lbl("No phone is paired yet", "title"))
         elif not address:
-            words.addWidget(_wrapped("This machine has no network now. Once it has, this shows how to connect a phone.", "text"))
+            words.addWidget(lbl("This machine has no network now. Once it has, this shows how to connect a phone.", "text", wrap=True))
         else:
-            words.addWidget(_wrapped("The phone app needs a certificate of its own, so nobody in your network can read along. This makes one, "
-                                     "on this machine.", "text"))
+            words.addWidget(lbl("The phone app needs a certificate of its own, so nobody in your network can read along. This makes one, "
+                                "on this machine.", "text", wrap=True))
             words.addSpacing(10)
             self.make = button("Making it…" if busy else "Make the certificate", 'signal')
             self.make.setMinimumWidth(340)
@@ -427,7 +409,7 @@ class PhoneStep(Step):
             self.make.clicked.connect(self._make)
             words.addWidget(self.make, 0, Qt.AlignmentFlag.AlignLeft)
             if failed:
-                words.addWidget(_wrapped("That didn't work. The dashboard's log says why.", "note", 'warn'))
+                words.addWidget(lbl("That didn't work. The dashboard's log says why.", "note", 'warn', wrap=True))
         words.addStretch()
         self._body.addWidget(side, 1)
 
@@ -459,7 +441,7 @@ class PinStep(Step):
         self.set.clicked.connect(self._set)
         self.rows.addWidget(self.set, 0, Qt.AlignmentFlag.AlignLeft)
         self.rows.addSpacing(34)
-        self.rows.addWidget(_wrapped("That's all. Settings has the rest: pull down from the top. Its “Set up again” brings you back here.", "text"))
+        self.rows.addWidget(lbl("That's all. Settings has the rest: pull down from the top. Its “Set up again” brings you back here.", "text", wrap=True))
         self.rows.addStretch()
         self._show()
 

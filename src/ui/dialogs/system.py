@@ -3,10 +3,11 @@ System details: the processor, memory and the disk.
 """
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout
+from PyQt6.QtWidgets import QGridLayout
 
 from ui.base import TouchDialog
 from ui.board.kit import Meter, disk_tone, fmt_bytes, fmt_duration, lbl
+from ui.utils import hbox, vbox
 
 from .parts import Readable, figures
 
@@ -22,11 +23,9 @@ class SystemDetailDialog(Readable, TouchDialog):
     def __init__(self, data, parent=None):
         super().__init__(parent, self.WIDEST, title="System details", area="System")
         self.data = data
-        across = QHBoxLayout()
-        across.setSpacing(56)
+        across = hbox(56)
         for fill in (self._processor, self._memory):
-            side = QVBoxLayout()
-            side.setSpacing(14)
+            side = vbox(14)
             fill(side, data, data.get('extended') or {})
             side.addStretch()
             across.addLayout(side, 1)
@@ -52,8 +51,7 @@ class SystemDetailDialog(Readable, TouchDialog):
         grid.setHorizontalSpacing(28)
         grid.setVerticalSpacing(8)
         for i, percent in enumerate(cores):
-            cell = QHBoxLayout()
-            cell.setSpacing(12)
+            cell = hbox(12)
             name = lbl(str(i + 1), "mono", "dim")
             name.setFixedWidth(28)
             meter = Meter(8)
@@ -81,8 +79,7 @@ class SystemDetailDialog(Readable, TouchDialog):
 
     @staticmethod
     def _gauge(column, name: str, percent: float, tone: str | None, note: str = ""):
-        head = QHBoxLayout()
-        head.setSpacing(14)
+        head = hbox(14)
         head.addWidget(lbl(name, "title"))
         head.addWidget(lbl(note, "meta"))
         head.addStretch()

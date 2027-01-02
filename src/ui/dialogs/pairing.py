@@ -5,12 +5,12 @@ Phone pairing: the code shown on the dashboard, and the list of paired phones in
 import time
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from pairing import CODE_TTL
 from ui.base import TouchDialog
 from ui.board.kit import BoardRow, button, fmt_ago, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 
 class PairingDialog(TouchDialog):
@@ -65,9 +65,7 @@ class PhonesPanel(QWidget):
     def __init__(self, pairing, parent=None):
         super().__init__(parent)
         self._pairing = pairing
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 8, 0, 0)
-        self._layout.setSpacing(0)
+        self._layout = vbox(0, self, edges=(0, 8, 0, 0))
         self.refresh()
 
     def refresh(self):
@@ -78,8 +76,7 @@ class PhonesPanel(QWidget):
             self._layout.addWidget(lbl("No phones are paired", "title"))
             self._layout.addSpacing(6)
             hint = lbl("Open the dashboard's address on your phone and tap “Pair this phone”. "
-                       "A code appears on this screen.", "meta")
-            hint.setWordWrap(True)
+                       "A code appears on this screen.", "meta", wrap=True)
             self._layout.addWidget(hint)
         for device in devices:
             self._layout.addWidget(self._row(device))
@@ -93,10 +90,8 @@ class PhonesPanel(QWidget):
     def _row(self, device):
         row = BoardRow()
         row.setFixedHeight(88)
-        h = QHBoxLayout(row)
-        h.setContentsMargins(4, 0, 4, 0)
-        text = QVBoxLayout()
-        text.setSpacing(2)
+        h = hbox(on=row, edges=(4, 0, 4, 0))
+        text = vbox(2)
         text.addStretch()
         text.addWidget(lbl(device['name'], "title", elided=True))
         paired = time.strftime("%-d %B %Y", time.localtime(device.get('paired') or 0))

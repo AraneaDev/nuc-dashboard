@@ -6,9 +6,9 @@ addresses, the open connections and the speed test.
 import time
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 from theme import MINT, VIOLET
+from ui.utils import hbox, vbox
 
 from .kit import BoardRow, Figure, LineChart, button, fmt_ago, fmt_bytes, fmt_rate, lbl
 from .measured import MeasuredPage
@@ -34,16 +34,14 @@ class NetworkPage(MeasuredPage):
         root = self._lay_out([self.down, self.up], 330,
                              LineChart(y_format=lambda v: fmt_bytes(v, 0) + "/s", y_least=1e4, left_caption="10 min ago"))
 
-        foot = QHBoxLayout()
-        foot.setSpacing(36)
+        foot = hbox(36)
         self.home = self._fact("This machine")
         self.internet = self._fact("Internet address")
         self.connections = self._fact("Connections")
         for fact in (self.home, self.internet, self.connections):
             foot.addWidget(fact)
         foot.addStretch()
-        test = QVBoxLayout()
-        test.setSpacing(2)
+        test = vbox(2)
         self.test_down = lbl("No speed test yet", "title", elided=True)
         self.test_detail = lbl("", "note", elided=True)
         for w in (self.test_down, self.test_detail):
@@ -61,9 +59,7 @@ class NetworkPage(MeasuredPage):
         """A value over its name; set it through box.value."""
         box = BoardRow(ruled=False)
         box.clicked.connect(self._open_connections)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(0, 6, 0, 6)
-        v.setSpacing(2)
+        v = vbox(2, box, edges=(0, 6, 0, 6))
         box.value = lbl("–", "title")
         v.addWidget(box.value)
         v.addWidget(lbl(name, "note"))

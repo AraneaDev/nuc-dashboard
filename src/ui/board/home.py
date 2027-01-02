@@ -7,11 +7,12 @@ from collections import namedtuple
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QWidget
 
 from options import is_over
 from theme import TEXT, rgba
 from ui.sorting import SortGrid
+from ui.utils import hbox, vbox
 
 from .kit import (
     SIDE,
@@ -108,9 +109,7 @@ class _Day(QWidget):
 
     def __init__(self):
         super().__init__()
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(4)
+        v = vbox(4, self)
         self.name = lbl("", "note")
         self.icon = WeatherIcon(44)
         self.temps = HighLow()
@@ -139,11 +138,8 @@ class HomePage(QWidget):
         self._chosen = chosen_figures(figures)
         self._data = {}
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 0, SIDE, 30)
-        root.setSpacing(0)
-        top = QHBoxLayout()
-        top.setSpacing(0)
+        root = vbox(0, self, edges=(SIDE, 0, SIDE, 30))
+        top = hbox(0)
         top.addLayout(self._build_clock(), 1)
         top.addWidget(self._build_weather())
         root.addLayout(top, 1)
@@ -161,16 +157,13 @@ class HomePage(QWidget):
 
     # -- layout --------------------------------------------------------------
     def _build_clock(self):
-        col = QVBoxLayout()
-        col.setSpacing(0)
+        col = vbox(0)
         self.clock = ClockFace(264)
         self.date = lbl("", "lead")
         self.next = lbl("", "text", elided=True)
         self.today = BoardRow(ruled=False)
         self.today.clicked.connect(self.agenda_wanted.emit)
-        words = QVBoxLayout(self.today)
-        words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(6)
+        words = vbox(6, self.today)
         words.addWidget(self.date)
         words.addWidget(self.next)
         col.addStretch(4)
@@ -184,11 +177,8 @@ class HomePage(QWidget):
         self.weather_box = BoardRow(ruled=False)
         self.weather_box.setFixedWidth(410)
         self.weather_box.clicked.connect(self._open_weather)
-        col = QVBoxLayout(self.weather_box)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(0)
-        now = QHBoxLayout()
-        now.setSpacing(22)
+        col = vbox(0, self.weather_box)
+        now = hbox(22)
         self.icon = WeatherIcon(104)
         self.temp = ClockFace(120)
         now.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -203,8 +193,7 @@ class HomePage(QWidget):
             col.addWidget(w)
             col.addSpacing(3)
         col.addSpacing(26)
-        days = QHBoxLayout()
-        days.setSpacing(8)
+        days = hbox(8)
         self._days = [_Day() for _ in range(4)]
         for day in self._days:
             days.addWidget(day, 1)      # As wide as each other, whatever the temperatures
@@ -213,15 +202,11 @@ class HomePage(QWidget):
         return self.weather_box
 
     def _build_status(self):
-        row = QHBoxLayout()
-        row.setSpacing(0)
+        row = hbox(0)
         self.verdict = BoardRow(ruled=False)
         self.verdict.clicked.connect(self._open_verdict)
-        v = QVBoxLayout(self.verdict)
-        v.setContentsMargins(0, 8, 0, 8)
-        v.setSpacing(4)
-        head = QHBoxLayout()
-        head.setSpacing(14)
+        v = vbox(4, self.verdict, edges=(0, 8, 0, 8))
+        head = hbox(14)
         self.status_dot = Dot(12)
         self.status_dot.set_tone('rise')
         self.headline = lbl("Checking the server…", "lead", elided=True)

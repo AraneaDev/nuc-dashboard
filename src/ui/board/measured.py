@@ -3,9 +3,10 @@ What System and Network share: large figures over one chart, which also looks ba
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from theme import MINT, VIOLET
+from ui.utils import hbox, vbox
 
 from .kit import SIDE, Figure, LineChart, RangePicker, since_start
 
@@ -20,11 +21,8 @@ class MeasuredPage(QWidget):
     def _lay_out(self, figures: list[Figure], width: int, chart: LineChart) -> QVBoxLayout:
         """Gives the layout, to add the rest to."""
         self._series = []
-        root = QVBoxLayout(self)
-        root.setContentsMargins(SIDE, 14, SIDE, 24)
-        root.setSpacing(0)
-        head = QHBoxLayout()
-        head.setSpacing(0)
+        root = vbox(0, self, edges=(SIDE, 14, SIDE, 24))
+        head = hbox(0)
         for figure in figures:
             figure.setFixedWidth(width)
             head.addWidget(figure)

@@ -4,10 +4,10 @@ with the busiest programs below. Tap a figure for the details behind it.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout
 
 from options import is_over
 from theme import MINT, VIOLET
+from ui.utils import hbox
 from wording import busiest, memory_text
 
 from .kit import (
@@ -51,15 +51,12 @@ class SystemPage(MeasuredPage):
 
         self.busiest = BoardRow(ruled=False)
         self.busiest.clicked.connect(self.processes_requested.emit)
-        row = QHBoxLayout(self.busiest)
-        row.setContentsMargins(0, 8, 0, 8)
-        row.setSpacing(36)
+        row = hbox(36, self.busiest, edges=(0, 8, 0, 8))
         row.addWidget(lbl("Busiest now", "note"), 0, Qt.AlignmentFlag.AlignBottom)
         self._programs = []
         for _ in range(self.BUSIEST):
             name, share = lbl("", "title", elided=True), lbl("", "note")
-            box = QHBoxLayout()
-            box.setSpacing(12)
+            box = hbox(12)
             box.addWidget(name)
             box.addWidget(share, 0, Qt.AlignmentFlag.AlignBottom)
             row.addLayout(box)

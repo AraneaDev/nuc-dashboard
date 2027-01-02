@@ -61,9 +61,7 @@ class LogDialog(Readable, TouchDialog):
             self._problems = self.add_header_widget(chip("Problems"))
             self._problems.toggled.connect(self._filter_logs)
 
-        self._log_label = lbl(self._logs or "Nothing has been logged.", "mono", "mist")
-        self._log_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._log_label.setWordWrap(True)
+        self._log_label = lbl(self._logs or "Nothing has been logged.", "mono", "mist", wrap=True)
         self._log_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.body_layout.addWidget(self._log_label)
         self.body_layout.addStretch()

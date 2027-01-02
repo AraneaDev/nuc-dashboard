@@ -28,9 +28,7 @@ class GroupDialog(NamingDialog):
         super().__init__(parent, 900, title=there.name if there else "New group", area="Group")
         self._book, self.group = book, group
         self._ask_name(there.name if there else "")
-        about = lbl("The pages in a group share this name in the bar. Tap it there for their own names.", "meta")
-        about.setWordWrap(True)
-        self.body_layout.addWidget(about)
+        self.body_layout.addWidget(lbl("The pages in a group share this name in the bar. Tap it there for their own names.", "meta", wrap=True))
         if there:
             self.add_footer_button("Delete group", self._delete, 'fault')
         else:

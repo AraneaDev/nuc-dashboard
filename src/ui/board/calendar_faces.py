@@ -8,10 +8,10 @@ from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 from calendars import COLORS, coming, day_name, day_start, month_after, on_day, time_words
 from theme import LIGHT, MINT, MUTED, TEXT, TOUCH, WARN, px
+from ui.utils import hbox, vbox
 
 from .agenda import _Lines, color_of
 from .draw import alpha, cut_path, draw_text, text_font
@@ -254,13 +254,10 @@ class _Weather(BoardRow):
         super().__init__(ruled=False)
         self.weather = {}
         self.setFixedHeight(TOUCH)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(16)
+        h = hbox(16, self)
         self.icon, self.now, self.later = WeatherIcon(52), lbl("", "text", "paper", elided=True), lbl("", "note", elided=True)
         h.addWidget(self.icon)
-        words = QVBoxLayout()
-        words.setSpacing(0)
+        words = vbox(0)
         for part in (self.now, self.later):
             words.addWidget(part)
         h.addLayout(words, 1)

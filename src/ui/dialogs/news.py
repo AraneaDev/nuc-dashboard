@@ -48,9 +48,7 @@ class NewsDetailDialog(Readable, TouchDialog):
         super().__init__(parent, *(self.FULL if d.get('link') else (self.WIDEST,)), title=byline, area="News")
         self.d, self._photo = d, photo
         self.body_layout.setContentsMargins(0, 0, 90, 0)  # Long lines are hard to follow
-        headline = lbl(clean(d.get('title', '')), "lead")
-        headline.setWordWrap(True)
-        self.body_layout.addWidget(headline)
+        self.body_layout.addWidget(lbl(clean(d.get('title', '')), "lead", wrap=True))
         self.body_layout.setSpacing(18)
         self._summary = self._paragraph(clean(d.get('summary') or '') or "The feed has no summary for this story.")
         self._note = lbl("Fetching the full story…" if d.get('link') else "", "note")
@@ -61,8 +59,7 @@ class NewsDetailDialog(Readable, TouchDialog):
             threading.Thread(target=self._fetch, args=(d['link'],), name="article", daemon=True).start()
 
     def _paragraph(self, text: str):
-        label = lbl(text, "text", "paper")
-        label.setWordWrap(True)
+        label = lbl(text, "text", "paper", wrap=True)
         self.body_layout.addWidget(label)
         return label
 

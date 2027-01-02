@@ -4,11 +4,12 @@ from collections.abc import Callable
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from report import NEW_ISSUE
 from ui.base import TouchDialog
 from ui.board.kit import TouchScroll, lbl, set_tone
+from ui.utils import hbox, vbox
 
 from .parts import CodeToScan
 
@@ -22,29 +23,23 @@ class ReportDialog(TouchDialog):
         self._save, self.text = save, ""
         self.save_button = self.add_header_button("Save", self._keep, 'signal')
         self.save_button.setEnabled(False)
-        across = QHBoxLayout()
-        across.setSpacing(32)
+        across = hbox(32)
         self.scroll = TouchScroll()
-        self.shown = lbl("Gathering…", "mono", "mist")
-        self.shown.setTextFormat(Qt.TextFormat.PlainText)
-        self.shown.setWordWrap(True)
+        self.shown = lbl("Gathering…", "mono", "mist", wrap=True)
         self.shown.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.scroll.setWidget(self.shown)
         self.scroll.setWidgetResizable(True)
         across.addWidget(self.scroll, 1)
-        side = QVBoxLayout()
-        side.setSpacing(10)
+        side = vbox(10)
         side.addWidget(CodeToScan(NEW_ISSUE, 222), 0, Qt.AlignmentFlag.AlignHCenter)
         for words, role in (("Scan for a new issue", "title"),
                             ("This is all of it. Names, addresses and what other programs wrote stay out.", "meta"),
                             ("Nothing is sent. " + ("A paired phone can copy it: Everything else, Report." if phones else
                                                     "Save it, and paste the text in the issue."), "meta")):
-            line = lbl(words, role)
-            line.setWordWrap(True)
+            line = lbl(words, role, wrap=True)
             line.setFixedWidth(340)
             side.addWidget(line)
-        self.state = lbl("", "meta")
-        self.state.setWordWrap(True)
+        self.state = lbl("", "meta", wrap=True)
         self.state.setFixedWidth(340)
         side.addWidget(self.state)
         side.addStretch()

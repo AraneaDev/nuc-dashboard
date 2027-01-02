@@ -4,13 +4,13 @@ Finding something by its name, somewhere on the internet: a place for the weathe
 
 from collections.abc import Callable
 
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QLineEdit, QWidget
 
 from logic.radio import LONGEST, parse_station
 from theme import FAULT_TEXT, TOUCH
 from ui.base import TouchDialog
 from ui.board.kit import BoardRow, button, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .parts import adder
 
@@ -27,8 +27,7 @@ class FindDialog(TouchDialog):
         super().__init__(parent, 980, title=self.TITLE, area=self.AREA)
         self._find, self._load, self._asked = find, load, 0
         self.found = None
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        row = hbox(12)
         self.words = QLineEdit()
         self.words.setPlaceholderText(self.HINT)
         self.words.setFixedHeight(TOUCH)
@@ -41,8 +40,7 @@ class FindDialog(TouchDialog):
         row.addWidget(self.words, 1)
         row.addWidget(self.go)
         self.body_layout.addLayout(row)
-        self.state = lbl(self.ABOUT, "note")
-        self.state.setWordWrap(True)
+        self.state = lbl(self.ABOUT, "note", wrap=True)
         self.body_layout.addWidget(self.state)
         self._list = QWidget()
         self._grid = QGridLayout(self._list)
@@ -85,9 +83,7 @@ class FindDialog(TouchDialog):
             row = BoardRow(ruled=False)
             row.setMinimumHeight(TOUCH)
             row.setAccessibleName(f"{one['name']}, {one['where']}")
-            v = QVBoxLayout(row)
-            v.setContentsMargins(0, 6, 0, 6)
-            v.setSpacing(0)
+            v = vbox(0, row, edges=(0, 6, 0, 6))
             v.addWidget(lbl(one['name'], "title", elided=True))
             v.addWidget(lbl(one['where'], "note", elided=True))
             row.clicked.connect(lambda p=one: self._choose(p))

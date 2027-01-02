@@ -2,12 +2,13 @@
 The markets with larger charts and the range each has moved in.
 """
 
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from logic.coins import RATE, histories, name, quotes
 from ui.base import TouchDialog
 from ui.board.kit import Sparkline, compact_eur, fmt_price, lbl
 from ui.board.markets import span
+from ui.utils import vbox
 
 from .parts import Readable
 
@@ -42,9 +43,7 @@ class CryptoDetailDialog(Readable, TouchDialog):
     @staticmethod
     def _tile(name, span, price, change, note, history, money):
         tile = QWidget()
-        v = QVBoxLayout(tile)
-        v.setContentsMargins(0, 0, 0, 8)
-        v.setSpacing(6)
+        v = vbox(6, tile, edges=(0, 0, 0, 8))
         head = QHBoxLayout()
         head.addWidget(lbl(name, "title"))
         head.addStretch()

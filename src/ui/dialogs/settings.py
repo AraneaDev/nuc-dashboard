@@ -27,7 +27,7 @@ from ui.board.controls import SignButton
 from ui.board.kit import Rule, Slider, Switch, button, lbl
 from ui.layers import OPEN_MS
 from ui.lock import PinDialog, ask_pin
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .confirm import ask
 from .pairing import PhonesPanel
@@ -150,9 +150,7 @@ class SettingsDialog(TouchDialog):
         value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         slider.valueChanged.connect(lambda v: value.setText(f"{v}{suffix}"))
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(16)
+        h = hbox(16, row)
         h.addWidget(slider, 1)
         h.addWidget(value)
         return field(caption, row), slider
@@ -164,9 +162,7 @@ class SettingsDialog(TouchDialog):
 
     def _alerts_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(6)
+        v = vbox(6, page)
         grid = QGridLayout()
         grid.setHorizontalSpacing(56)
         grid.setVerticalSpacing(24)
@@ -216,11 +212,8 @@ class SettingsDialog(TouchDialog):
 
     def _display_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(14)
-        row = QHBoxLayout()
-        row.setSpacing(20)
+        v = vbox(14, page)
+        row = hbox(20)
         for attr, *args in (
             ('rotation_spin', "Show each page for", 10, 300, 5, "s"), ('story_spin', "Show each story for", 10, 300, 5, "s"),
             ('hold_spin', "After a touch, stay for", 1, 240, 5, "min"),
@@ -234,8 +227,7 @@ class SettingsDialog(TouchDialog):
         v.addWidget(Rule())
         head, self.night_switch = self._switch("Night mode")
         v.addLayout(head)
-        hours = QHBoxLayout()
-        hours.setSpacing(20)
+        hours = hbox(20)
         for attr, *args in (
             ('night_start_spin', "From", 0, 23, 1, ":00"), ('night_end_spin', "Until", 0, 23, 1, ":00"),
             ('night_idle_spin', "After no touch for", 1, 120, 1, "min"),
@@ -246,8 +238,7 @@ class SettingsDialog(TouchDialog):
         for spin in (self.night_start_spin, self.night_end_spin):
             spin.setWrapping(True)
         v.addLayout(hours)
-        note = lbl("The dark screen shows the time and how the server is doing. Something urgent lights it up for a moment.", "meta")
-        note.setWordWrap(True)
+        note = lbl("The dark screen shows the time and how the server is doing. Something urgent lights it up for a moment.", "meta", wrap=True)
         v.addWidget(note)
         v.addStretch()
         return page
@@ -263,9 +254,7 @@ class SettingsDialog(TouchDialog):
 
     def _assistant_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(6)
+        v = vbox(6, page)
         self.assistant_switches = {}
         for key, name, about in (
             ('remarks', "Point things out", "On Home, a few a day: a disk that fills up, updates that wait"),
@@ -274,8 +263,7 @@ class SettingsDialog(TouchDialog):
             ('logins', "Let it read who logged in", "Only on a view that shows the logins of this machine"),
         ):
             head, self.assistant_switches[key] = self._switch(name)
-            note = lbl(about, "meta")
-            note.setWordWrap(True)
+            note = lbl(about, "meta", wrap=True)
             words = QVBoxLayout()       # Right under the name, with the switch beside both
             words.setSpacing(2)
             words.addWidget(head.takeAt(0).widget())
@@ -286,8 +274,7 @@ class SettingsDialog(TouchDialog):
             v.addSpacing(16)
         v.addWidget(Rule())
         v.addSpacing(10)
-        row = QHBoxLayout()
-        row.setSpacing(16)
+        row = hbox(16)
         box, self.before_spin = self._stepper("Tell me about appointments ahead", 0, 240, 5, "min")
         self.before_spin.setSpecialValueText("Not")
         row.addWidget(box, 1)
@@ -308,16 +295,12 @@ class SettingsDialog(TouchDialog):
 
     def _lock_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(18)
+        v = vbox(18, page)
         self.pin_state = lbl("", "title")
         v.addWidget(self.pin_state)
-        note = lbl("With a PIN, the lock screen, reboot and shutdown ask for it. Paired phones only need it away from home.", "meta")
-        note.setWordWrap(True)
+        note = lbl("With a PIN, the lock screen, reboot and shutdown ask for it. Paired phones only need it away from home.", "meta", wrap=True)
         v.addWidget(note)
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         self.pin_set, self.pin_clear = button("Set a PIN"), button("Remove the PIN", "fault")
         self.pin_set.clicked.connect(lambda: self._change_pin(False))
         self.pin_clear.clicked.connect(lambda: self._change_pin(True))
@@ -328,8 +311,7 @@ class SettingsDialog(TouchDialog):
         v.addLayout(row)
         v.addSpacing(20)
         v.addWidget(lbl("What it may do", "title"))
-        note = lbl("Reboot, install updates, restart services, ask drives how they are, and use Docker. Allow each by itself.", "meta")
-        note.setWordWrap(True)
+        note = lbl("Reboot, install updates, restart services, ask drives how they are, and use Docker. Allow each by itself.", "meta", wrap=True)
         v.addWidget(note)
         self.rights = button("Choose")
         self.rights.setMinimumWidth(200)
@@ -374,15 +356,12 @@ class SettingsDialog(TouchDialog):
 
     def _data_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(12)
+        v = vbox(12, page)
         self.crypto_edit = QLineEdit()
         self.crypto_edit.setFixedHeight(TOUCH)
         self.place_button = button("")
         self.place_button.clicked.connect(self._choose_place)
-        row = QHBoxLayout()
-        row.setSpacing(20)
+        row = hbox(20)
         row.addWidget(field("Weather for", self.place_button), 5)
         self.imperial_switch = Switch("Fahrenheit")
         row.addWidget(field("°F, mph", self.imperial_switch))
@@ -408,9 +387,7 @@ class SettingsDialog(TouchDialog):
 
     def _music_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(14)
+        v = vbox(14, page)
         self.stations_state = lbl("", "note")
         v.addWidget(self.stations_state)
         self._station_grid = QGridLayout()
@@ -420,8 +397,7 @@ class SettingsDialog(TouchDialog):
             self._station_grid.setColumnStretch(column, 1)
         v.addLayout(self._station_grid)
         v.addStretch()
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         self.station_add, self.station_reset = button("Add a station", 'signal'), button("Standard list")
         self.station_add.clicked.connect(self._add_station)
         self.station_reset.clicked.connect(lambda: self._show_stations(list(STATIONS)))
@@ -438,9 +414,7 @@ class SettingsDialog(TouchDialog):
         clear_layout(self._station_grid)
         for i, station in enumerate(found):
             row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(10)
+            h = hbox(10, row)
             h.addWidget(lbl(station[0], "text", "paper", elided=True), 1)
             gone = SignButton('close', f"Remove {station[0]}", TOUCH)
             gone.clicked.connect(lambda _=False, s=station: self._show_stations([x for x in self._stations if x != s]))

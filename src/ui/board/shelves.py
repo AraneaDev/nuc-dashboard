@@ -6,10 +6,11 @@ Lists can have thousands of lines, so they are painted: a widget for each would 
 
 from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QLineEdit, QSizePolicy, QWidget
 
 from songs import OTHER, Listing, Row, letter_of
 from theme import FAINT, LIGHT, MINT, TEXT, TOUCH, px
+from ui.utils import hbox, vbox
 
 from .controls import SignButton, Tab
 from .draw import alpha, draw_text, lit, text_font
@@ -138,31 +139,32 @@ class Shelves(QWidget):
         self.listing = Listing((), "")
         self._tab_names = None
         self.setFixedWidth(WIDTH)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 10, 0, 0)
-        v.setSpacing(6)
-        head = QHBoxLayout()
-        head.setSpacing(10)
+        v = vbox(6, self, edges=(0, 10, 0, 0))
+        v.addLayout(self._head())
+        self.letters = LetterStrip()
+        self.letters.moved.connect(self._to_letter)
+        v.addWidget(self.letters)
+        self.state = lbl("", "note", wrap=True)
+        v.addWidget(self.state)
+        self.scroll = TouchScroll()
+        self.list = RowList()
+        self.list.chosen.connect(self._chosen)
+        self.scroll.setWidget(self.list)
+        v.addWidget(self.scroll, 1)
+        library.changed.connect(self.look_again)
+        self.look_again()
+
+    def _head(self) -> QHBoxLayout:
+        head = hbox(10)
         self.back = SignButton('back', "Back", TOUCH)
         self.back.clicked.connect(self.go_back)
         head.addWidget(self.back)
         self._tabs, self._group = QHBoxLayout(), QButtonGroup(self)
         self._tabs.setSpacing(6)
         head.addLayout(self._tabs)
-        self.words = QLineEdit()
-        self.words.setPlaceholderText("Artist, album or song")
-        self.words.setFixedHeight(TOUCH)
-        self.words.setMaxLength(80)
-        self.words.setProperty("sends", True)
-        self.words.returnPressed.connect(self._search)
-        self._soon = QTimer(self, singleShot=True, interval=SEARCH_MS)
-        self._soon.timeout.connect(self._search)
-        self.words.textEdited.connect(lambda _: self._soon.start())
-        head.addWidget(self.words, 1)
+        head.addWidget(self._field(), 1)
         self._names = QWidget()
-        names = QVBoxLayout(self._names)
-        names.setContentsMargins(4, 0, 0, 0)
-        names.setSpacing(0)
+        names = vbox(0, self._names, edges=(4, 0, 0, 0))
         self.name, self.about = lbl("", "title", elided=True), lbl("", "meta", elided=True)
         names.addWidget(self.name)
         names.addWidget(self.about)
@@ -177,20 +179,19 @@ class Shelves(QWidget):
         self.shuffle.clicked.connect(lambda: self._play(self.listing.place, 0, True))
         for b in (self.find, self.play_all, self.shuffle):
             head.addWidget(b)
-        v.addLayout(head)
-        self.letters = LetterStrip()
-        self.letters.moved.connect(self._to_letter)
-        v.addWidget(self.letters)
-        self.state = lbl("", "note")
-        self.state.setWordWrap(True)
-        v.addWidget(self.state)
-        self.scroll = TouchScroll()
-        self.list = RowList()
-        self.list.chosen.connect(self._chosen)
-        self.scroll.setWidget(self.list)
-        v.addWidget(self.scroll, 1)
-        library.changed.connect(self.look_again)
-        self.look_again()
+        return head
+
+    def _field(self) -> QLineEdit:
+        self.words = QLineEdit()
+        self.words.setPlaceholderText("Artist, album or song")
+        self.words.setFixedHeight(TOUCH)
+        self.words.setMaxLength(80)
+        self.words.setProperty("sends", True)
+        self.words.returnPressed.connect(self._search)
+        self._soon = QTimer(self, singleShot=True, interval=SEARCH_MS)
+        self._soon.timeout.connect(self._search)
+        self.words.textEdited.connect(lambda _: self._soon.start())
+        return self.words
 
     # -- walking -------------------------------------------------------------
     def open(self, place: tuple, down: int = 0):

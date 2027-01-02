@@ -5,7 +5,7 @@ Shared helpers for the interface.
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtNetwork import QNetworkAccessManager
-from PyQt6.QtWidgets import QLayout, QWidget
+from PyQt6.QtWidgets import QBoxLayout, QHBoxLayout, QLayout, QVBoxLayout, QWidget
 
 _shared_network_manager = None
 
@@ -16,6 +16,23 @@ def get_network_manager() -> QNetworkAccessManager:
     if _shared_network_manager is None:
         _shared_network_manager = QNetworkAccessManager()
     return _shared_network_manager
+
+
+def _spaced(box: QBoxLayout, gap: int | None, edges: tuple) -> QBoxLayout:
+    box.setContentsMargins(*edges)
+    if gap is not None:
+        box.setSpacing(gap)
+    return box
+
+
+def hbox(gap: int | None = None, on: QWidget | None = None, edges: tuple = (0, 0, 0, 0)) -> QHBoxLayout:
+    """Things side by side. on: the widget it fills; edges: what stays free at the left, top, right and bottom."""
+    return _spaced(QHBoxLayout(on), gap, edges)
+
+
+def vbox(gap: int | None = None, on: QWidget | None = None, edges: tuple = (0, 0, 0, 0)) -> QVBoxLayout:
+    """The same, under each other."""
+    return _spaced(QVBoxLayout(on), gap, edges)
 
 
 def clear_layout(layout: QLayout):

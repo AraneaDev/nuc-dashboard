@@ -12,7 +12,7 @@ from ui.board.controls import SignButton
 from ui.board.draw import EmptyState, Sheet, alpha, plate
 from ui.board.kit import Dot, TouchScroll, button, chip, code, lbl
 from ui.layers import SCREEN, SHADE, Slab
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 WIDTH, EDGE = 660, 12
 IDEAS = ("How is the server doing?", "What is in the news?", "Let News stay for 5 minutes")
@@ -29,8 +29,7 @@ class _Bubble(QFrame):
 
 def _words(text: str, role: str = "body", markdown: bool = False) -> QLabel:
     """A label that wraps. Only what an agent says is read as markdown."""
-    label = lbl("", role)
-    label.setWordWrap(True)
+    label = lbl("", role, wrap=True)
     label.setTextFormat(Qt.TextFormat.MarkdownText if markdown else Qt.TextFormat.PlainText)
     label.setText(text)
     return label
@@ -44,13 +43,10 @@ class _Entry(QWidget):
         self.look = self.look_of(message)
         self.buttons = {}       # By their text
         number, role = message['id'], message['role']
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
+        row = hbox(12, self)
         if role == 'you':
             bubble = _Bubble()
-            inside = QVBoxLayout(bubble)
-            inside.setContentsMargins(18, 12, 18, 12)
+            inside = vbox(on=bubble, edges=(18, 12, 18, 12))
             self.label = _words(message['text'])
             if message['about']:
                 inside.addWidget(lbl(f"About {message['about']}", "meta", elided=True))
@@ -69,8 +65,7 @@ class _Entry(QWidget):
             if message['undo']:
                 self._button(row, "Undo", None, lambda: chat.undo(number))
         elif role == 'ask':
-            col = QVBoxLayout()
-            col.setSpacing(8)
+            col = vbox(8)
             self.label = _words(message['text'], "section")
             col.addWidget(self.label)
             for command, about in message['details'] or [(message['command'], "")]:
@@ -78,8 +73,7 @@ class _Entry(QWidget):
                 if about:
                     col.addWidget(_words(about, "meta"))
             if message['state'] == 'open':
-                choice = QHBoxLayout()
-                choice.setSpacing(12)
+                choice = hbox(12)
                 self._button(choice, "No", None, lambda: chat.answer(number, False), 1)
                 self._button(choice, "Yes, do it", 'signal', lambda: chat.answer(number, True), 1)
                 col.addLayout(choice)
@@ -131,42 +125,44 @@ class ChatPanel(Slab):
                                               SCREEN.height() - 2 * EDGE + 2 * g))
         self._chat, self._looking_at = chat, looking_at or (lambda: None)
         self._entries: dict[int, _Entry] = {}
-        frame = QVBoxLayout(self.panel)
-        frame.setContentsMargins(g + 24, g + 12, g + 24, g + 20)
-        frame.setSpacing(14)
+        frame = vbox(14, self.panel, edges=(g + 24, g + 12, g + 24, g + 20))
+        self.chips, self._choice = {}, hbox(12)
+        self.doing = lbl("", "meta", elided=True)
+        frame.addLayout(self._head())
+        frame.addLayout(self._choice)
+        frame.addWidget(self._messages(), 1)
+        frame.addWidget(self._beginning(), 1)
+        frame.addWidget(self.doing)
+        frame.addLayout(self._about_what())
+        frame.addLayout(self._writing())
+        chat.changed.connect(self.refresh)
+        self.refresh()
 
-        head = QHBoxLayout()
-        head.setSpacing(12)
+    def _head(self) -> QHBoxLayout:
+        head = hbox(12)
         head.addWidget(SheetName("Assistant", ""), 1)
         self.fresh = button("New chat")
-        self.fresh.clicked.connect(chat.start_over)
+        self.fresh.clicked.connect(self._chat.start_over)
         head.addWidget(self.fresh)
         close = SignButton('close', "Close", TOUCH)
         close.clicked.connect(self.reject)
         head.addWidget(close)
-        frame.addLayout(head)
+        return head
 
-        self.chips = {}
-        choice = QHBoxLayout()
-        choice.setSpacing(12)
-        self._choice = choice
-        frame.addLayout(choice)
-
+    def _messages(self) -> TouchScroll:
         self.scroll = TouchScroll()
         body = QWidget()
-        self.list = QVBoxLayout(body)
-        self.list.setContentsMargins(0, 0, 10, 0)
-        self.list.setSpacing(18)
+        self.list = vbox(18, body, edges=(0, 0, 10, 0))
         self.list.addStretch()
         self.scroll.setWidget(body)
         self._bottom = True
         self.scroll.verticalScrollBar().rangeChanged.connect(lambda _low, high: self._bottom and self._to(high))
-        frame.addWidget(self.scroll, 1)
+        return self.scroll
 
+    def _beginning(self) -> QWidget:
+        """What stands there before the first message."""
         self.start = QWidget()
-        ideas = QVBoxLayout(self.start)
-        ideas.setContentsMargins(0, 0, 0, 0)
-        ideas.setSpacing(12)
+        ideas = vbox(12, self.start)
         ideas.addStretch()
         self._ideas = [_words("The page you ask about and what the agent looks up go to the company that runs it. "
                               "A tap with two fingers opens and closes this.", "meta")]
@@ -178,21 +174,20 @@ class ChatPanel(Slab):
         for w in (*self._ideas, self._nobody):
             ideas.addWidget(w)
         ideas.addStretch()
-        frame.addWidget(self.start, 1)
+        return self.start
 
-        self.doing = lbl("", "meta", elided=True)
-        frame.addWidget(self.doing)
-        subject = QHBoxLayout()
-        subject.setSpacing(12)
+    def _about_what(self) -> QHBoxLayout:
+        subject = hbox(12)
         self.with_page, self.just = chip(""), chip("Just chat")
         self._subject = QButtonGroup(self)
         for c in (self.with_page, self.just):
             self._subject.addButton(c)
             subject.addWidget(c, 1)
         self.just.setChecked(True)
-        frame.addLayout(subject)
-        foot = QHBoxLayout()
-        foot.setSpacing(12)
+        return subject
+
+    def _writing(self) -> QHBoxLayout:
+        foot = hbox(12)
         self.field = QLineEdit()
         self.field.setMaxLength(4000)
         self.field.setMinimumHeight(TOUCH)
@@ -200,12 +195,10 @@ class ChatPanel(Slab):
         self.field.setProperty("sends", True)       # The keyboard's enter key sends it
         self.field.returnPressed.connect(self._send)
         self.go = SignButton('up', "Send", TOUCH, 'signal')
-        self.go.clicked.connect(lambda: chat.stop() if chat.busy else self._send())
+        self.go.clicked.connect(lambda: self._chat.stop() if self._chat.busy else self._send())
         foot.addWidget(self.field, 1)
         foot.addWidget(self.go)
-        frame.addLayout(foot)
-        chat.changed.connect(self.refresh)
-        self.refresh()
+        return foot
 
     def _show_agents(self):
         """A chip for each that can be used. They can come and go while the dashboard runs."""

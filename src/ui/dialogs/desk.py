@@ -5,7 +5,7 @@ The sheets behind the timer, the note and the websites.
 from contextlib import suppress
 from datetime import datetime
 
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QTextEdit, QWidget
 
 from desk import IDLE, LONGEST_NOTE, OVER, PAUSED, RUNNING
 from logic.sites import LONGEST_NAME, MOST, parse_site, read_sites, site_line
@@ -14,7 +14,7 @@ from theme import FAULT_TEXT, FONT, px
 from ui.base import TouchDialog
 from ui.board.desk import TimerFace
 from ui.board.kit import Dot, button, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 from .confirm import ask
 from .parts import adder
@@ -166,13 +166,10 @@ class SitesDialog(TouchDialog):
 
     def _row(self, name: str, url: str) -> QWidget:
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(14)
+        h = hbox(14, row)
         dot, state = Dot(12), lbl("", "note", elided=True)
         h.addWidget(dot)
-        words = QVBoxLayout()
-        words.setSpacing(0)
+        words = vbox(0)
         words.addWidget(lbl(name, "text", "paper", elided=True))
         words.addWidget(state)
         h.addLayout(words, 1)

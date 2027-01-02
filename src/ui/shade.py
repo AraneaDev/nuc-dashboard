@@ -8,14 +8,14 @@ from datetime import datetime
 
 from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
-from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QWidget
 
 from theme import LOOK, MINT, SHEET, SHEET_LOW, TEXT, TOUCH
 from ui.board.controls import SignButton, Tile, VolumeBar
 from ui.board.draw import EmptyState, alpha, corner_size, cut_path, edge_gradient, paint_web
 from ui.board.kit import BoardRow, Dot, Rule, TouchScroll, button, fmt_ago, lbl
 from ui.layers import SHADE, Slab
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 HEIGHT = 580
 MOST_NOTICES = 30      # More than anyone reads back; each one costs a few widgets
@@ -77,9 +77,7 @@ class Shade(Slab):
         self._hub, self._notices = hub, notices
         self._device = None
         self.can_ask: Callable[[], bool] = lambda: False        # Whether someone can find out why
-        across = QHBoxLayout(panel)
-        across.setContentsMargins(48, 26, 48, 34)
-        across.setSpacing(48)
+        across = hbox(48, panel, edges=(48, 26, 48, 34))
         across.addLayout(self._switches(), 11)
         across.addLayout(self._messages(), 9)
         hub.changed.connect(self.show_volume)
@@ -89,8 +87,7 @@ class Shade(Slab):
 
     # -- building ----------------------------------------------------------------
     def _switches(self):
-        col = QVBoxLayout()
-        col.setSpacing(16)
+        col = vbox(16)
         self.date = lbl("", "headline")
         self.date.setFixedHeight(TOUCH)      # As high as the buttons across from it
         head = QHBoxLayout()
@@ -121,8 +118,7 @@ class Shade(Slab):
         col.addStretch()
         self.sound_name = lbl("", "note", elided=True)
         col.addWidget(self.sound_name)
-        row = QHBoxLayout()
-        row.setSpacing(16)
+        row = hbox(16)
         self.play = SignButton('pause', "Play or pause", 64)
         self.play.clicked.connect(self._play)
         self.volume = VolumeBar()
@@ -137,10 +133,8 @@ class Shade(Slab):
         return col
 
     def _messages(self):
-        col = QVBoxLayout()
-        col.setSpacing(10)
-        head = QHBoxLayout()
-        head.setSpacing(12)
+        col = vbox(10)
+        head = hbox(12)
         head.addWidget(lbl("Messages", "headline"))
         head.addStretch()
         self.clear = button("Clear")
@@ -152,9 +146,7 @@ class Shade(Slab):
         col.addLayout(head)
         self.scroll = TouchScroll()
         body = QWidget()
-        self.list = QVBoxLayout(body)
-        self.list.setContentsMargins(0, 0, 10, 0)
-        self.list.setSpacing(0)
+        self.list = vbox(0, body, edges=(0, 0, 10, 0))
         self.scroll.setWidget(body)
         col.addWidget(self.scroll, 1)
         self.empty = EmptyState("No messages")
@@ -212,17 +204,12 @@ class Shade(Slab):
     def _notice(self, notice) -> QWidget:
         asks = bool(notice.key) and time.time() - notice.at < WHY_S and self.can_ask()
         box = BoardRow(ruled=False) if asks else QWidget()
-        h = QHBoxLayout(box)
-        h.setContentsMargins(0, 12, 0, 12)
-        h.setSpacing(16)
+        h = hbox(16, box, edges=(0, 12, 0, 12))
         dot = Dot(10)
         dot.set_tone('fault' if notice.alarm else 'rise')
         h.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
-        words = QVBoxLayout()
-        words.setSpacing(2)
-        text = lbl(notice.text, "body")
-        text.setWordWrap(True)
-        words.addWidget(text)
+        words = vbox(2)
+        words.addWidget(lbl(notice.text, "body", wrap=True))
         words.addWidget(lbl(fmt_ago(notice.at), "meta"))
         h.addLayout(words, 1)
         if asks:

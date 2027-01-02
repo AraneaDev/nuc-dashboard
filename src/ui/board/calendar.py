@@ -6,10 +6,11 @@ month, with the chosen day written out beside it. Without a calendar the page sa
 from datetime import date
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from calendars import MONTHS_AHEAD, MONTHS_BACK, month_after, on_day
 from theme import TOUCH, WARN
+from ui.utils import hbox, vbox
 
 from .calendar_faces import ChosenFace, DaysFace, Legend, MonthFace, TodayFace, _Weather, weeks_of
 from .controls import SignButton
@@ -29,8 +30,7 @@ class CalendarPage(QWidget):
         self.whole = False          # Whether the month shows
         self._events: list[dict] = []
         self._today = date.today()
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
+        root = vbox(on=self)
         self.upcoming, self.month, self.empty = self._upcoming(), self._month(), self._empty()
         for part in (self.upcoming, self.month, self.empty):
             root.addWidget(part)
@@ -43,15 +43,11 @@ class CalendarPage(QWidget):
 
     def _upcoming(self) -> QWidget:
         box = QWidget()
-        h = QHBoxLayout(box)
-        h.setContentsMargins(SIDE, 18, SIDE, 20)
-        h.setSpacing(56)
-        left = QVBoxLayout()
-        left.setSpacing(10)
+        h = hbox(56, box, edges=(SIDE, 18, SIDE, 20))
+        left = vbox(10)
         self.today, self.days = TodayFace(), DaysFace()
         left.addWidget(self.today, 1)
-        foot = QHBoxLayout()
-        foot.setSpacing(20)
+        foot = hbox(20)
         self.open_month = button("Month")
         self.open_month.setFixedWidth(150)
         self.open_month.clicked.connect(lambda: self.show_whole(True))
@@ -64,8 +60,7 @@ class CalendarPage(QWidget):
         foot.addWidget(self.problem, 1)
         left.addLayout(foot)
         h.addLayout(left, 1)
-        right = QVBoxLayout()
-        right.setSpacing(10)
+        right = vbox(10)
         right.addWidget(lbl("Upcoming", "title"))
         right.addWidget(self.days, 1)
         h.addLayout(right, 1)
@@ -73,11 +68,8 @@ class CalendarPage(QWidget):
 
     def _month(self) -> QWidget:
         box = QWidget()
-        v = QVBoxLayout(box)
-        v.setContentsMargins(SIDE, 6, SIDE, 14)
-        v.setSpacing(6)
-        h = QHBoxLayout()
-        h.setSpacing(12)
+        v = vbox(6, box, edges=(SIDE, 6, SIDE, 14))
+        h = hbox(12)
         self.name, self.legend = lbl("", "story"), Legend()
         h.addWidget(self.name)
         h.addSpacing(20)
@@ -91,9 +83,7 @@ class CalendarPage(QWidget):
             h.addWidget(b)
         v.addLayout(h)
         self.face, self.chosen = MonthFace(), ChosenFace()
-        under = QHBoxLayout()
-        under.setContentsMargins(0, 10, 0, 0)
-        under.setSpacing(48)
+        under = hbox(48, edges=(0, 10, 0, 0))
         under.addWidget(self.face, 8)
         under.addWidget(self.chosen, 5)
         v.addLayout(under, 1)
@@ -101,9 +91,7 @@ class CalendarPage(QWidget):
 
     def _empty(self) -> QWidget:
         box = QWidget()
-        v = QVBoxLayout(box)
-        v.setContentsMargins(SIDE, 0, SIDE, 60)
-        v.setSpacing(0)
+        v = vbox(0, box, edges=(SIDE, 0, SIDE, 60))
         v.addStretch()
         hint = EmptyState("No calendar yet", "Easiest on your phone: tap Calendar there and paste the private link.")
         hint.setFixedHeight(200)

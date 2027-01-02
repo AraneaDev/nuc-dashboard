@@ -5,7 +5,7 @@ Everything takes effect at once.
 
 from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter
-from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from pagebook import time_text
 from pagelist import HOME, MOST_GROUPS, MOST_OWN
@@ -16,6 +16,7 @@ from ui.board.draw import alpha
 from ui.board.home import FIGURES, SHOWN_FIGURES
 from ui.board.kit import BoardRow, Switch, button, chip, lbl
 from ui.sorting import SortGrid
+from ui.utils import hbox, vbox
 
 from .confirm import ask
 from .groups import GroupDialog, group_chip
@@ -65,13 +66,10 @@ class PageDialog(TouchDialog):
             grid.setColumnStretch(column, 1)
         v.addLayout(grid)
         v.addSpacing(10)
-        row, words = QHBoxLayout(), QVBoxLayout()
-        row.setSpacing(24)
-        words.setSpacing(6)
+        row, words = hbox(24), vbox(6)
         words.addStretch()
         words.addWidget(lbl("Main page", "title"))
-        self.about = lbl("", "meta")
-        self.about.setWordWrap(True)
+        self.about = lbl("", "meta", wrap=True)
         words.addWidget(self.about)
         words.addStretch()
         row.addLayout(words, 1)
@@ -80,8 +78,7 @@ class PageDialog(TouchDialog):
         row.addWidget(self.make_main)
         v.addLayout(row)
         self.between_row = QWidget()
-        h = QHBoxLayout(self.between_row)
-        h.setContentsMargins(0, 0, 0, 0)
+        h = hbox(on=self.between_row)
         h.addWidget(lbl("Come back here between all other pages", "text"), 1)
         self.between = Switch("Come back here between all other pages")
         self.between.setChecked(book.between)
@@ -90,15 +87,12 @@ class PageDialog(TouchDialog):
         v.addWidget(self.between_row)
         self.group_chips = {}       # A group's id: its chip; None is the bar itself
         self._places = QWidget()
-        col = QVBoxLayout(self._places)
-        col.setContentsMargins(0, 10, 0, 0)
+        col = vbox(on=self._places, edges=(0, 10, 0, 0))
         col.addWidget(lbl("Where it is in the bar", "title"))
-        self._chip_row = QHBoxLayout()
-        self._chip_row.setSpacing(12)
+        self._chip_row = hbox(12)
         col.addLayout(self._chip_row)
-        self.problem = lbl("", "note")
+        self.problem = lbl("", "note", wrap=True)
         self.problem.setStyleSheet(f"color: {FAULT_TEXT};")
-        self.problem.setWordWrap(True)
         col.addWidget(self.problem)
         v.addWidget(self._places)
         self._fill_groups()
@@ -227,9 +221,7 @@ class ArrangeDialog(TouchDialog):
     # -- pages ----------------------------------------------------------------------
     def _pages_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(12)
+        v = vbox(12, page)
         if len(self._book.ids) - sum(len(g.pages) - 1 for g in self._book.groups if g.pages) <= ROOM_FOR_HINT:
             v.addWidget(lbl("Tap a page for its time, hold it to move it. Hidden ones stay out of the bar.", "meta"))
         self._row_high = self._row_height(self._book)
@@ -241,11 +233,8 @@ class ArrangeDialog(TouchDialog):
 
     def _group_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(12)
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        v = vbox(12, page)
+        row = hbox(12)
         self.group_chips, self._chip_row = {}, QHBoxLayout()
         self._chip_row.setSpacing(12)
         row.addLayout(self._chip_row)
@@ -257,8 +246,7 @@ class ArrangeDialog(TouchDialog):
         self.edit_group.clicked.connect(self._edit_group)
         row.addWidget(self.edit_group)
         v.addLayout(row)
-        self.group_about = lbl("", "meta")
-        self.group_about.setWordWrap(True)
+        self.group_about = lbl("", "meta", wrap=True)
         v.addWidget(self.group_about)
         self.group_grid = SortGrid(2, self._row_high, (36, 6))
         self.group_grid.reordered.connect(self._moved_inside)
@@ -405,9 +393,7 @@ class ArrangeDialog(TouchDialog):
     # -- figures ------------------------------------------------------------------------
     def _figures_tab(self):
         page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(16)
+        v = vbox(16, page)
         v.addWidget(lbl(f"Choose {SHOWN_FIGURES}. A new one replaces the first. "
                         "On Home, hold a figure to move it.", "meta"))
         grid = QGridLayout()

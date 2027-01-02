@@ -11,7 +11,7 @@ from ui.base import TouchDialog
 from ui.board.controls import SignButton
 from ui.board.draw import EmptyState
 from ui.board.kit import Dot, Rule, WeatherIcon, code, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 from wording import breakable
 
 from .parts import Readable
@@ -60,9 +60,7 @@ class RemarkDialog(Readable, TouchDialog):
             finder.changed.connect(self._changed)
 
     def _line(self, text: str, role: str, tone: str | None = None):
-        line = lbl(breakable(text), role, tone)
-        line.setTextFormat(Qt.TextFormat.PlainText)
-        line.setWordWrap(True)
+        line = lbl(breakable(text), role, tone, wrap=True)
         self.body_layout.addWidget(line)
         return line
 
@@ -118,13 +116,11 @@ class BriefingDialog(Readable, TouchDialog):
         super().__init__(parent, self.WIDEST, title=brief['day'], area=brief['hello'])
         self.subject = "the morning briefing"
         self.secret = bool(brief['secret'])
-        self.said = lbl(said, "lead")
-        self.said.setWordWrap(True)
+        self.said = lbl(said, "lead", wrap=True)
         self.said.setVisible(bool(said))
         self.body_layout.setSpacing(26)
         self.body_layout.addWidget(self.said)
-        across = QHBoxLayout()
-        across.setSpacing(56)
+        across = hbox(56)
         across.addLayout(self._today(brief), 11)
         across.addLayout(self._around(brief), 9)
         self.body_layout.addLayout(across)
@@ -143,12 +139,10 @@ class BriefingDialog(Readable, TouchDialog):
         col.addSpacing(4)
 
     def _today(self, brief) -> QVBoxLayout:
-        col = QVBoxLayout()
-        col.setSpacing(12)
+        col = vbox(12)
         self._head(col, "Today")
         for item in brief['agenda']:
-            row = QHBoxLayout()
-            row.setSpacing(18)
+            row = hbox(18)
             when = lbl(item['time'], "text", "live" if not item['event'] else None)
             when.setFixedWidth(116)
             row.addWidget(when, 0, Qt.AlignmentFlag.AlignTop)
@@ -162,19 +156,16 @@ class BriefingDialog(Readable, TouchDialog):
         return col
 
     def _around(self, brief) -> QVBoxLayout:
-        col = QVBoxLayout()
-        col.setSpacing(12)
+        col = vbox(12)
         weather = brief['weather']
         if weather:
             self._head(col, "Outside")
-            row = QHBoxLayout()
-            row.setSpacing(18)
+            row = hbox(18)
             icon = WeatherIcon(72)
             icon.set_icon(weather['icon'])
             row.addWidget(icon)
             row.addWidget(lbl(weather['temp'], "hero"))
-            words = QVBoxLayout()
-            words.setSpacing(0)
+            words = vbox(0)
             words.addWidget(lbl(", ".join(w for w in (weather['text'], weather['range']) if w), "text", "paper", elided=True))
             words.addWidget(lbl(weather['rain'], "note", elided=True))
             row.addLayout(words, 1)
@@ -209,8 +200,7 @@ class BriefingDialog(Readable, TouchDialog):
 
     @staticmethod
     def _dotted(tone: str, text: str) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(14)
+        row = hbox(14)
         dot = Dot(12)
         dot.set_tone(tone)
         row.addWidget(dot)
@@ -229,18 +219,14 @@ class MemoryDialog(TouchDialog):
         super().__init__(parent, self.WIDEST, title="What I remember", area="Assistant")
         self._memory, self._attention = memory, attention
         self.orders = self.add_header_button("What I watch", self.orders_wanted.emit)
-        across = QHBoxLayout()
-        across.setSpacing(48)
+        across = hbox(48)
         self._columns = []
         for title in ("You told me", "No longer pointed out"):
-            col = QVBoxLayout()
-            col.setSpacing(6)
+            col = vbox(6)
             col.addWidget(lbl(title, "section", "live"))
             col.addWidget(Rule())
             box = QWidget()
-            rows = QVBoxLayout(box)
-            rows.setContentsMargins(0, 0, 0, 0)
-            rows.setSpacing(4)
+            rows = vbox(4, box)
             self._columns.append(rows)
             col.addWidget(box)
             col.addStretch()
@@ -267,12 +253,8 @@ class MemoryDialog(TouchDialog):
 
     def _row(self, text: str, away) -> QWidget:
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(12)
-        words = lbl(text, "text", "paper")
-        words.setWordWrap(True)
-        h.addWidget(words, 1)
+        h = hbox(12, row)
+        h.addWidget(lbl(text, "text", "paper", wrap=True), 1)
         gone = SignButton('close', f"Forget {text}", TOUCH)
 
         def drop():
@@ -293,7 +275,5 @@ class SharedDialog(Readable, TouchDialog):
     def __init__(self, title: str, text: str, parent=None):
         super().__init__(parent, 960, title=title or "From your phone", area="Shared")
         self.subject = "this text"
-        words = lbl(text, "lead" if len(text) < 160 else "text", "paper")
-        words.setWordWrap(True)
-        self.body_layout.addWidget(words)
+        self.body_layout.addWidget(lbl(text, "lead" if len(text) < 160 else "text", "paper", wrap=True))
         self.add_header_button("Keep as note", lambda: self.pick('note'), 'signal')

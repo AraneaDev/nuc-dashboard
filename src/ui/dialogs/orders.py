@@ -7,13 +7,13 @@ Orders are given in the chat or on the command line. Nothing here tells an agent
 import time
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 import orders
 from ui.base import TouchDialog
 from ui.board.draw import EmptyState, Switch
 from ui.board.kit import BoardRow, Dot, code, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 from wording import breakable
 
 from .confirm import ask
@@ -46,8 +46,7 @@ class OrdersDialog(TouchDialog):
         super().__init__(parent, self.WIDEST, title="What I watch", area="Assistant")
         self._app, self.rows = app, []
         self._list = QWidget()
-        self._box = QVBoxLayout(self._list)
-        self._box.setContentsMargins(0, 0, 0, 0)
+        self._box = vbox(on=self._list)
         self.body_layout.addWidget(self._list)
         self.empty = EmptyState("Nothing yet", "Ask the assistant: “Tell me when the NAS has less than 1 TB left.”")
         self.body_layout.addWidget(self.empty, 1)
@@ -87,13 +86,10 @@ class OrdersDialog(TouchDialog):
 
     def _row(self, order: orders.Order) -> QWidget:
         row = BoardRow()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 8, 0, 8)
-        h.setSpacing(14)
+        h = hbox(14, row, edges=(0, 8, 0, 8))
         dot, value = Dot(12), lbl("", "text", "paper", elided=True)
         h.addWidget(dot)
-        words = QVBoxLayout()
-        words.setSpacing(0)
+        words = vbox(0)
         words.addWidget(lbl(order.name, "text", "paper", elided=True))
         words.addWidget(lbl(orders.words(order), "note", elided=True))
         h.addLayout(words, 1)
@@ -114,15 +110,13 @@ class OrderDialog(TouchDialog):
         self._app, self._number = app, number
         self.body_layout.setSpacing(6)
         order = self._order
-        self._name, self._rule, self._now = lbl("", "lead"), lbl("", "text"), lbl("", "note")
+        self._name, self._rule, self._now = (lbl("", role, wrap=True) for role in ("lead", "text", "note"))
         for label in (self._name, self._rule, self._now):
-            label.setWordWrap(True)
             self.body_layout.addWidget(label)
         self._ask = order.ask if order else None
         if self._ask:
             self.body_layout.addWidget(code(self._ask.command))
-        switches = QHBoxLayout()
-        switches.setSpacing(56)
+        switches = hbox(56)
         self.loud, self.pause = (self._switch(switches, *what) for what in (("Say it aloud", "loud"), ("Pause", "pause")))
         self.body_layout.addSpacing(6)
         self.body_layout.addLayout(switches)

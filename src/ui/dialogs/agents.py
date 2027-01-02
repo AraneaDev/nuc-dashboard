@@ -5,11 +5,11 @@ Which AI agents this machine has, and what the others miss.
 from collections.abc import Callable
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from ui.base import TouchDialog
 from ui.board.kit import Dot, lbl
-from ui.utils import clear_layout
+from ui.utils import clear_layout, hbox, vbox
 
 
 class AgentsDialog(TouchDialog):
@@ -19,11 +19,9 @@ class AgentsDialog(TouchDialog):
         super().__init__(parent, 980, title="AI agents", area="Assistant")
         self._look = look
         self.again = self.add_header_button("Look again", self.look_again)
-        about = lbl("They answer in the chat and help with the briefing. The dashboard keeps them to its own commands.", "note")
-        about.setWordWrap(True)
+        about = lbl("They answer in the chat and help with the briefing. The dashboard keeps them to its own commands.", "note", wrap=True)
         self.body_layout.addWidget(about)
-        self._rows = QVBoxLayout()
-        self._rows.setSpacing(14)
+        self._rows = vbox(14)
         self.body_layout.addLayout(self._rows)
         self.body_layout.addStretch()
         self.look_again()
@@ -39,18 +37,13 @@ class AgentsDialog(TouchDialog):
         clear_layout(self._rows)
         for one in found:
             row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(16)
+            h = hbox(16, row)
             dot = Dot(12)
             dot.set_tone('rise' if one.agent else 'dim')
             h.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
-            words = QVBoxLayout()
-            words.setSpacing(0)
+            words = vbox(0)
             words.addWidget(lbl(one.name, "title"))
-            how = lbl(one.words, "note")
-            how.setWordWrap(True)
-            words.addWidget(how)
+            words.addWidget(lbl(one.words, "note", wrap=True))
             h.addLayout(words, 1)
             self._rows.addWidget(row)
         self.refit()
