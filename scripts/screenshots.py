@@ -5,10 +5,12 @@ Make the pictures in docs/images/ again, from made-up figures: venv/bin/python s
 It draws off-screen on settings of its own, so nothing of this machine is in them. The phone app is photographed in Chrome while this
 script serves it, which needs `pip install playwright`; without it only the pictures of the screen are made.
 """
+import itertools
 import json
 import math
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -34,10 +36,12 @@ if LOOK:
 LOOKS = ({'colors': {'accent': "#ffb454"}}, {'colors': {'accent': "#5cc8ff", 'second': "#ff8ad1"}},
          {'background': "hills.jpg", 'colors': {'accent': "#ff9ecb", 'second': "#8fb8ff", 'glass': "#2a2038"}},
          {'colors': {'accent': "#e6e6e6", 'second': "#8a8a8a", 'glass': "#202224", 'ground': "#0b0c0d"}})
+# Out of the docs, so the picture shows what their lines give
+STYLES = dict(re.findall(r"^### (.+?)\n.*?```json\n(.+?)```", (ROOT / 'docs/customize/look.md').read_text(encoding='utf-8'), re.M | re.S))
 SHAPES = tuple({'corners': dict(zip(('top_left', 'top_right', 'bottom_right', 'bottom_left'), shapes.split(), strict=True))}
                for shapes in ("round round round round", "square cut square cut", "square square square square", "round cut round cut"))
 
-from PyQt6.QtCore import QObject, QPointF, Qt, pyqtSignal  # noqa: E402
+from PyQt6.QtCore import QObject, QPointF, QRectF, QSize, Qt, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
@@ -46,6 +50,7 @@ from device import Device  # noqa: E402
 from pairing import PairingManager  # noqa: E402
 from permissions import State  # noqa: E402
 from speaker import HERE  # noqa: E402
+from ui.board.draw import text_font, typeset  # noqa: E402
 
 DAY = 86400
 QUOTES = {'bitcoin': 81234, 'ethereum': 2890.4, 'solana': 142.6}
@@ -256,6 +261,7 @@ class Studio:
         window.reminders.add("Water the plants", tomorrow + 2 * DAY + 18 * 3600)
         window.desk.write("Milk\nBatteries for the doorbell\nBirthday card")
         photos = [dusk(seed) for seed in range(len(STORIES))]
+        window.photos.refresh()          # None yet, so the pictures of ours show
         window.news_page._pictures.get = lambda url: photos[int(url)] if url else None
         window.notices.add("Restarted grafana")
         self.config.set_nested('ui', 'welcomed', value=True)         # Only its picture opens the first start
@@ -289,26 +295,49 @@ class Studio:
         self.window.grab().toImage().save(str(self.out / f"{name}.webp"), quality=90)
 
     def looks(self):
-        """Home in other colours, and a sheet with other corners."""
+        """Home in other colours, a sheet with other corners, whole styles, and the backgrounds to choose from."""
         for name, page, looks in (('looks', 'home', LOOKS), ('corners', 'settings-display', SHAPES)):
             if self._wants(name) and not LOOK:
-                self._four(name, page, looks)
+                self._together(name, self._in_looks([(page, look) for look in looks]))
+        for name, told in STYLES.items():
+            if self._wants('styles') and not LOOK:
+                self._together(f"style-{name.lower().replace(' ', '-')}", self._in_looks([(page, json.loads(told)) for page in ('home', 'settings-display')]))
+        if self._wants('backgrounds') and not LOOK:
+            import look
+            from ui.board.backdrop import artwork
+            self._together('backgrounds', [artwork(look.Look(background=look.read_picture(name)), QSize(1280, 720)) for name in look.BACKGROUNDS],
+                           look.BACKGROUNDS, columns=3)
 
-    def _four(self, name: str, page: str, looks):
-        """One picture of a page in four looks. They are read at the start, so each is drawn by another run of this script."""
-        made = []
+    def _in_looks(self, wanted: list[tuple[str, dict]]) -> list[QImage]:
+        """Pages, each in a look. Looks are read at the start, so each is drawn by another run of this script, side by side."""
         with tempfile.TemporaryDirectory() as folder:
-            dusk(4).save(f"{folder}/hills.jpg", quality=92)
-            for look in looks:
-                subprocess.run([sys.executable, __file__, page], env={**os.environ, 'NUCDASH_LOOK': json.dumps(look), 'NUCDASH_PICTURES': folder},
-                               check=True, stdout=subprocess.DEVNULL)
-                made.append(QImage(f"{folder}/{page}.webp").scaledToWidth(790, Qt.TransformationMode.SmoothTransformation))
-        w, h, gap = made[0].width(), made[0].height(), 20
-        whole = QImage(2 * w + gap, 2 * h + gap, QImage.Format.Format_ARGB32)
-        whole.fill(0)
+            runs = []
+            for i, (page, look) in enumerate(wanted):
+                place = Path(folder) / str(i)
+                place.mkdir()
+                dusk(4).save(str(place / 'hills.jpg'), quality=92)
+                runs.append(subprocess.Popen([sys.executable, __file__, page], stdout=subprocess.DEVNULL,
+                                             env={**os.environ, 'NUCDASH_LOOK': json.dumps(look), 'NUCDASH_PICTURES': str(place)}))
+            ended = [run.wait() for run in runs]
+            if any(ended):
+                raise SystemExit("One of the looks couldn't be drawn.")
+            return [QImage(f"{folder}/{i}/{page}.webp") for i, (page, _) in enumerate(wanted)]
+
+    def _together(self, name: str, images: list[QImage], names=(), columns: int = 2):
+        """One picture of several, with a name under each. Its ground is dark when there are names, or they can't be read on every page."""
+        gap, foot = 20, 44 if names else 0
+        made = [image.scaledToWidth((1600 - gap * (columns - 1)) // columns, Qt.TransformationMode.SmoothTransformation) for image in images]
+        w, h, rows = made[0].width(), made[0].height() + foot, -(-len(made) // columns)
+        whole = QImage(columns * w + (columns - 1) * gap, rows * h + (rows - 1) * gap, QImage.Format.Format_ARGB32)
+        whole.fill(QColor("#050d0a") if names else 0)
         p = QPainter(whole)
-        for i, image in enumerate(made):
-            p.drawImage(i % 2 * (w + gap), i // 2 * (h + gap), image)
+        p.setFont(text_font(24))
+        for i, (image, words) in enumerate(itertools.zip_longest(made, names)):
+            at = QRectF(i % columns * (w + gap), i // columns * (h + gap), w, h)
+            p.drawImage(at.topLeft(), image)
+            if words:
+                p.setPen(QColor("#edf3f6"))
+                p.drawText(at.adjusted(8, h - foot, 0, 0), Qt.AlignmentFlag.AlignVCenter, typeset(words))
         p.end()
         whole.save(str(self.out / f"{name}.webp"), quality=90)
 

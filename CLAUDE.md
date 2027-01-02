@@ -203,6 +203,8 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
 of ours under the one it belongs to, also those that only the phone uses. So never write a colour of ours in another file: take it from `theme.py` (`rgba()` for a stylesheet), and put a new one in `FAMILY`
 (tests check both, also for `mobile.html`, where the server swaps them in `Look.page`). Names like `MINT` say what a colour is as the dashboard comes. What would be hard to read is refused, and small text is made lighter
 until it can be read. A picture lies in `~/.nuc-dashboard` itself, as a drive that is off would hold up the start; `backdrop.artwork` darkens a bright one. Phones get it at `/api/background`, so only paired ones.
+What comes with the dashboard is in `look.BACKGROUNDS`: pictures in `src/assets/backgrounds` (1920x1080, under 350 kB), and `PAINTED` ones, drawn by `board/scenes.py` in the chosen colours and corners. All but the usual one
+are darkened like somebody's own. The Photos widget shows the pictures until there are photos.
 
 Each corner can be cut, round or square (`look.CORNERS`), one set for all. `draw.cut_path` is the only place that knows the shape: draw anything with corners through it or `plate`, and a line along the top between `lit_part`.
 In `mobile.html` a shape is written as our usual `polygon(...)`, in the same order as the others; `Look.page` swaps what fits `SIGNATURE`. A stylesheet of Qt can only make corners round (`styles.board_theme`).
@@ -581,6 +583,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_report.py`: Made-up private words in every place a report looks at, broken files, the terminal without our packages, the sheet and the message
 - `test_permissions.py`, `test_permissions_sheet.py`: The file for sudo, the password, the sheet and the buttons that lead to it, and every sign on the keyboard
 - `test_look.py`: Somebody's own colours and background, on the screen, the phone and the command line
+- `test_backgrounds.py`: The backgrounds to choose from, painted ones, the Photos widget without photos, and the styles in the docs
 - `test_corners.py`: Corners of somebody's own, in the drawing, on the phone, in fields and in a backup
 - `test_small_points.py`: Small things that once went wrong or said too little, in orders, looking for causes and groups
 - `test_sandbox.py`, `test_approved.py`, `test_outputs.py`: The box (for real, skipped where there is none), what a yes is for, and running it

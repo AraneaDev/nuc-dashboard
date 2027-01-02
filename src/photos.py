@@ -32,7 +32,7 @@ class Photos:
         self.folder, self._clock = folder, clock
         self._lock = threading.Lock()
         self._found: dict[str, str] = {}
-        self._looked = None
+        self._looked, self._ready = None, False
 
     def _look(self) -> dict[str, str]:
         found, seen = {}, set()
@@ -52,6 +52,11 @@ class Photos:
         return found
 
     @property
+    def ready(self) -> bool:
+        """Whether the folder was looked at by now."""
+        return self._ready
+
+    @property
     def due(self) -> bool:
         """Time for another look at the folder."""
         return self._looked is None or self._clock() - self._looked >= EVERY
@@ -61,7 +66,7 @@ class Photos:
         self._looked = self._clock()
         found = self._look()
         with self._lock:
-            self._found = found
+            self._found, self._ready = found, True
 
     def all(self) -> dict[str, str]:
         """Id -> path."""
