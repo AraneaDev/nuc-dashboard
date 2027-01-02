@@ -78,8 +78,11 @@ class PhoneApp:
         self._guard()
         self._pairing_routes()
         self._file_routes()
-        self._dashboard_routes()
-        self._assistant_and_desk_routes()
+        self._looking_routes()
+        self._control_routes()
+        self._chat_routes()
+        self._desk_routes()
+        self._calendar_routes()
         self._hearing_routes()
         self._photo_routes()
         self._music_routes()
@@ -94,7 +97,32 @@ class PhoneApp:
             body = None
         return body if isinstance(body, dict) else {}
 
+    @staticmethod
+    def _fields(body: dict, needs: dict, longest: int, problem: str = "That is not right") -> dict:
+        """Only what is needed, when each is of its kind and the text isn't too long."""
+        if any(type(body.get(key)) is not kind for key, kind in needs.items()) or len(str(body.get('text', ""))) > longest:
+            raise HTTPException(422, problem)
+        return {key: body[key] for key in needs}
+
+    @staticmethod
+    async def _all_of(request: Request, most: int, problem: str) -> bytes:
+        """What is sent, unless it is larger than this."""
+        data = bytearray()
+        async for piece in request.stream():
+            data += piece
+            if len(data) > most:
+                raise HTTPException(413, problem)
+        return bytes(data)
+
+    def _device(self, request: Request) -> str | None:
+        """The paired phone this comes from."""
+        return self.bridge.pairing.who(request.cookies.get(COOKIE))
+
     def _guard(self):
+        @self.app.exception_handler(Refused)
+        async def refused(_request: Request, why: Refused):
+            return JSONResponse({"detail": str(why)}, status_code=422)
+
         @self.app.middleware("http")
         async def require_paired_phone(request: Request, call_next):
             # The page, icons and certificate are public; everything under /api/ is not
@@ -104,7 +132,7 @@ class PhoneApp:
             if path.startswith("/api/") and self._is_away(request):
                 if path in PUBLIC_API:
                     return JSONResponse({"detail": "Pair this phone at home, with WireGuard turned off."}, status_code=403)
-                device = self.bridge.pairing.who(request.cookies.get(COOKIE))
+                device = self._device(request)
                 if not self.bridge.away or not self.bridge.away.lets_in(request.client.host, device):
                     return JSONResponse({"detail": "This phone has no way in from outside"}, status_code=401)
                 if self.bridge.away.arrives(device):
@@ -117,7 +145,7 @@ class PhoneApp:
 
     def _needs_pin(self, request: Request):
         """Stop here when this phone is away and didn't give the PIN lately. The page then asks for it and tries again."""
-        if self._is_away(request) and not self.bridge.away.unlocked(self.bridge.pairing.who(request.cookies.get(COOKIE)) or ""):
+        if self._is_away(request) and not self.bridge.away.unlocked(self._device(request) or ""):
             has_pin = bool(self.bridge.pin and self.bridge.pin.is_set)
             raise HTTPException(403, {'pin': has_pin, 'text': "Away from home this needs the PIN." if has_pin
                                       else "Away from home this needs a PIN. Set one on the dashboard first."})
@@ -131,8 +159,7 @@ class PhoneApp:
                 return {"status": "ok"}         # At home nothing asks for it
             if type(pin) is not str or not re.fullmatch(r"[0-9]{4}", pin) or not self.bridge.pin:
                 raise HTTPException(422, "That is not a PIN")
-            device = self.bridge.pairing.who(request.cookies.get(COOKIE))
-            wrong = await run_in_threadpool(self.bridge.away.unlock, device, pin, self.bridge.pin)
+            wrong = await run_in_threadpool(self.bridge.away.unlock, self._device(request), pin, self.bridge.pin)
             if wrong:
                 raise HTTPException(422, wrong)
             return {"status": "ok"}
@@ -226,8 +253,7 @@ class PhoneApp:
                 quiet = 0.0
                 yield ": still here\n\n"
 
-    def _dashboard_routes(self):
-        """Looking, and what the pages can do."""
+    def _looking_routes(self):
         @self.app.get("/api/stats")
         async def get_stats():
             return self.bridge.get_data()
@@ -249,6 +275,14 @@ class PhoneApp:
             return StreamingResponse(self._live(request), media_type="text/event-stream",
                                      headers={'Cache-Control': "no-store", 'X-Accel-Buffering': "no"})
 
+        @self.app.get("/api/docker/logs/{container_id}", response_class=PlainTextResponse)
+        def container_logs(container_id: str):
+            if not self.bridge.container_logs:
+                raise HTTPException(503, "Container logs are not available")
+            return self.bridge.container_logs(container_id) or ""
+
+    def _control_routes(self):
+        """What a phone can do with the screen, the server and a TV."""
         @self.app.post("/api/screen/{action}")
         async def screen_action(action: str, request: Request):
             if action not in SCREEN_ACTIONS:
@@ -296,12 +330,6 @@ class PhoneApp:
             self.bridge.sig_container_action.emit(action, container_id)
             return {"status": "ok"}
 
-        @self.app.get("/api/docker/logs/{container_id}", response_class=PlainTextResponse)
-        def container_logs(container_id: str):
-            if not self.bridge.container_logs:
-                raise HTTPException(503, "Container logs are not available")
-            return self.bridge.container_logs(container_id) or ""
-
         @self.app.post("/api/remote/{device}/{action}")
         async def remote_control(device: str, action: str, value: str = ""):
             if action not in REMOTE_ACTIONS or (action == 'key' and value not in TV_KEYS) \
@@ -325,7 +353,7 @@ class PhoneApp:
             self.bridge.sig_system_action.emit(action)
             return {"status": "ok"}
 
-    def _assistant_and_desk_routes(self):
+    def _chat_routes(self):
         @self.app.get("/api/chat")
         async def get_chat():
             return self.bridge.chat
@@ -336,9 +364,7 @@ class PhoneApp:
             if needs is None:
                 raise HTTPException(404, "Unknown chat action")
             body = await self._body_of(request)
-            if any(type(body.get(key)) is not kind for key, kind in needs.items()) or len(str(body.get('text', ""))) > LONGEST_MESSAGE:
-                raise HTTPException(422, "That message is not right")
-            sent = {key: body[key] for key in needs}
+            sent = self._fields(body, needs, LONGEST_MESSAGE, "That message is not right")
             if action == 'answer' and sent['yes']:      # A yes to an agent can do the same things
                 self._needs_pin(request)
             if action == 'send' and body.get('about') in ['screen', *(key for key, _ in self.bridge.pages)]:
@@ -346,6 +372,8 @@ class PhoneApp:
             self.bridge.sig_chat.emit(action, sent)
             return {"status": "ok"}
 
+    def _desk_routes(self):
+        """The timer, the note, reminders, and what is shared to the screen."""
         @self.app.post("/api/desk/{action}")
         async def desk_action(action: str, request: Request):
             if action not in DESK_ACTIONS:
@@ -361,10 +389,7 @@ class PhoneApp:
             needs = REMINDER_ACTIONS.get(action)
             if needs is None:
                 raise HTTPException(404, "Unknown action")
-            body = await self._body_of(request)
-            if any(type(body.get(key)) is not kind for key, kind in needs.items()) or len(str(body.get('text', ""))) > LONGEST_TEXT:
-                raise HTTPException(422, "That is not right")
-            self.bridge.sig_reminder.emit(action, {key: body[key] for key in needs})
+            self.bridge.sig_reminder.emit(action, self._fields(await self._body_of(request), needs, LONGEST_TEXT))
             return {"status": "ok"}
 
         @self.app.post("/api/share")
@@ -383,25 +408,23 @@ class PhoneApp:
             self.bridge.sig_share.emit(sent)
             return {"status": "ok"}
 
+    def _calendar_routes(self):
         @self.app.post("/api/calendar/{action}")
         async def calendar_action(action: str, request: Request):
             body, book = await self._body_of(request), self.bridge.calendars
 
             def say(key: str) -> str:
                 return str(body.get(key) or "")
-            try:
-                if action == 'add':
-                    book.add(say('name'), say('url'), say('color'))
-                elif action == 'remove':
-                    book.remove(say('id'))
-                elif action == 'paint':
-                    book.paint(say('id'), say('color'))
-                elif action == 'agent' and say('agent') in [a['id'] for a in self.bridge.chat.get('agents') or []]:
-                    book.allow(say('agent'), body.get('on') is True)
-                else:
-                    raise HTTPException(404, "Unknown action")
-            except Refused as e:
-                raise HTTPException(422, str(e)) from None
+            if action == 'add':
+                book.add(say('name'), say('url'), say('color'))
+            elif action == 'remove':
+                book.remove(say('id'))
+            elif action == 'paint':
+                book.paint(say('id'), say('color'))
+            elif action == 'agent' and say('agent') in [a['id'] for a in self.bridge.chat.get('agents') or []]:
+                book.allow(say('agent'), body.get('on') is True)
+            else:
+                raise HTTPException(404, "Unknown action")
             return {"status": "ok"}
 
     def _music_routes(self):
@@ -457,15 +480,8 @@ class PhoneApp:
             """Speech, as 16,000 samples of 16 bits a second. It stays in memory and is gone after this."""
             if not self.bridge.hearing:
                 raise HTTPException(404, "The dashboard can't listen")
-            sound = bytearray()
-            async for piece in request.stream():
-                sound += piece
-                if len(sound) > LONGEST_SPEECH:
-                    raise HTTPException(413, "That was too long. Half a minute is the most.")
-            try:
-                text = await run_in_threadpool(self.bridge.hearing.write_down, bytes(sound))
-            except Refused as e:
-                raise HTTPException(422, str(e)) from None
+            sound = await self._all_of(request, LONGEST_SPEECH, "That was too long. Half a minute is the most.")
+            text = await run_in_threadpool(self.bridge.hearing.write_down, sound)
             if not any(c.isalnum() for c in text):
                 return {'heard': "", 'kind': 'nothing', 'text': "I heard nothing. Hold the button while you talk."}
             answer = Future()
@@ -500,23 +516,12 @@ class PhoneApp:
 
         @self.app.post("/api/photos")
         async def add_photo(request: Request):
-            data = bytearray()
-            async for piece in request.stream():
-                data += piece
-                if len(data) > LARGEST_PHOTO:
-                    raise HTTPException(413, "That photo is too large.")
-            try:
-                key = await run_in_threadpool(self.bridge.photos.add, bytes(data))
-            except Refused as e:
-                raise HTTPException(422, str(e)) from None
-            return {"status": "ok", "id": key}
+            data = await self._all_of(request, LARGEST_PHOTO, "That photo is too large.")
+            return {"status": "ok", "id": await run_in_threadpool(self.bridge.photos.add, data)}
 
         @self.app.post("/api/photos/{key}/remove")
         def remove_photo(key: str):
-            try:
-                self.bridge.photos.remove(key)
-            except Refused as e:
-                raise HTTPException(422, str(e)) from None
+            self.bridge.photos.remove(key)
             return {"status": "ok"}
 
     def run(self):
