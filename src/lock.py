@@ -23,6 +23,8 @@ TRIES = 5            # Wrong ones in a row before a pause
 PAUSE_S = 30
 ROUNDS = 200_000
 
+LOCKED = "The dashboard is locked. Unlock it on its screen."
+
 
 class PinStore:
     """Without a PIN everything is let through."""

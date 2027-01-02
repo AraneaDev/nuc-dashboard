@@ -1,4 +1,5 @@
 """The whole main window for tests, without anything that reaches outside: no threads, devices, ports or real files."""
+import json
 import time
 from datetime import datetime
 from pathlib import Path
@@ -139,6 +140,11 @@ def make_app(tmp_path):
     app.boot.hide()
     QApplication.processEvents()
     return app
+
+
+def run(app, *line):
+    """A command as it comes in; what isn't text goes as JSON."""
+    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
 
 
 def turned(app):

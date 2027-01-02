@@ -15,19 +15,12 @@ from pairing import PairingManager
 from phone_state import build_live, build_phone
 from refusal import Refused
 from screen_remote import SCREEN_ACTIONS, fits
-from tests.app import make_app, phone_page, snapshot
+from tests.app import phone_page, snapshot
 from tests.test_pairing import call
 from ui.dialogs import PairingDialog, ReminderDialog, RemindersDialog, SharedDialog
 from ui.layers import open_slabs
 
 TEMPLATES = Path(__file__).parent.parent / "src/ui/templates"
-
-
-@pytest.fixture
-def app(qapp, tmp_path):
-    window = make_app(tmp_path)
-    window.assistant.errands._agent = lambda: None
-    yield window
 
 
 @pytest.fixture

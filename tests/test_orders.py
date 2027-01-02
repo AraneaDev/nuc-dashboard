@@ -15,7 +15,7 @@ from approved import Ask, mark
 from orders import Orders, amount, asks, check, judge, reason, shown, wanted, words
 from readings import Value
 from refusal import Refused
-from tests.app import make_app, snapshot
+from tests.app import make_app, run, snapshot
 from ui.dialogs import BriefingDialog, MemoryDialog, RemarkDialog
 
 GB = 1e9
@@ -266,10 +266,6 @@ def now(app, later=60, **data):
     app.at[0] += later
     app.update_ui(snapshot(**{'no_commands': "", 'outputs': {}, **data}))
     QApplication.processEvents()
-
-
-def run(app, *line):
-    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
 
 
 def add(app, entry):

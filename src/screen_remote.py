@@ -12,6 +12,7 @@ from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QAbstractSpinBox, QLineEdit, QTextEdit
 
 import lines
+from lock import LOCKED
 from refusal import Refused
 from ui.board import CALENDAR, LOGS, MARKETS, NETWORK, NEWS, SYSTEM
 from ui.dialogs import PhotoDialog, SharedDialog
@@ -172,7 +173,7 @@ class ScreenRemote(QObject):
         elif action == 'dark':
             app.darken() if value else app.light()
         elif app.lock_screen.is_open:
-            raise Refused("The dashboard is locked. Unlock it on its screen.")
+            raise Refused(LOCKED)
         elif action in ('move', 'tap', 'wheel', 'type', 'enter'):
             if self._closed_off:
                 raise Refused("That one can only be used on the dashboard itself.")

@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import readings
+import sandbox
 from approved import Ask
 from files import kept, write_private
 from pagebook import time_text
@@ -137,7 +138,7 @@ def check(text: str, data: dict) -> dict:
     found, wrong = _order(entry, lambda r: readings.problem(r, data))
     problems += wrong
     if 'command' in entry and data.get('no_commands') != "":
-        problems.append(data.get('no_commands') or "Whether commands can run here isn't known yet. Try again in a moment.")
+        problems.append(data.get('no_commands') or sandbox.NOT_KNOWN)
     if problems:
         raise Refused("\n".join(problems))
     source = {'command': entry['command'], 'folders': list(found['ask'].folders), 'every': entry.get('every', "10m")} if found.get('ask') else {'read': entry['read']}

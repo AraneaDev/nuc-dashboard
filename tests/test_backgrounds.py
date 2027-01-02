@@ -18,16 +18,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = QSize(640, 360)
 
 
-@pytest.fixture
-def home(tmp_path):
-    """A way to put look.json in a folder of its own."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    put.folder = tmp_path
-    return put
-
-
 class TestChoosing:
     """By a name without an extension."""
 

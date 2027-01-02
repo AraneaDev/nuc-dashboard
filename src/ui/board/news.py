@@ -11,7 +11,7 @@ from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImageReader, QPainter, QP
 from PyQt6.QtNetwork import QNetworkRequest
 from PyQt6.QtWidgets import QLabel, QWidget
 
-from logic.news import TOPICS
+from logic.news import HEADERS, TOPICS
 from theme import FONT, LIGHT, MINT, SURFACE, TEXT, px
 from ui.utils import get_network_manager, hbox, vbox
 from wording import fmt_ago, stale_note
@@ -77,7 +77,7 @@ class Pictures:
             return None
         request = QNetworkRequest(QUrl(url))
         request.setTransferTimeout(10_000)
-        request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, "Mozilla/5.0 (X11; Linux x86_64) RSS reader")
+        request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, HEADERS['User-Agent'])
         reply = get_network_manager().get(request)
         self._busy[url] = reply
         reply.finished.connect(lambda: self._done(url, reply))

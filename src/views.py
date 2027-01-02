@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import readings
+import sandbox
 from approved import Ask, folder_problem
 from pagelist import WIDGETS
 from refusal import Refused, whole
@@ -171,7 +172,7 @@ class _Reader:
             return
         if 'command' in entry:
             self.found['ask'], wrong = read_ask(entry)
-            waits = "Whether commands can run here isn't known yet. Try again in a moment." if self._no_commands is None else self._no_commands
+            waits = sandbox.NOT_KNOWN if self._no_commands is None else self._no_commands
             self.problems += wrong or filter(None, [waits])
         else:
             self.problems += [f"“{k}” only goes with a “command”." for k in ('every', 'folders', 'unit') if k in entry and k in fields]

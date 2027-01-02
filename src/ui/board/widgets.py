@@ -15,7 +15,19 @@ from options import is_over
 from pagelist import BUILT_IN
 from theme import FONT, LIGHT, MINT, TEXT, VIOLET, px
 from ui.utils import hbox, vbox
-from wording import day_temps, degrees, fmt_ago, fmt_bytes, fmt_price, max_temp, since_start, stale_note, weather_icon, weather_text
+from wording import (
+    day_temps,
+    day_text,
+    degrees,
+    fmt_ago,
+    fmt_bytes,
+    fmt_price,
+    max_temp,
+    since_start,
+    stale_note,
+    weather_icon,
+    weather_text,
+)
 
 from .agenda import AgendaFace
 from .charts import Drawing, LineChart
@@ -96,7 +108,7 @@ class ClockPart(Part):
     def _update(self):
         now = datetime.now()
         self.clock.setText(now.strftime("%H:%M"))
-        self.date.setText(f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
+        self.date.setText(day_text(now))
 
     def behind(self):
         return 'page', 'home'

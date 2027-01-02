@@ -82,9 +82,7 @@ class Engine:
     def stop(self):
         """End it; the next text starts it again."""
         process, self._process = self._process, None
-        if process and process.poll() is None:
-            process.kill()
-            process.wait(5)
+        voices.end(process)
 
 
 def ask_server(one: voices.Chosen, text: str, path: str, post=requests.post):

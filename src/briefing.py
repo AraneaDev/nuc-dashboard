@@ -12,7 +12,7 @@ from context import fenced
 from lines import alert
 from ui.board.home import rain_outlook
 from ui.board.status import assess
-from wording import day_temps, degrees, updates_text, weather_icon, weather_text
+from wording import day_temps, day_text, degrees, updates_text, weather_icon, weather_text
 
 LATEST_HOUR = 12        # A first touch after this isn't the morning any more
 MOST_LINES = 6
@@ -41,7 +41,7 @@ def make(data: dict, reminders: list[dict], alerts: list[tuple[str, float]], now
     night, secret = _night([a for a in alerts if a[0] not in [r.text for r in orders]], now, private)
     findings = assess(data, thresholds)
     return {
-        'hello': greeting(here.hour), 'day': f"{here:%A} {here.day} {here:%B}",
+        'hello': greeting(here.hour), 'day': day_text(here),
         'agenda': agenda[:MOST_LINES], 'more': max(0, len(agenda) - MOST_LINES),
         'calendars': bool(calendar.get('calendars')),
         'weather': _weather(data.get('weather') or {}, here), 'night': night[-MOST_LINES + 2:],

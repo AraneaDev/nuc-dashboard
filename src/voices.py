@@ -67,6 +67,13 @@ class Chosen:
         return {**KOKORO, **{k: v[0] for k, v in PIPER.items()}}.get(self.voice, self.voice)
 
 
+def end(process: subprocess.Popen | None):
+    """Stop a program that waits for work, when it still runs."""
+    if process and process.poll() is None:
+        process.kill()
+        process.wait(5)
+
+
 def own_voices(folder: str) -> list[str]:
     """Piper voices someone put in the folder: a model with its settings beside it."""
     try:

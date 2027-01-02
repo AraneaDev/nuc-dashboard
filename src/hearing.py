@@ -175,9 +175,7 @@ class Hearing(QObject):
 
     def _stop(self):
         process, self._process = self._process, None
-        if process and process.poll() is None:
-            process.kill()
-            process.wait(5)
+        voices.end(process)
 
     def close(self):
         """The dashboard ends."""

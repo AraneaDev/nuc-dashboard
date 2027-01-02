@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from options import is_over
 from pagelist import BUILT_IN
-from wording import context_line, disk_tone, max_temp, real_disks
+from wording import ALL_FINE, context_line, disk_tone, max_temp, real_disks
 
 # The built-in pages by their number in the pager; PageBook knows the order people chose
 PAGES = [p.name for p in BUILT_IN]
@@ -73,7 +73,7 @@ def verdict(findings: list[Finding], data: dict) -> tuple[str, str | None, str]:
     under = f"{more} more thing{'s' if more > 1 else ''} to look at" if more > 0 else context_line(data)
     if remark and remark['why'] and remark['text'] == findings[0].text:
         under = remark['why']       # What an agent found out about it
-    return (findings[0].text, findings[0].tone, under) if findings else ("Everything is running normally", None, under)
+    return (findings[0].text, findings[0].tone, under) if findings else (ALL_FINE, None, under)
 
 
 def worst_tone(findings: list[Finding]) -> str:

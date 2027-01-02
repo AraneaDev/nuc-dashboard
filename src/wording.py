@@ -5,7 +5,12 @@ DataWorker snapshot says about disks and temperature. Nothing here needs a scree
 
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
+
+
+def day_text(day: date) -> str:
+    """Saturday 2 January."""
+    return f"{day:%A} {day.day} {day:%B}"
 
 
 def breakable(text: str) -> str:
@@ -69,6 +74,7 @@ def fmt_ago(ts) -> str:
 
 
 # Seconds after which a source is worth calling old: several missed refreshes
+ALL_FINE = "Everything is running normally"
 STALE_AFTER = {'weather': 2 * 3600, 'news': 3600, 'crypto': 1800, 'crypto_news': 3600, 'fx': 6 * 3600}
 
 

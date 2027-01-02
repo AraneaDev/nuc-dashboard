@@ -14,7 +14,7 @@ from pagebook import sheet_of
 from refusal import Refused, whole
 from views import asks
 from views import read as read_view
-from wording import breakable
+from wording import ALL_FINE, breakable
 
 from .assisting import Assisting
 from .changes import Changes
@@ -234,7 +234,7 @@ class Commands(Topic):
         system, page = state['system'], self._book.ids[state['kiosk_page']]
         findings = self._app.findings()
         data = {'findings': findings, 'page': page, 'paused': value_of(self._config, 'display.paused'), 'system': system}
-        lines = findings or ["Everything is running normally"]
+        lines = findings or [ALL_FINE]
         return "\n".join([*lines, f"On screen: {self._book.name(page)}" + (", paused" if data['paused'] else "")]), data
 
     def _checkup(self):

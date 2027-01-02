@@ -18,6 +18,8 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+REFUSED = "This system refuses its sandbox (bwrap). docs/help/permissions.md says how to allow it."
+NOT_KNOWN = "Whether commands can run here isn't known yet. Try again in a moment."
 LONGEST_S = 10
 MOST_OUTPUT = 64 * 1024
 MOST_ERROR = 2000
@@ -234,4 +236,4 @@ def missing() -> str:
         said = run("grep Seccomp: /proc/self/status")
     except (TooLong, NoBox):
         return "The sandbox didn't start."
-    return "" if said.text.split() == ['Seccomp:', '2'] else "This system refuses its sandbox (bwrap). docs/help/permissions.md says how to allow it."
+    return "" if said.text.split() == ['Seccomp:', '2'] else REFUSED

@@ -160,7 +160,7 @@ class Finder(QObject):
 
         found.looked_at = [title for title, _ in parts]
         question = causes.question(case, causes.file_of(case, parts), last, self._app.memory.for_agent())
-        if self._errands.agent is agent and not self._private(found.key) and self._errands.ask(question, answered):
+        if self._errands.agent is agent and not self.is_private(found.key) and self._errands.ask(question, answered):
             found.sent = question
         else:
             self._end(found)
@@ -177,8 +177,8 @@ class Finder(QObject):
             self.changed.emit(found.key)
         self._next()
 
-    def _private(self, key: str) -> bool:
-        """An order that no agent may know of any more: that can change while a look waits for its turn."""
+    def is_private(self, key: str) -> bool:
+        """About an order that no agent may know of. That can change while a look waits for its turn."""
         return any(f"order:{o.id}" == key and self._app.is_secret(o) for o in self._app.standing_orders())
 
     # -- along with what it is about ----------------------------------------------------------------

@@ -18,19 +18,12 @@ from memory import MOST, Memory
 from phone_state import build_state
 from refusal import Refused
 from remarks import Facts, Remark, filling_disk, full_in, growing_memory, little_room, loose_ends, weather_and_day
-from tests.app import make_app, snapshot
+from tests.app import snapshot
 from ui.board.status import assess
 from ui.layers import open_slabs
 
 DAY = 86400
 NOW = datetime(2026, 12, 29, 14, 0).timestamp()
-
-
-@pytest.fixture
-def app(qapp, tmp_path):
-    window = make_app(tmp_path)
-    window.assistant.errands._agent = lambda: None
-    yield window
 
 
 def event(start, title="Dentist", whole=False):

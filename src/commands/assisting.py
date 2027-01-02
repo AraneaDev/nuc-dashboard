@@ -121,10 +121,6 @@ class Assisting(Topic):
             lines.append(f"Quiet about: {', '.join(attention.muted)}")
         return "\n".join(lines), {'remarks': rows, 'muted': attention.muted}
 
-    def _private(self, key: str) -> bool:
-        """About an order that an agent may not know of."""
-        return any(f"order:{o.id}" == key and self._app.is_secret(o) for o in self._app.standing_orders())
-
     @staticmethod
     def _moment(words: tuple[str, ...]) -> tuple[tuple[str, ...], float | None]:
         """A time at the end, with maybe a day before it, taken off."""
@@ -146,7 +142,7 @@ class Assisting(Topic):
         return rest, at.timestamp()
 
     def _why(self):
-        found = [f for f in self._app.assistant.finder.found() if not self._private(f.key)]
+        found = [f for f in self._app.assistant.finder.found() if not self._app.assistant.finder.is_private(f.key)]
         rows = [{'about': f.key, 'at': f.at, 'busy': f.busy, 'cause': f.cause, 'sure': f.sure} for f in found]
         lines = [f"{f.key}{self._when(f)}: " + ("looking into it" if f.busy else f"{'likely' if f.sure else 'not clear'}: {f.cause}" if f.cause else "no cause found")
                  for f in found]
@@ -166,7 +162,7 @@ class Assisting(Topic):
 
     def _why_about(self, words: tuple[str, ...]) -> str:
         key = " ".join(words)
-        if self._private(key):
+        if self._app.assistant.finder.is_private(key):
             raise Refused("That order is private, so there is nothing to tell about it.")
         return key
 

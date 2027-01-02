@@ -15,16 +15,6 @@ from tests.app import phone_page
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-@pytest.fixture
-def home(tmp_path):
-    """A folder of its own, and a way to put look.json in it."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    put.folder = tmp_path
-    return put
-
-
 def picture(path, color="#203040"):
     """A small picture of one colour."""
     image = QImage(64, 36, QImage.Format.Format_RGB32)

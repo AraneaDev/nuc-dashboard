@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QFrame, QWidget
 from options import is_over
 from theme import TEXT, rgba
 from ui.utils import hbox, vbox
-from wording import day_temps, degrees, disk_tone, max_temp, real_disks, stale_note, weather_icon, weather_text, wind_text
+from wording import day_temps, day_text, degrees, disk_tone, max_temp, real_disks, stale_note, weather_icon, weather_text, wind_text
 
 from .kit import SIDE, BoardRow, ClockFace, Dot, Figure, HighLow, WeatherIcon, lbl, set_tone
 from .sorting import SortGrid
@@ -241,7 +241,7 @@ class HomePage(QWidget):
     def _update_clock(self):
         now = datetime.now()
         self.clock.setText(now.strftime("%H:%M"))
-        self.date.setText(f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
+        self.date.setText(day_text(now))
 
     def update_data(self, data: dict):
         """Newest figures on the page. data: a snapshot of the DataWorker."""

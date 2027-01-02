@@ -21,15 +21,6 @@ TIPS = {'top_left': QPointF(1, 1), 'top_right': QPointF(199, 1), 'bottom_right':
 
 
 @pytest.fixture
-def home(tmp_path):
-    """A way to put look.json in a folder of its own."""
-    def put(**what):
-        (tmp_path / 'look.json').write_text(json.dumps(what))
-        return look.read(str(tmp_path / 'look.json'))
-    return put
-
-
-@pytest.fixture
 def wear(monkeypatch):
     """Draws with these corners from here on."""
     def put(size=1.0, **corners):

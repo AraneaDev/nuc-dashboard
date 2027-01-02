@@ -5,6 +5,7 @@ The pages and the groups in the bar: their order, time and names, and the pages 
 
 from PyQt6.QtCore import QTimer
 
+from lock import LOCKED
 from options import switch
 from pagebook import parse_time, sheet_of, time_text
 from pagelist import LAYOUTS, SERVER, SHEETS, WIDGETS
@@ -56,7 +57,7 @@ class Pages(Topic):
     def _page_open(self, page):
         if sheet := sheet_of(page):
             if self._app.lock_screen.is_open:
-                raise Refused("The dashboard is locked. Unlock it on its screen.")
+                raise Refused(LOCKED)
             self._app.light()
             QTimer.singleShot(0, lambda: self._app.show_page(sheet))       # It returns only when the sheet closes
             return f"{SHEETS[sheet]} is on the screen", None

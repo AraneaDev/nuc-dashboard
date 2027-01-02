@@ -12,7 +12,7 @@ from context import fenced
 from orders import Orders
 from pagebook import PageBook
 from refusal import Refused
-from tests.app import make_app, snapshot
+from tests.app import make_app, run, snapshot
 from ui.board.nav import NavRail
 from ui.dialogs import BriefingDialog, OrdersDialog, RemarkDialog
 
@@ -32,10 +32,6 @@ def app(qapp, tmp_path, monkeypatch):
     window.attention.expect_facts()
     window.update_ui(snapshot())
     return window
-
-
-def run(app, *line):
-    return app.commands.run([w if isinstance(w, str) else json.dumps(w) for w in line])
 
 
 def keep(app, entries):

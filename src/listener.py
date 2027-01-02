@@ -7,9 +7,11 @@ import logging
 
 import lines
 from briefing import weather_now
+from lock import LOCKED
 from refusal import Refused
 from speaker import HERE
 from spoken import Around, understand
+from wording import ALL_FINE
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +54,7 @@ class Listener:
         if what == 'weather':
             return weather_now(app.last_data or {}) or "There is no forecast now"
         if what in ON_SCREEN and app.lock_screen.is_open:
-            raise Refused("The dashboard is locked. Unlock it on its screen.")
+            raise Refused(LOCKED)
         if app.commands.needs_yes(order):
             return ""
         result = app.commands.run(order)
@@ -61,7 +63,7 @@ class Listener:
             return ""
         if what == 'status':
             app.voice.answer(lines.TROUBLE if app.findings() else lines.ALL_WELL)
-            return ". ".join(app.findings()) or "Everything is running normally"
+            return ". ".join(app.findings()) or ALL_FINE
         if what in ANSWERS:
             starts = what == 'timer' and order[1][0].isdigit()
             app.voice.answer(lines.TIMER_SET if starts else ANSWERS[what])

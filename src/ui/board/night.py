@@ -12,8 +12,9 @@ from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnim
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PyQt6.QtWidgets import QWidget
 
-from theme import FAULT, FONT, MINT, TEXT, WARN
+from theme import FAULT, MINT, TEXT, WARN
 
+from .controls import type_of
 from .draw import alpha
 from .signs import paint_sign
 
@@ -99,16 +100,9 @@ class NightScreen(QWidget):
         lit = float(self._light.currentValue() or 0) if self.lit else 0.0
         return alpha(INK[tone], base + (0.95 - base) * lit * (0.25 if tone is None else 1))
 
-    @staticmethod
-    def _font(size: int, weight=QFont.Weight.Medium) -> QFont:
-        font = QFont(FONT)
-        font.setPixelSize(size)
-        font.setWeight(weight)
-        return font
-
     def _line(self, p, y: float, text: str, size: int, ink: QColor, weight=QFont.Weight.Medium, sign: str = "") -> float:
         """One centred line, with a dot or a sign in front of it. Gives back where the next one begins."""
-        font = self._font(size, weight)
+        font = type_of(size, weight)
         p.setFont(font)
         lead = size * 1.25 if sign else 0
         text = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(WIDE - lead))
@@ -129,10 +123,10 @@ class NightScreen(QWidget):
         x = (self.width() - cell * len(self.news.figures)) / 2
         for value, tone, name in self.news.figures:
             middle = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-            p.setFont(self._font(32, QFont.Weight.DemiBold))
+            p.setFont(type_of(32))
             p.setPen(self._ink(tone, 0.24))
             p.drawText(QRectF(x, y, cell, 42), middle, value)
-            p.setFont(self._font(20))
+            p.setFont(type_of(20, QFont.Weight.Medium))
             p.setPen(self._ink(None, 0.18))
             p.drawText(QRectF(x, y + 42, cell, 28), middle, name)
             x += cell
@@ -149,7 +143,7 @@ class NightScreen(QWidget):
         up = max(10, min(80, (self.height() - high) / 2 - 24))
         p.translate((minute * 37) % 240 - 120, ((minute * 23) % 160 - 80) * up / 80)
         y = (self.height() - high) / 2
-        p.setFont(self._font(120, QFont.Weight.DemiBold))
+        p.setFont(type_of(120))
         p.setPen(self._ink('live', 0.20) if self.lit and news.reminders and not news.tone else alpha(MINT, 0.20))
         p.drawText(QRectF(0, y, self.width(), 130), Qt.AlignmentFlag.AlignCenter, now.strftime("%H:%M"))
         y += 150

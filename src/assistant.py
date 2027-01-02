@@ -31,6 +31,7 @@ from ui.board.status import SERVICE_NAMES, assess, verdict
 from ui.dialogs import BriefingDialog, LaterDialog, MemoryDialog, OrderDialog, OrdersDialog, RemarkDialog, RemindersDialog
 from ui.layers import open_slabs
 from ui.reminder import ReminderCard
+from wording import ALL_FINE
 
 logger = logging.getLogger(__name__)
 
@@ -256,7 +257,7 @@ class Assistant(QObject):
             if str(remark.get('key')).startswith('order:'):
                 text, under = HIDDEN, ""
             elif remark.get('private'):
-                text, under = "Everything is running normally", ""
+                text, under = ALL_FINE, ""
             elif (data.get('remark') or {}).get('cause'):       # It can name folders and programs
                 text, tone, under = verdict(findings, {**data, 'remark': {**data['remark'], 'why': data['remark']['plain']}})
         else:

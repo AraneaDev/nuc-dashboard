@@ -351,24 +351,33 @@ class Library(QObject):
 
     def queue(self, place, song: int = 0, shuffle: bool = False) -> tuple[list[int], int]:
         """What plays, and where it begins: everything at a place, or from this song in it."""
-        kind, *names = place or ("",)
-        if song and kind not in ('album', 'shelf'):     # Among everything found, the rest of its own album is meant
-            chosen = self.song(song)
-            if not chosen:
-                return [], 0
-            shelf = next((name for name, root in self.shelves if name in self.flat and chosen.path.startswith(root + "/")), None)
-            return self.queue(('shelf', shelf) if shelf else ('album', chosen.band, chosen.album), song)
-        if kind == 'search' and len(names) == 1:
-            ids = self.match(names[0])[1]
-        elif kind == 'album' and len(names) == 2 or kind == 'artist' and len(names) == 1:
-            ids = [s.id for s in self.songs_of(*names)]
-        elif kind == 'shelf' and len(names) == 1:
-            ids = [s.id for s in self.songs_on(names[0])]
-        else:
-            ids = self.all_ids()
         if song:
+            place = self._around(place, song)
+            ids = self._ids_at(place) if place else []
             return ids, ids.index(song) if song in ids else 0
+        ids = self._ids_at(place)
         return random.sample(ids, len(ids)) if shuffle else ids, 0
+
+    def _around(self, place, number: int) -> tuple | None:
+        """Where a song plays on: the album or folder it was chosen in, else the one it stands in. None when it is gone."""
+        if place and place[0] in ('album', 'shelf'):
+            return place
+        song = self.song(number)
+        if not song:
+            return None
+        shelf = next((name for name, root in self.shelves if name in self.flat and song.path.startswith(root + "/")), None)
+        return ('shelf', shelf) if shelf else ('album', song.band, song.album)
+
+    def _ids_at(self, place) -> list[int]:
+        """The songs at a place, or all of them when it is no place for songs."""
+        kind, *names = place or ("",)
+        if kind == 'search' and len(names) == 1:
+            return self.match(names[0])[1]
+        if kind == 'album' and len(names) == 2 or kind == 'artist' and len(names) == 1:
+            return [s.id for s in self.songs_of(*names)]
+        if kind == 'shelf' and len(names) == 1:
+            return [s.id for s in self.songs_on(names[0])]
+        return self.all_ids()
 
     def search(self, words: str) -> dict:
         """bands, albums and songs with all of these words in them."""
