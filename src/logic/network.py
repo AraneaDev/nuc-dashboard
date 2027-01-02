@@ -6,8 +6,11 @@ import ipaddress
 import logging
 import socket
 import subprocess
+import sys
+import time
 from collections import Counter
-from typing import Any
+from functools import lru_cache
+from typing import Any, NamedTuple
 
 import psutil
 import requests
@@ -25,6 +28,10 @@ ON_DEMAND = {'ssh': 'ssh.socket'}
 
 STATES = ('ESTABLISHED', 'TIME_WAIT', 'CLOSE_WAIT', 'LISTEN', 'SYN_SENT', 'SYN_RECV', 'FIN_WAIT1', 'FIN_WAIT2', 'LAST_ACK',
           'CLOSING', 'NONE')
+CODES = {'01': 'ESTABLISHED', '02': 'SYN_SENT', '03': 'SYN_RECV', '04': 'FIN_WAIT1', '05': 'FIN_WAIT2', '06': 'TIME_WAIT', '07': 'CLOSE',
+         '08': 'CLOSE_WAIT', '09': 'LAST_ACK', '0A': 'LISTEN', '0B': 'CLOSING'}       # As the kernel writes them
+SOCKETS = '/proc/net'
+PROGRAMS_S = 600       # How long the programs behind the listening ports count
 PORTS = {
     21: 'ftp', 22: 'ssh', 25: 'smtp', 53: 'dns', 80: 'http', 110: 'pop3', 139: 'samba', 143: 'imap', 443: 'https', 445: 'samba',
     631: 'printing', 953: 'dns control', 993: 'imaps', 995: 'pop3s',
@@ -33,6 +40,55 @@ PORTS = {
 }
 COUNTERS = ('bytes_sent', 'bytes_recv', 'packets_sent', 'packets_recv', 'errin', 'errout', 'dropin', 'dropout')
 FAMILIES = {'AF_INET': 'ipv4', 'AF_INET6': 'ipv6'}
+
+
+class End(NamedTuple):
+    """One side of a connection."""
+
+    ip: str
+    port: int
+
+
+class Connection(NamedTuple):
+    """The part of psutil's that is used here."""
+
+    status: str
+    laddr: End
+    raddr: End | None
+    inode: str
+
+
+@lru_cache(maxsize=1024)
+def _end(words: str) -> End:
+    """0100007F:0016 is 127.0.0.1, port 22: the address in words of four bytes, each the way this machine keeps them."""
+    address, port = words.split(":")
+    raw = bytes.fromhex(address)
+    if sys.byteorder == 'little':
+        raw = b"".join(raw[i:i + 4][::-1] for i in range(0, len(raw), 4))
+    return End(socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw), int(port, 16))
+
+
+def _sockets() -> list[Connection]:
+    """All connections, from the kernel's own lists. Those don't say which program has them. A program with many workers may
+    open the same port for each of them: that counts once."""
+    found = []
+    for name in ('tcp', 'tcp6', 'udp', 'udp6'):
+        try:
+            with open(f"{SOCKETS}/{name}") as f:
+                lines = f.readlines()[1:]
+        except FileNotFoundError:
+            if name.endswith('6'):      # A machine without IPv6
+                continue
+            raise
+        seen = set()
+        for line in lines:
+            facts = line.split()
+            if (same := tuple(facts[1:4])) in seen:
+                continue
+            seen.add(same)
+            there = _end(facts[2])
+            found.append(Connection(CODES.get(facts[3], 'NONE') if name.startswith('tcp') else 'NONE', _end(facts[1]), there if there.port else None, facts[9]))
+    return found
 
 
 def _range(address: str) -> str:
@@ -66,9 +122,22 @@ def _output(command: list[str], timeout: float = 5) -> str:
 class NetworkMonitor:
     """What can't be read gives an empty answer, never an exception."""
 
+    def __init__(self):
+        self._ports: list[dict[str, Any]] = []      # With their programs, and for which sockets and when
+        self._ports_of, self._ports_at = None, 0.0
+
     # -- connections and cards ---------------------------------------------------------
     def get_connections(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        """The listening ports and the connection stats, from one look: it goes past every file every program has open."""
+        """The listening ports and the connection stats. Which program listens takes a look at every file every program has open,
+        so that is only done when a port came or went, and now and then."""
+        try:
+            sockets, now = _sockets(), time.monotonic()
+            listening = {(s.laddr, s.inode) for s in sockets if s.status == 'LISTEN'}
+            if listening != self._ports_of or now - self._ports_at > PROGRAMS_S:
+                self._ports, self._ports_of, self._ports_at = self.get_listening_ports(), listening, now
+            return self._ports, self.get_connection_stats(sockets)
+        except (OSError, ValueError, IndexError) as e:
+            logger.debug(f"Could not read the kernel's lists: {e}")
         try:
             found = psutil.net_connections(kind='inet')
         except Exception:       # Each says so in its own way

@@ -515,3 +515,50 @@ class TestLessWork:
         assert again(sent[0], 86400) == ["Doctor"] and len(read) == 3        # Another day shows other weeks
         sent[0] = "not a calendar"
         assert again("not a calendar") == ["Doctor"] and monitor.snapshot()['calendars'][0]['why']
+
+    def test_every_open_file_is_only_gone_through_for_new_ports(self, tmp_path, monkeypatch):
+        """Which program listens takes a look at every file every program has open; the rest stands in four short lists."""
+        from types import SimpleNamespace
+
+        from logic import network
+        head, asked = "  sl  local_address rem_address   st ...\n", []
+        line = "   0: {} {} {} 00000000:00000000 00:00000000 00000000  1000        0 {} 1 0000000000000000\n"
+        listening = line.format("00000000:0016", "00000000:0000", "0A", 11)
+        again = line.format("00000000:0016", "00000000:0000", "0A", 21)       # A program with a worker per core opens its port for each
+        talking = line.format("0A01A8C0:0016", "0B01A8C0:C000", "01", 12)
+        mapped = line.format("0000000000000000FFFF00000A01A8C0:01BB", "0000000000000000FFFF00000C01A8C0:C001", "01", 13)
+        for name, text in {'tcp': listening + again + talking, 'tcp6': mapped, 'udp': line.format("00000000:0035", "00000000:0000", "07", 14), 'udp6': ""}.items():
+            (tmp_path / name).write_text(head + text)
+        monkeypatch.setattr(network, 'SOCKETS', str(tmp_path))
+        monkeypatch.setattr(network.psutil, 'net_connections', lambda kind: asked.append(1) or [
+            SimpleNamespace(status='LISTEN', laddr=SimpleNamespace(ip="0.0.0.0", port=22), raddr=(), pid=None)])
+        monitor = network.NetworkMonitor()
+        ports, stats = monitor.get_connections()
+        assert [p['port'] for p in ports] == [22] and len(asked) == 1
+        assert (stats['ESTABLISHED'], stats['LISTEN'], stats['NONE'], stats['total']) == (2, 1, 1, 4)
+        assert stats['top_remotes'] == [("192.168.1.x", 2)]
+        (tmp_path / 'tcp').write_text(head + listening)
+        assert monitor.get_connections()[1]['ESTABLISHED'] == 1 and len(asked) == 1
+        (tmp_path / 'tcp').write_text(head + listening + line.format("00000000:0050", "00000000:0000", "0A", 15))
+        monitor.get_connections()
+        assert len(asked) == 2
+        (tmp_path / 'tcp').unlink()         # Then as it was done before
+        assert monitor.get_connections()[1]['LISTEN'] == 1 and len(asked) == 3
+
+    def test_finding_open_sheets_asks_nothing_of_other_widgets(self, qtbot, monkeypatch):
+        """A phone is told seven times a second what shows."""
+        from PyQt6.QtWidgets import QWidget
+
+        from ui import layers
+        host, asked = QWidget(), []
+        qtbot.addWidget(host)
+
+        class Curious(QWidget):
+            def __getattr__(self, name):
+                asked.append(name)
+                raise AttributeError(name)
+        Curious(host)
+        slab = layers.Slab(host, QWidget(), layers.SCREEN)
+        assert layers.open_slabs(host) == []
+        slab.is_open = True
+        assert layers.open_slabs(host) == [slab] and 'is_slab' not in asked
