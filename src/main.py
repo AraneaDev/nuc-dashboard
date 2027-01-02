@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 
 import agents
 import lines
+import look
 import permissions
 import report
 from agents import installed as installed_agents
@@ -69,7 +70,7 @@ from reminders import Reminders
 from rotation import Rotation
 from services import DataWorker
 from styles import board_theme
-from theme import FONT, set_text_size
+from theme import FONT, LOOK, set_text_size
 from tvremote import TvRemote
 from ui.alerts import AlertOverlay, Notices
 from ui.board import (
@@ -93,6 +94,7 @@ from ui.board import (
     assess,
     worst_tone,
 )
+from ui.board.backdrop import UNREADABLE
 from ui.board.kit import tabular
 from ui.board.night import NightScreen
 from ui.board.view import ViewPage
@@ -696,6 +698,14 @@ class DashboardApp(QMainWindow):
                 then(text)
             self._load(lambda: report.make(screen, checks), came, lambda _error: then(None))
         ReportDialog(load, report.save, bool(self.bridge.pairing.devices()), self).exec()
+
+    def _tell_look(self):
+        """Something in look.json couldn't be used: say so at every start, as it was changed by hand."""
+        wrong = [*LOOK.wrong, *UNREADABLE]
+        for line in wrong:
+            logger.warning(f"Not used from look.json: {line}")
+        if wrong:
+            self.tell(f"Look: {wrong[0]}" + (" More with “nucdash look”." if len(wrong) > 1 else ""))
 
     def _tell_wrong(self):
         """A mistake behind a button: say so once an hour at most, as the same one may come back every second."""
@@ -1379,6 +1389,7 @@ class DashboardApp(QMainWindow):
             self._look_at_rights()
             self.backups.start()
             QTimer.singleShot(600, self._welcome)
+            self._tell_look()
             self._cold = list(self.stack.order)
             self.warm_timer.start(1500)
 
@@ -1532,6 +1543,12 @@ def scale_for(width: int, height: int) -> float:
     return round(min(width / SCREEN[0], height / SCREEN[1]), 3)
 
 
+def start_over():
+    """The same program from the beginning, for what is only read when it starts."""
+    logging.shutdown()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
 def fit_screen():
     """
     On a screen of another size Qt draws everything larger or smaller. It only takes that from its surroundings when it
@@ -1542,9 +1559,8 @@ def fit_screen():
     scale = scale_for(size.width(), size.height())
     if abs(scale - 1) > 0.01 and 'QT_SCALE_FACTOR' not in os.environ:
         logger.info(f"The screen is {size.width()} by {size.height()}: drawing at {scale}")
-        logging.shutdown()
         os.environ['QT_SCALE_FACTOR'] = str(scale)
-        os.execv(sys.executable, [sys.executable, *sys.argv])
+        start_over()
 
 
 def options(words=None) -> argparse.Namespace:
@@ -1580,7 +1596,8 @@ def main():
     chosen = options()
     start_logging()
     sys.excepthook, threading.excepthook = stay_up, stay_up_aside
-    bring_back()
+    if bring_back() and look.read() != LOOK:       # The colours were read before the backup put them back
+        start_over()
     bring_along()
     app = QApplication(sys.argv[:1])
     if not chosen.window:

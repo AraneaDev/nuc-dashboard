@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from theme import FAINT, FONT, MINT, MUTED, TEXT, TOUCH
+from theme import FAINT, FONT, LOOK, MINT, MUTED, TEXT, TOUCH, rgba
 
 # Not all of these are used here: some are only passed on
 from .charts import Drawing, LineChart, Meter, Sparkline  # noqa: F401
@@ -262,7 +262,7 @@ class Rule(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedHeight(1)
-        self.setStyleSheet("background: rgba(237, 243, 246, 0.14); border: none;")
+        self.setStyleSheet(f"background: {rgba(TEXT, 0.14)}; border: none;")
 
 
 class Figure(BoardRow):
@@ -411,7 +411,8 @@ class WeatherIcon(QWidget):
         if not self._name:
             return
         if self._name not in self._cache:
-            self._cache[self._name] = QSvgRenderer(os.path.join(ICON_DIR, f"{self._name}.svg"))
+            with open(os.path.join(ICON_DIR, f"{self._name}.svg"), encoding='utf-8') as f:
+                self._cache[self._name] = QSvgRenderer(LOOK.paint(f.read()).encode())
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._cache[self._name].render(p, QRectF(self.rect()))

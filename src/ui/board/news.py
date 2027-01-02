@@ -49,14 +49,17 @@ def fit_lines(font: QFont, text: str, width: float, lines: int) -> list[str]:
 
 
 class Pictures:
-    """Downloads story pictures, scaled down to the screen, and keeps the last ones."""
+    """Downloads story pictures, scaled down to the screen, and keeps the last ones. Only what was shown lately stays unpacked: that takes
+    thirty times the room."""
 
     LIMIT = 30
+    OPEN_BYTES = 28_000_000      # Unpacked. Six photos that fill the screen, or hundreds of logos
 
     def __init__(self, arrived):
         """arrived is called after every download, also one that failed."""
         self._arrived = arrived
-        self._have: dict[str, QPixmap] = {}
+        self._have: dict[str, QByteArray] = {}      # As they came
+        self._open: dict[str, QPixmap] = {}         # The last ones asked for, the newest at the end
         self._missed: dict[str, float] = {}     # When a download failed, by time.monotonic()
         self._busy: dict[str, object] = {}
 
@@ -65,7 +68,9 @@ class Pictures:
         if not url or url in self._busy:
             return None
         if url in self._have:
-            return self._have[url]
+            photo = self._open.pop(url, None) or self.decode(self._have[url])
+            self._keep_open(url, photo)
+            return photo
         if url in self._missed and time.monotonic() - self._missed[url] < TRY_AGAIN_S:
             return None
         request = QNetworkRequest(QUrl(url))
@@ -76,14 +81,23 @@ class Pictures:
         reply.finished.connect(lambda: self._done(url, reply))
         return None
 
+    def _keep_open(self, url: str, photo: QPixmap):
+        self._open[url] = photo
+        while len(self._open) > 1 and sum(p.width() * p.height() * 4 for p in self._open.values()) > self.OPEN_BYTES:
+            self._open.pop(next(iter(self._open)))
+
     def _done(self, url, reply):
         self._busy.pop(url, None)
-        photo = self.decode(reply.readAll())
+        data = reply.readAll()
+        photo = self.decode(data)
         self._missed.pop(url, None)
-        kept, value = (self._missed, time.monotonic()) if photo is None else (self._have, photo)
+        kept, value = (self._missed, time.monotonic()) if photo is None else (self._have, data)
         kept[url] = value
+        if photo is not None:
+            self._keep_open(url, photo)
         while len(kept) > self.LIMIT:
-            kept.pop(next(iter(kept)))
+            self._open.pop(gone := next(iter(kept)), None)
+            kept.pop(gone)
         reply.deleteLater()
         self._arrived()
 

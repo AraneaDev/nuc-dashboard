@@ -10,7 +10,7 @@ from PyQt6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QPainter
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QTextEdit, QWidget
 
-from theme import BG_DEEP, FONT, MINT, TEXT
+from theme import BG_DEEP, FONT, INK, MINT, TEXT
 from ui.board.draw import alpha, edge_gradient, plate
 from ui.layers import KEYS, open_slabs, restack
 
@@ -208,6 +208,6 @@ class Keyboard(QWidget):
             font.setPixelSize(24 if named and len(NAMES[key]) > 1 else 30)
             font.setWeight(QFont.Weight.DemiBold if named else QFont.Weight.Medium)
             p.setFont(font)
-            p.setPen(QColor("#06120e") if lit else QColor(TEXT))
+            p.setPen(QColor(INK) if lit else QColor(TEXT))
             text = NAMES[key] if named else key.upper() if self._shift else key
             p.drawText(area, Qt.AlignmentFlag.AlignCenter, text)

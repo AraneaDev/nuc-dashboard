@@ -1,0 +1,281 @@
+"""Somebody's own background and colours: reading the file, what follows from a few colours, and where it all shows."""
+import json
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+from PyQt6.QtCore import QSize
+from PyQt6.QtGui import QColor, QImage
+
+import look
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@pytest.fixture
+def home(tmp_path):
+    """A folder of its own, and a way to put look.json in it."""
+    def put(**what):
+        (tmp_path / 'look.json').write_text(json.dumps(what))
+        return look.read(str(tmp_path / 'look.json'))
+    put.folder = tmp_path
+    return put
+
+
+def picture(path, color="#203040"):
+    """A small picture of one colour."""
+    image = QImage(64, 36, QImage.Format.Format_RGB32)
+    image.fill(QColor(color))
+    assert image.save(str(path))
+
+
+class TestReading:
+    """What stands in the file counts, and a mistake in it never costs more than itself."""
+
+    def test_without_a_file_everything_is_as_it_was(self, tmp_path):
+        found = look.read(str(tmp_path / 'look.json'))
+        assert found.usual and not found.wrong and not found.background
+        assert all(found.of(color) == color for colors in look.FAMILY.values() for color in colors)
+
+    def test_a_colour_counts(self, home):
+        found = home(colors={'accent': "#FFB000"})
+        assert found.of("#3bff9e") == "#ffb000" and not found.usual and not found.wrong
+
+    def test_short_colours_too(self, home):
+        assert home(colors={'accent': "#fb0"}).of("#3bff9e") == "#ffbb00"
+
+    def test_the_glass_takes_the_hue_of_the_accent(self, home):
+        glass = QColor(home(colors={'accent': "#ffb000"}).of("#122f25"))
+        assert abs(glass.hslHue() - 41) < 12 and glass.lightness() == pytest.approx(QColor("#122f25").lightness(), abs=3)
+
+    def test_violet_and_warnings_stay_what_they_are(self, home):
+        found = home(colors={'accent': "#ffb000"})
+        assert [found.of(c) for c in ("#7a5cff", "#ffbd2e", "#ff5f56", "#edf3f6")] == ["#7a5cff", "#ffbd2e", "#ff5f56", "#edf3f6"]
+
+    def test_what_someone_chose_goes_before_what_follows(self, home):
+        found = home(colors={'accent': "#ffb000", 'glass': "#101c30"})
+        assert found.of("#122f25") == "#101c30" and QColor(found.of("#06120e")).hslHue() == pytest.approx(QColor("#101c30").hslHue(), abs=12)
+
+    @pytest.mark.parametrize('colors, about', [
+        ({'accent': "orange"}, "accent"), ({'accent': 7}, "accent"), ({'acent': "#ffb000"}, "acent"),
+        ({'glass': "#dddddd"}, "glass"), ({'ground': "#ffffff"}, "ground"), ({'text': "#333333"}, "text"), ({'accent': "#102010"}, "accent")])
+    def test_a_colour_that_cant_be_used_is_named_and_left_out(self, home, colors, about):
+        found = home(colors={**colors, 'second': "#4488ff"})
+        assert len(found.wrong) == 1 and about in found.wrong[0]
+        assert found.of("#3bff9e") == "#3bff9e" and found.of("#7a5cff") == "#4488ff"
+
+    @pytest.mark.parametrize('text', ["", "{", "[]", "7", '{"colors": []}', '{"colors": null, "background": 3}', '{"dim": "much"}', '{"dim": true}', '{"dim": 1e999}'])
+    def test_a_broken_file_gives_the_usual_look_and_says_so(self, tmp_path, text):
+        (tmp_path / 'look.json').write_text(text)
+        found = look.read(str(tmp_path / 'look.json'))
+        assert found.wrong and found.of("#3bff9e") == "#3bff9e" and not found.background and found.dim == 0
+
+    def test_a_file_that_isnt_text(self, tmp_path):
+        (tmp_path / 'look.json').write_bytes(b"\xff\xfe\x00\x80")
+        assert look.read(str(tmp_path / 'look.json')).wrong
+
+    @pytest.mark.parametrize('accent', ["#ffb000", "#ff3b6b", "#3b9eff", "#ffffff", "#c0c0c0", "#b36bff"])
+    def test_small_text_stays_readable_whatever_is_chosen(self, home, accent):
+        found = home(colors={'accent': accent, 'glass': "#20242f"})
+        assert not found.wrong
+        for small in ("#c7d0db", "#9aa8b0", "#849a90", "#b3a1ff", "#ff8a80"):
+            assert look.contrast(found.of(small), found.of("#122f25")) >= 4, (accent, small)
+        assert look.contrast(found.ink, found.of("#3bff9e")) >= 4.5
+
+
+class TestPicture:
+    """A picture comes out of the dashboard's own folder."""
+
+    def test_it_is_found(self, home):
+        picture(home.folder / 'hills.png')
+        found = home(background="hills.png")
+        assert found.background == str(home.folder / 'hills.png') and not found.wrong and not found.usual
+
+    @pytest.mark.parametrize('name', ["gone.png", "../hills.png", "/etc/hostname", "notes.txt", ".", ""])
+    def test_what_isnt_a_picture_there_is_named(self, home, name):
+        (home.folder / 'notes.txt').write_text("no picture")
+        found = home(background=name)
+        assert not found.background and len(found.wrong) == 1
+
+    def test_a_bright_one_is_darkened_until_text_can_be_read(self, home):
+        from ui.board.backdrop import artwork
+        for color in ("#ffffff", "#c8d8f0", "#808080"):
+            picture(home.folder / 'bright.png', color)
+            shown = artwork(home(background="bright.png"), QSize(1280, 720))
+            assert shown.size() == QSize(1280, 720)
+            assert look.contrast(shown.pixelColor(300, 300).name(), "#edf3f6") >= 6.5
+
+    def test_a_dark_one_is_left_alone(self, home):
+        from ui.board.backdrop import artwork
+        picture(home.folder / 'dark.png', "#101820")
+        assert artwork(home(background="dark.png"), QSize(1280, 720)).pixelColor(300, 300).name() == "#101820"
+
+    def test_it_can_be_darker(self, home):
+        from ui.board.backdrop import artwork
+        picture(home.folder / 'dark.png', "#101820")
+        assert artwork(home(background="dark.png", dim=0.9), QSize(1280, 720)).pixelColor(300, 300).lightness() < 16
+
+    def test_one_that_cant_be_read_gives_the_usual_picture(self, home):
+        from ui.board.backdrop import artwork
+        (home.folder / 'cut.jpg').write_bytes(b"\xff\xd8\xff\xe0 and no more")
+        usual = artwork(look.Look(), QSize(1280, 720))
+        assert artwork(home(background="cut.jpg"), QSize(1280, 720)) == usual
+
+    def test_our_own_picture_takes_the_accent(self, home):
+        from ui.board.backdrop import artwork
+        shown = artwork(home(colors={'accent': "#ff3b3b"}), QSize(1280, 720)).scaled(1, 1)
+        assert shown.pixelColor(0, 0).red() > shown.pixelColor(0, 0).green()
+
+
+class TestEverywhere:
+    """The screen, the phone and the command line."""
+
+    def run(self, home, code):
+        """Something on a fresh start, as the colours are read then."""
+        env = {**os.environ, 'NUCDASH_HOME': str(home.folder), 'PYTHONPATH': os.path.join(ROOT, 'src'), 'QT_QPA_PLATFORM': 'offscreen'}
+        return subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, timeout=60, check=True).stdout.split()
+
+    def test_every_part_of_the_screen_gets_the_colours(self, home):
+        home(colors={'accent': "#ffb000", 'text': "#fff4e0"})
+        code = ("import theme, styles\nfrom ui.board import draw\nsheet = styles.board_theme()\n"
+                "print(theme.MINT, draw.TONES['live'], theme.SECONDARY.replace(' ', ''), '#3bff9e' in sheet, '59, 255, 158' in sheet, '#ffb000' in sheet)")
+        assert self.run(home, code) == ["#ffb000", "#ffb000", "rgba(255,244,224,0.78)", "False", "False", "True"]
+
+    def test_no_colour_of_ours_stands_outside_the_list(self):
+        """One that is written out somewhere else wouldn't change along."""
+        known = {c for colors in look.FAMILY.values() for c in colors}
+        marks = known | {", ".join(str(v) for v in look.rgb(c)) for c in known}
+        allowed = {'look.py', 'backdrop.py', 'calendars.py', 'radio.py'}       # Calendars keep their colours, stations those of their logos
+        for folder, _, files in os.walk(os.path.join(ROOT, 'src')):
+            for name in files:
+                if name.endswith('.py') and name not in allowed | {'theme.py'}:
+                    with open(os.path.join(folder, name)) as f:
+                        text = f.read()
+                    assert not [m for m in marks if m in text], name
+
+    def test_the_phone_knows_every_colour_in_its_page(self):
+        with open(os.path.join(ROOT, 'src', 'ui', 'templates', 'mobile.html')) as f:
+            page = f.read()
+        style = page[:page.index("</style>")]
+        known = {c for colors in look.FAMILY.values() for c in colors} | {"#000000", "#ffffff"}
+        assert set(re.findall(r"#[0-9a-f]{6}\b", style)) <= known
+        shades = {look.hexed(*map(int, found)) for found in re.findall(r"rgba\((\d+), (\d+), (\d+)", style)}
+        assert shades <= known
+
+    def test_the_phone_gets_them(self, home):
+        page = "<style>a { color: #3bff9e; fill: rgba(59, 255, 158, 0.4); b: url(/assets/img/black-signal.jpg) }</style> #3bff9e"
+        assert look.Look().page(page) == page
+        picture(home.folder / 'hills.png')
+        done = home(colors={'accent': "#ffb000"}, background="hills.png").page(page)
+        assert "color: #ffb000" in done and "rgba(255, 176, 0, 0.4)" in done and done.endswith("</style> #3bff9e")
+        assert "url(/api/background?" in done and "black-signal" not in done
+
+    def test_the_command_line(self, home):
+        def nucdash(*words):
+            env = {**os.environ, 'NUCDASH_HOME': str(home.folder)}
+            return subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'nucdash'), 'look', *words], env=env, capture_output=True, text=True, timeout=60)
+        assert "nucdash look new" in nucdash().stdout
+        assert nucdash('new').returncode == 0
+        made = json.loads((home.folder / 'look.json').read_text())
+        assert made['colors']['accent'] == "#3bff9e" and look.read(str(home.folder / 'look.json')).usual
+        again = nucdash('new')
+        assert again.returncode == 1 and "already" in again.stdout + again.stderr
+        home(colors={'accent': "orange"})
+        shown = nucdash()
+        assert shown.returncode == 1 and "accent" in shown.stdout
+        assert nucdash('now').returncode == 1
+
+    def test_the_signs_of_the_weather_too(self, home):
+        home(colors={'accent': "#ffb000"})
+        code = ("from PyQt6.QtWidgets import QApplication\napp = QApplication([])\nfrom PyQt6.QtGui import QColor\nfrom ui.board.kit import WeatherIcon\n"
+                "sign = WeatherIcon(120)\nsign.set_icon('rain')\nimage = sign.grab().toImage()\n"
+                "print({image.pixelColor(x, y).name() for x in range(120) for y in range(120)} & {'#3bff9e', '#ffb000'})")
+        assert self.run(home, code) == ["{'#ffb000'}"]
+
+    def test_the_dashboard_says_what_is_wrong(self, tmp_path, monkeypatch):
+        import main
+        from tests.app import make_app
+        monkeypatch.setattr(main, 'LOOK', look.Look(wrong=("accent has to be a colour like #3bff9e.", "And more.")))
+        said = []
+        monkeypatch.setattr(main.DashboardApp, 'tell', lambda _self, message, alarm=False: said.append(message))
+        make_app(tmp_path)
+        assert said == ["Look: accent has to be a colour like #3bff9e. More with “nucdash look”."]
+
+    def test_a_backup_brings_it_along_and_names_the_picture(self, tmp_path):
+        from backup import make, read
+        (tmp_path / 'home').mkdir()
+        picture(tmp_path / 'home' / 'hills.png')
+        (tmp_path / 'home' / 'config.json').write_text("{}")
+        (tmp_path / 'home' / 'look.json').write_text(json.dumps({'background': "hills.png", 'colors': {'accent': "#ffb000", 'evil': "x"}, 'more': 1}))
+        path, left_out = make(str(tmp_path / 'out'), "1.0", None, str(tmp_path / 'home'))
+        assert json.loads(read(path).contents['look.json']) == {'colors': {'accent': "#ffb000"}}
+        assert "the picture behind the pages" in left_out
+
+    def test_after_a_backup_with_other_colours_it_starts_over(self, monkeypatch):
+        import main
+        begun = []
+        monkeypatch.setattr(main, 'options', lambda: None)
+        monkeypatch.setattr(main, 'start_logging', lambda: None)
+        monkeypatch.setattr(main, 'bring_back', lambda: True)
+        monkeypatch.setattr(main.look, 'read', lambda: look.Look({'accent': "#ffb000"}))
+        monkeypatch.setattr(main.sys, 'excepthook', sys.excepthook)
+        monkeypatch.setattr(main.threading, 'excepthook', main.threading.excepthook)
+        monkeypatch.setattr(main, 'start_over', lambda: begun.append(1) or (_ for _ in ()).throw(SystemExit))
+        with pytest.raises(SystemExit):
+            main.main()
+        assert begun == [1]
+
+
+class TestFading:
+    """From one story's photo to the next."""
+
+    def test_each_photo_is_made_ready_once(self, qtbot, monkeypatch):
+        from PyQt6.QtGui import QPixmap
+
+        from ui.board import backdrop
+        made, real = [], backdrop.QLinearGradient
+        monkeypatch.setattr(backdrop, 'QLinearGradient', lambda *args: made.append(1) or real(*args))
+        behind = backdrop.Backdrop()
+        qtbot.addWidget(behind)
+        behind.resize(1280, 720)
+        behind.show()
+        photos = []
+        for color in ("#aa0000", "#00aa00"):
+            photo = QPixmap(1280, 800)
+            photo.fill(QColor(color))
+            photos.append(photo)
+            behind.set_photo(photo)
+            for part in (0.2, 0.5, 0.8, 1.0):
+                behind._set_mix(part)
+                behind.grab()
+        assert len(made) == 2
+        shown = behind.grab().toImage().pixelColor(600, 200)
+        assert shown.green() > 90 > shown.red()
+        behind.set_photo(None)
+        behind._set_mix(1.0)
+        assert behind.grab().toImage().pixelColor(600, 200).lightness() < 60
+
+    def test_only_what_was_shown_lately_stays_unpacked(self, qtbot, monkeypatch):
+        """Thirty photos that fill the screen took 130 MB."""
+        from unittest.mock import MagicMock
+
+        from PyQt6.QtCore import QBuffer, QByteArray
+
+        from ui.board.news import Pictures
+        image = QImage(1280, 800, QImage.Format.Format_RGB32)
+        image.fill(QColor("#aa0000"))
+        held = QBuffer()
+        held.open(QBuffer.OpenModeFlag.WriteOnly)
+        image.save(held, "JPEG")
+        pictures = Pictures(lambda: None)
+        for i in range(40):
+            pictures._done(f"https://news.example/{i}", MagicMock(readAll=lambda: QByteArray(held.data())))
+        assert len(pictures._have) == Pictures.LIMIT
+        assert sum(p.width() * p.height() * 4 for p in pictures._open.values()) <= Pictures.OPEN_BYTES
+        first = pictures.get("https://news.example/10")          # Unpacked again
+        assert first.width() == 1280 and pictures.get("https://news.example/10") is first
+        for i in range(11, 14):
+            pictures.get(f"https://news.example/{i}")
+        assert pictures.get("https://news.example/10") is first         # The story on screen and the next three fit

@@ -9,6 +9,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
+from theme import TEXT, rgba
 from ui.sorting import SortGrid
 
 from .kit import (
@@ -146,7 +147,7 @@ class HomePage(QWidget):
         root.addLayout(top, 1)
         line = QFrame()
         line.setFixedHeight(1)
-        line.setStyleSheet("background: rgba(237, 243, 246, 0.2);")
+        line.setStyleSheet(f"background: {rgba(TEXT, 0.2)};")
         root.addWidget(line)
         root.addSpacing(16)
         root.addLayout(self._build_status())

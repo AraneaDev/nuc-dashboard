@@ -11,6 +11,7 @@ import os
 import random
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -25,6 +26,14 @@ os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 FOLDER = Path(tempfile.mkdtemp(prefix="nucdash-"))
 os.environ['NUCDASH_HOME'], os.environ['NUCDASH_SOCKET'] = str(FOLDER), str(FOLDER / 'control.sock')
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT)]
+OUT = Path(os.environ.get('NUCDASH_PICTURES') or ROOT / 'docs' / 'images')
+LOOK = json.loads(os.environ.get('NUCDASH_LOOK') or '{}')        # A look.json to draw everything in
+if LOOK:
+    (FOLDER / 'look.json').write_text(json.dumps(LOOK))
+    shutil.copy(OUT / 'hills.jpg', FOLDER) if LOOK.get('background') else None
+LOOKS = ({'colors': {'accent': "#ffb454"}}, {'colors': {'accent': "#5cc8ff", 'second': "#ff8ad1"}},
+         {'background': "hills.jpg", 'colors': {'accent': "#ff9ecb", 'second': "#8fb8ff", 'glass': "#2a2038"}},
+         {'colors': {'accent': "#e6e6e6", 'second': "#8a8a8a", 'glass': "#202224", 'ground': "#0b0c0d"}})
 
 from PyQt6.QtCore import QObject, QPointF, Qt, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
@@ -139,7 +148,7 @@ class Studio:
 
     def __init__(self, only: list[str]):
         """only: the names of the pictures to make; empty for all."""
-        self.only, self.out = only, ROOT / 'docs' / 'images'
+        self.only, self.out = only, OUT
         self.out.mkdir(parents=True, exist_ok=True)
         import agents
         import away
@@ -276,6 +285,26 @@ class Studio:
     def _snap(self, name: str):
         QTest.qWait(900)
         self.window.grab().toImage().save(str(self.out / f"{name}.webp"), quality=90)
+
+    def looks(self):
+        """Home in other colours. Colours are read at the start, so each is drawn by another run of this script."""
+        if not self._wants('looks') or LOOK:
+            return
+        made = []
+        with tempfile.TemporaryDirectory() as folder:
+            dusk(4).save(f"{folder}/hills.jpg", quality=92)
+            for look in LOOKS:
+                subprocess.run([sys.executable, __file__, 'home'], env={**os.environ, 'NUCDASH_LOOK': json.dumps(look), 'NUCDASH_PICTURES': folder},
+                               check=True, stdout=subprocess.DEVNULL)
+                made.append(QImage(f"{folder}/home.webp").scaledToWidth(790, Qt.TransformationMode.SmoothTransformation))
+        w, h, gap = made[0].width(), made[0].height(), 20
+        whole = QImage(2 * w + gap, 2 * h + gap, QImage.Format.Format_ARGB32)
+        whole.fill(0)
+        p = QPainter(whole)
+        for i, image in enumerate(made):
+            p.drawImage(i % 2 * (w + gap), i // 2 * (h + gap), image)
+        p.end()
+        whole.save(str(self.out / 'looks.webp'), quality=90)
 
     def screen(self):
         """Every picture of the screen itself."""
@@ -586,6 +615,7 @@ def main():
     shutil.copy(ROOT / 'tests' / 'config.json', FOLDER / 'config.json')
     qt = QApplication([])
     studio = Studio(sys.argv[1:])
+    studio.looks()
     studio.screen()
     if any(studio._wants(name) for name in ('phone', 'phone-pages', 'tablet')):
         studio.phone()

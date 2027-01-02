@@ -14,12 +14,15 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPaint
 from PyQt6.QtWidgets import QAbstractButton, QFrame, QPushButton, QSizePolicy, QWidget
 
 from theme import (
+    ALERT,
+    ALERT_LOW,
     CUT,
     DIM,
     FAINT,
     FAULT,
     FAULT_TEXT,
     FONT,
+    INK,
     LIGHT,
     MINT,
     MUTED,
@@ -34,7 +37,6 @@ from theme import (
     px,
 )
 
-INK = "#06120e"      # Type and signs on mint
 # The names widgets and styles.py use for a colour
 TONES = {
     'live': MINT, 'ice': VIOLET_TEXT, 'warn': WARN, 'fault': FAULT, 'rise': MINT,
@@ -160,8 +162,8 @@ def paint_glass(p: QPainter, rect: QRectF, cut: float = CUT, alert: bool = False
         p.drawPath(cut_path(rect, cut))
     shape = cut_path(rect.adjusted(.75, .75, -.75, -.75), cut)
     glass = QLinearGradient(0, rect.top(), 0, rect.bottom())
-    glass.setColorAt(0, QColor("#2a1a18" if alert else SHEET))
-    glass.setColorAt(1, QColor("#0d1512" if alert else SHEET_LOW))
+    glass.setColorAt(0, QColor(ALERT if alert else SHEET))
+    glass.setColorAt(1, QColor(ALERT_LOW if alert else SHEET_LOW))
     p.fillPath(shape, glass)
     if web:
         p.save()

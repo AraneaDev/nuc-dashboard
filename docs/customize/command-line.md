@@ -21,6 +21,8 @@ scripts/nucdash page list
 
 `why facts cpu` tells what the dashboard knows about a busy processor. [Why something went wrong](../use/causes.md) has the rest.
 
+`scripts/nucdash look` shows your [background and colours](look.md), and also works when the dashboard is stopped.
+
 ## Change a setting
 
 `get` lists all settings with their limits. `reset` brings back the standard value.

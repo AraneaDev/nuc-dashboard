@@ -5,16 +5,16 @@ too. Devices appear when they turn on.
 """
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPixmap
+from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPixmap
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from logic.radio import LOGOS, SHORT, letters
 from speaker import HERE
-from theme import LIGHT, SHEET
+from theme import BG_DEEP, LIGHT, SHEET
 from ui.sorting import SortGrid
 
 from .controls import Artwork, SignButton, Tab, VolumeBar
-from .draw import EmptyState
+from .draw import EmptyState, alpha
 from .kit import SIDE, ElidedLabel, lbl
 from .news import Pictures
 from .shelves import Shelves
@@ -31,7 +31,7 @@ def glow(photo: QPixmap) -> QPixmap:
     soft = tiny.scaled(QSize(80, 45), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     soft = soft.scaled(QSize(1280, 720), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     p = QPainter(soft)
-    p.fillRect(soft.rect(), QColor(5, 13, 10, 168))
+    p.fillRect(soft.rect(), alpha(BG_DEEP, 0.66))
     p.end()
     return soft
 
