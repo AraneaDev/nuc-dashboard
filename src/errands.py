@@ -11,9 +11,10 @@ import os
 from collections import deque
 from collections.abc import Callable
 
-from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer
+from PyQt6.QtCore import QObject, QTimer
 
 import agents
+from workers import agent_process, tell_agent
 
 logger = logging.getLogger(__name__)
 
@@ -90,19 +91,9 @@ class Errands(QObject):
             logger.error(f"Could not ask an agent: {e}")
             QTimer.singleShot(0, lambda: then(""))
             return
-        process = self._process = QProcess(self)
-        environment = QProcessEnvironment()
-        for name, value in agents.environment().items():
-            environment.insert(name, value)
-        process.setProcessEnvironment(environment)
-        process.setWorkingDirectory(agents.WORK)
-        process.finished.connect(self._ended)
-        process.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and self._ended(-1))
+        self._process = agent_process(self, self._ended)
         self._patience.start()
-        process.start(command[0], command[1:])
-        if self._process is process:
-            process.write(given.encode())
-            process.closeWriteChannel()
+        tell_agent(self._process, command, given)
 
     def _ended(self, code: int, *_):
         process, self._process = self._process, None

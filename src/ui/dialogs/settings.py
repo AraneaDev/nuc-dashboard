@@ -458,12 +458,6 @@ class SettingsDialog(TouchDialog):
             self._show_stations([*[s for s in self._stations if s[0] != station['name']], (station['name'], station['url'])])
 
     # -- values --------------------------------------------------------------
-    def load_settings(self):
-        """Put what the config says on the tabs."""
-        self.complete()
-        self._load_numbers(self._alert_numbers())
-        self._load_others()
-
     def _load_numbers(self, numbers):
         for widget, section, key, usual in numbers:
             value = self.config.get_nested(section, key)

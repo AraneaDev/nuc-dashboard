@@ -55,7 +55,7 @@ src/
 ├── bridge.py            # RemoteBridge between the window and the phone app, and ApiServerThread, which loads that later
 ├── api_server.py        # PhoneApp: the phone app and its API (FastAPI on 8081)
 ├── phone_state.py       # build_state(): the snapshot a phone (and an agent) gets
-├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own
+├── workers.py           # AsyncActionWorker and DataLoaderWorker: one job on a thread of its own; and starting an agent's program
 ├── version.py           # VERSION; what changed is in CHANGELOG.md
 ├── upgrade.py           # Bringing settings along from before 1.0
 ├── checkup.py           # What this machine offers, for the first start and `nucdash checkup`
@@ -198,7 +198,7 @@ fits every place of every layout (`test_every_widget_in_every_place`); a tap ope
 
 - `board/draw.py` has the painted basics (`cut_path`, `plate`, `paint_glass`, `paint_web`, `Sheet`, `Button`, `Switch`,
   `EmptyState`, `text_font`, `draw_text`), `board/controls.py` the signs, `SignButton` and `Tile`; `board/kit.py` adds
-  `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. Use those rather than styling a `QFrame`.
+  `Figure`, rows, labels and `button()`, `board/charts.py` the charts and meters. System and Network share `board/measured.py`. Use those rather than styling a `QFrame`.
 - `board/wording.py` has everything that turns figures into words (`fmt_bytes`, `stale_note`, `weather_text`), without Qt.
   The phone uses the same ones, so both screens say the same.
 - Inter's figures stand in line, which makes its hyphen as wide as a digit. `lbl()` and `draw_text` set a narrow one while painting

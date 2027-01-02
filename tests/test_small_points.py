@@ -224,7 +224,7 @@ class TestHowLong:
 def test_who_logged_in_has_a_switch(app, qapp):
     from ui.dialogs import SettingsDialog
     sheet = SettingsDialog(app.config, app)
-    sheet.load_settings()
+    sheet.complete()
     switch = sheet.assistant_switches['logins']
     assert not switch.isChecked()           # Nobody chose yet, so it is off
     assert sheet.assistant_switches['remarks'].isChecked()

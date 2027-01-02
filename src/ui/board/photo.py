@@ -99,12 +99,6 @@ class PhotoFace(Drawing):
                     self.arrived.emit(path, image)
         threading.Thread(target=read, name="photo", daemon=True).start()
 
-    def show_message(self, text: str):
-        """Words instead of a photo."""
-        if text != self._message:
-            self._path, self._image, self._message = "", QImage(), text
-            self.redraw()
-
     def _take(self, path: str, image: QImage):
         if path == self._path:         # Not one that was asked for earlier
             self._image, self._message = image, "This photo can't be shown" if image.isNull() else ""

@@ -11,12 +11,13 @@ import logging
 import os
 from dataclasses import dataclass, field
 
-from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 import agents
 from approved import about as explain
 from context import prompt_about
 from pagebook import Refused
+from workers import agent_process, tell_agent
 
 logger = logging.getLogger(__name__)
 
@@ -248,21 +249,10 @@ class Chat(QObject):
             self._add('note', "That didn't start. The dashboard's log says why.")
             return
         self._failed, self._rest, self._fresh, self._stopped, self.doing = "", b"", False, False, ""
-        process = self._process = QProcess(self)
-        environment = QProcessEnvironment()
-        for name, value in agents.environment().items():
-            environment.insert(name, value)
-        process.setProcessEnvironment(environment)
-        process.setWorkingDirectory(agents.WORK)
-        process.readyReadStandardOutput.connect(self._read)
-        process.finished.connect(self._ended)
-        process.errorOccurred.connect(
-            lambda error: error == QProcess.ProcessError.FailedToStart and self._ended(-1))
+        self._process = agent_process(self, self._ended)
+        self._process.readyReadStandardOutput.connect(self._read)
         self._silence.start()
-        process.start(command[0], command[1:])
-        if self._process is process:      # It may have failed at once
-            process.write(given.encode(errors='replace'))
-            process.closeWriteChannel()
+        tell_agent(self._process, command, given)
         self._tell()
 
     def _read(self):

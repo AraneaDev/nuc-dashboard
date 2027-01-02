@@ -307,6 +307,11 @@ class TestAsking:
         while len(got) < 2 and time.time() < until:
             qapp.processEvents()
         assert got == ["HELLO", ""]
+        # Half a character, as in the name of a broken file, may not end it
+        assert errands.ask("half \udcff", got.append)
+        while len(got) < 3 and time.time() < until:
+            qapp.processEvents()
+        assert got.pop() == "HALF ?"
         # Whoever is chosen next may not be allowed to read what is in a question
         errands.ask("hello", got.append)
         errands.ask("secret", got.append)
