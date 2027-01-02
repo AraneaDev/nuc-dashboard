@@ -6,7 +6,7 @@ the house stands next to the time. The pages of a group share one name, such as 
 on one of them the bar shows those pages, with an arrow back to the others. Pull the bar down, or tap the time, for the shade.
 """
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QWidget
 
@@ -132,7 +132,11 @@ class NavRail(QWidget):
 
     def set_travel(self, here: int, there: int, part: float):
         """The underline on its way from one page to another; part is 0 to 1."""
-        self._change(_travel=(here, there, part) if 0 < part < 1 else None)
+        travel = (here, there, part) if 0 < part < 1 else None
+        if travel != self._travel:
+            self._travel = travel
+            laid_out = len(self._tab_rects) == len(self.items)
+            self.update(*([QRect(0, LINE_TOP, self.width() - CORNER, LINE_HIGH)] if laid_out else []))
 
     def set_progress(self, fraction: float):
         """How much of the page's time has passed, 0 to 1."""
@@ -230,12 +234,21 @@ class NavRail(QWidget):
         r = self._tab_rects[self.items.index(item)]
         return QRectF(r.left() + self._pad, LINE_TOP, r.width() - 2 * self._pad, LINE_HIGH)
 
+    def _line_now(self) -> QRectF | None:
+        """Under the page that shows, or between two while one turns."""
+        if self._travel:
+            here, there, part = self._line_of(self._travel[0]), self._line_of(self._travel[1]), self._travel[2]
+            if here and there:
+                return QRectF(here.left() + (there.left() - here.left()) * part, LINE_TOP,
+                              here.width() + (there.width() - here.width()) * part, LINE_HIGH)
+        return self._line_of(self._current)
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if event.rect().top() >= LINE_TOP and event.rect().height() <= LINE_HIGH and not self._travel:      # Only the time went on
+        if event.rect().top() >= LINE_TOP and event.rect().height() <= LINE_HIGH:      # Only the line moved, or the time went on
             p.setClipRect(0, 0, self.width() - CORNER, self.height())
-            self._paint_line(p, self._line_of(self._current))
+            self._paint_line(p, self._line_now())
             return
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(alpha(TEXT, 0.22))
@@ -255,14 +268,7 @@ class NavRail(QWidget):
             tone = self._group_tones[GROUP - item] if 0 <= GROUP - item < len(self._group_tones) else ""
             p.setPen(QColor(TONES[tone]) if tone in STATE_WORDS else QColor(TEXT) if item == here else alpha(LIGHT, 0.78))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, self._name(item))
-        line = self._line_of(self._current)
-        if self._travel:
-            here, there = self._line_of(self._travel[0]), self._line_of(self._travel[1])
-            if here and there:
-                t = self._travel[2]
-                line = QRectF(here.left() + (there.left() - here.left()) * t, LINE_TOP,
-                              here.width() + (there.width() - here.width()) * t, LINE_HIGH)
-        self._paint_line(p, line)
+        self._paint_line(p, self._line_now())
         p.restore()
         self._paint_corner(p)
 

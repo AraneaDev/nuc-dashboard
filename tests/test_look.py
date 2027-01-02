@@ -562,3 +562,51 @@ class TestLessWork:
         assert layers.open_slabs(host) == []
         slab.is_open = True
         assert layers.open_slabs(host) == [slab] and 'is_slab' not in asked
+
+    def test_a_turning_page_only_moves_the_line_in_the_bar(self, qtbot, monkeypatch):
+        """The names, the time and the state stay where they are for all of its twenty frames."""
+        from ui.board import nav
+        bar, drawn, painted = nav.NavRail(["Home", "Media", "News"]), [], []
+        qtbot.addWidget(bar)
+        bar.resize(1280, 64)
+        bar.set_order([0, 1, 2])
+        bar.show()
+        qtbot.waitExposed(bar)
+        qtbot.wait(50)
+        corner, line = nav.NavRail._paint_corner, nav.NavRail._paint_line
+        monkeypatch.setattr(nav.NavRail, '_paint_corner', lambda self, p: drawn.append(1) or corner(self, p))
+        monkeypatch.setattr(nav.NavRail, '_paint_line', lambda self, p, at: painted.append(at.left()) or line(self, p, at))
+        for part in (0.2, 0.5, 0.8):
+            bar.set_travel(0, 2, part)
+            qtbot.wait(20)
+        assert not drawn and len(painted) == 3 and painted == sorted(set(painted))
+        bar.set_travel(0, 2, 1.0)           # Over: the line is back under the page that shows
+        qtbot.wait(20)
+        assert not drawn and painted[-1] == bar._line_of(0).left()
+        bar.set_current(2)
+        qtbot.wait(20)
+        assert drawn
+
+    def test_a_busy_program_is_only_met_once(self, monkeypatch):
+        """Getting to know it again each time costs as much as its figures. Another one with the same number is another."""
+        import psutil
+
+        from logic.system import SystemMonitor
+        monitor, met, real = SystemMonitor(), [], psutil.Process
+        shares = {1: (50.0, 1.0)}
+        started = [b"100"]
+
+        def look():
+            monitor._used = {(1, started[0]): 5}
+            return shares
+        monkeypatch.setattr(monitor, '_shares', look)
+        monkeypatch.setattr(psutil, 'Process', lambda pid: met.append(pid) or real(pid))
+        assert monitor.get_detailed_processes()[0]['pid'] == 1
+        monitor.get_detailed_processes()
+        assert met == [1]
+        started[0] = b"200"
+        monitor.get_detailed_processes()
+        assert met == [1, 1]
+        shares.clear()
+        monitor.get_detailed_processes()
+        assert not monitor._met         # Nothing is kept of what ended

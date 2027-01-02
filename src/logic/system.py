@@ -49,6 +49,7 @@ class SystemMonitor:
         self._cores: list[str] | None = None        # The files with the temperature of each core, once found
         self._used: dict[tuple[int, bytes], int] = {}       # What each program had used of the processor at the last look
         self._looked = 0.0
+        self._met: dict[tuple[int, bytes], psutil.Process] = {}     # The busy ones: getting to know one again costs as much as its figures
 
     def get_cpu_temp(self) -> list[float]:
         """Degrees of each core; of the whole processor when it doesn't say."""
@@ -142,15 +143,18 @@ class SystemMonitor:
         except OSError as e:
             logger.error(f"Error getting processes: {e}")
             return []
-        found = []
+        found, met, started = [], {}, dict(self._used)
         # Everything about every program would cost ten times as much as all other figures together
         for pid, (cpu, memory) in sorted(shares.items(), key=lambda s: sum(s[1]), reverse=True):
             if len(found) == count:
                 break
             try:
-                found.append(self._process({**psutil.Process(pid).as_dict(FIELDS), 'cpu_percent': cpu, 'memory_percent': memory}))
+                key = pid, started.get(pid, b"")        # A number is used again once its program ended
+                program = met[key] = self._met.get(key) or psutil.Process(pid)
+                found.append(self._process({**program.as_dict(FIELDS), 'cpu_percent': cpu, 'memory_percent': memory}))
             except psutil.Error:        # It ended meanwhile
                 continue
+        self._met = met
         return found
 
     def _shares(self) -> dict[int, tuple[float, float]]:
