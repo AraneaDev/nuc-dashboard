@@ -20,7 +20,7 @@ from ui.board.view import ViewPage, place_of
 from ui.dialogs import CommandDialog, OwnPageDialog
 from views import PRIVATE, SMALLEST, check, kept, output, read, rules, sketch, values
 
-from .app import make_app, snapshot
+from .app import make_app, snapshot, turned
 
 NAS = {"name": "NAS", "blocks": [
     {"type": "figure", "title": "Disk", "read": "disk /", "warn": 85},
@@ -468,14 +468,14 @@ class TestCommands:
         page = {"name": "NAS", "blocks": [{"type": "button", "title": "Show photos", "do": ["container", "restart", "redis"]},
                                           {"type": "button", "title": "News", "do": ["page", "open", "news"]}]}
         app.commands.run(["view", "make", json.dumps(page)])
-        QTest.qWait(500)
+        turned(app)
         for answer[0], after in ((False, []), (True, ['redis']), (None, ['redis', 'redis'])):
             app.stack.currentWidget().parts[0].click()
             QTest.qWait(50)
             assert done == after and asked[-1] == "Restart the container redis?"
         app.commands.run(["view", "change", "nas", json.dumps(page)])
         app.stack.currentWidget().parts[1].click()
-        QTest.qWait(600)
+        turned(app)
         assert len(asked) == 3 and app.book.ids[app.stack.currentIndex()] == 'news'
 
     def test_what_a_button_says_back(self, app, monkeypatch):

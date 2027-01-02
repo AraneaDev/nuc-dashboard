@@ -24,7 +24,7 @@ from context import fenced
 from finder import SAME_S
 from options import OPTIONS, option, switch, value_of, value_text
 from outputs import MOST_COMMANDS
-from pagebook import LAYOUTS, SERVER, WIDGETS, Refused, parse_time, time_text, whole
+from pagebook import LAYOUTS, SERVER, SHEETS, WIDGETS, Refused, parse_time, sheet_of, time_text, whole
 from readings import offered
 from reminders import USE, read_when, when_words
 from ui.board.wording import breakable
@@ -75,7 +75,7 @@ class Commands:
             ('read', "checkup", "What this machine offers the dashboard, and how to add what is missing", self._checkup),
             ('read', f"show <{'|'.join(SECTIONS)}>", "What the dashboard knows about something", self._show),
             ('read', "page list", "The pages: order, time, main page, hidden ones", self._page_list),
-            ('change', "page open <page>", "Put a page on the screen", self._page_open),
+            ('change', "page open <page>", "Put a page on the screen, or the controls", self._page_open),
             ('change', "page time <page> <30s|5m|1h|usual|never>", "How long a page stays; never: only when opened", self._page_time),
             ('change', "page move <page> <place|before page|after page>", "Another place in the order; a group can stand for its pages", self._page_move),
             ('change', "page group <page> <group|none>", "Keep a page in a group, or in the bar itself", self._page_group),
@@ -374,6 +374,12 @@ class Commands:
         return "\n".join(line.rstrip() for line in text), {'pages': rows, 'between': book.between}
 
     def _page_open(self, page):
+        if sheet := sheet_of(page):
+            if self._app.lock_screen.is_open:
+                raise Refused("The dashboard is locked. Unlock it on its screen.")
+            self._app.light()
+            QTimer.singleShot(0, lambda: self._app.show_page(sheet))       # It returns only when the sheet closes
+            return f"{SHEETS[sheet]} is on the screen", None
         page = self._book.ask(page)
         self._app.show_page(page)
         return f"{self._book.name(page)} is on the screen", None
@@ -708,7 +714,8 @@ class Commands:
             if len(rest) < least or most is not None and len(rest) > most:
                 raise Refused(f"Use it like this: {command.usage}")
             if name == 'page open':
-                self._book.ask(rest[0])
+                if not sheet_of(rest[0]):
+                    self._book.ask(rest[0])
             elif name == 'timer' and rest[0].lower() not in ('add', 'pause', 'resume', 'stop'):
                 self._timer_seconds(rest[0])
             elif name == 'remote' and rest[1] not in REMOTE_ACTIONS:

@@ -33,7 +33,7 @@ MOST = 8                    # Containers on the sheet
 PAGES = {
     'calendar': "Your appointments", 'news': "World, tech and AI", 'remote': "Music, radio and the TV", 'markets': "Coins and the euro",
     'ai': "What is left of your AI agents", 'system': "Processor, memory, disks", 'containers': "What Docker runs",
-    'network': "Traffic and addresses", 'logs': "What the system writes down", 'controls': "Updates, restarts and power",
+    'network': "Traffic and addresses", 'logs': "What the system writes down",
 }
 
 

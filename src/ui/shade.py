@@ -67,7 +67,7 @@ class Shade(Slab):
     reminders_wanted = pyqtSignal()
     arrange_wanted = pyqtSignal()
     settings_wanted = pyqtSignal()
-    power_wanted = pyqtSignal()
+    controls_wanted = pyqtSignal()
     why_wanted = pyqtSignal(object)  # A Notice: why was that?
     mute_wanted = pyqtSignal()       # The voice silent, or not any more
 
@@ -145,10 +145,10 @@ class Shade(Slab):
         head.addStretch()
         self.clear = button("Clear")
         self.clear.clicked.connect(self._notices.clear)
-        self.power = button("Power", "fault")
-        self.power.clicked.connect(lambda: self._leave(self.power_wanted))
+        self.controls = button("Controls")
+        self.controls.clicked.connect(lambda: self._leave(self.controls_wanted))
         head.addWidget(self.clear)
-        head.addWidget(self.power)
+        head.addWidget(self.controls)
         col.addLayout(head)
         self.scroll = TouchScroll()
         body = QWidget()

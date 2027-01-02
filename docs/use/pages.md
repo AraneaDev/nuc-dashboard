@@ -18,12 +18,6 @@ The chart goes back 10 minutes, 24 hours or 7 days. Tap a figure for the details
 
 ![Busiest processes: eight programs with their processor and memory, and what the chosen one is doing](../images/processes.webp)
 
-## Controls
-
-![Controls: how many updates wait, and six tiles for updates, restarts, settings and power](../images/controls.webp)
-
-Install updates, restart Docker, the dashboard or the whole machine, or shut it down. Each asks first, and rebooting and shutting down also ask for your PIN if you set one.
-
 ## Containers
 
 ![Containers: twelve names in two columns, the stopped one first](../images/containers.webp)
@@ -80,4 +74,4 @@ What is left of your limits at Claude, Codex and Antigravity. The dashboard asks
 
 ## Media
 
-The tenth page controls your TVs and speakers. It has a page of its own: [Music, TV and radio](media.md).
+The last page controls your TVs and speakers. It has a page of its own: [Music, TV and radio](media.md).

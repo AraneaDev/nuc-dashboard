@@ -155,7 +155,10 @@ class TestPanel:
         ask = next(e for e in panel._entries.values() if e.buttons)
         assert all(b.height() >= 64 for b in ask.buttons.values())
         ask.buttons["Yes, do it"].click()
-        QTest.qWait(150)
+        for _ in range(100):
+            QTest.qWait(50)
+            if not any(e.buttons for e in panel._entries.values()):
+                break
         assert app.asked == ['redis'] and not any(e.buttons for e in panel._entries.values())
         assert app.rect().contains(panel.panel.geometry().adjusted(14, 14, -14, -14))
         app.rotation.turn()

@@ -41,20 +41,17 @@ from ui import (
     ProcessDetailDialog,
     SettingsDialog,
     StorageDetailDialog,
-    SystemControlDialog,
     SystemDetailDialog,
     WeatherDetailDialog,
 )
 from ui.alerts import AlertOverlay, Notices, is_urgent
 from ui.board import (
-    CONTROLS,
     LOGS,
     NEWS,
     PAGES,
     REMOTE,
     CalendarPage,
     ContainersPage,
-    ControlsPage,
     HomePage,
     LogsPage,
     MarketsPage,
@@ -64,7 +61,7 @@ from ui.board import (
 )
 from ui.board.kit import ICON_DIR, WEATHER_ICONS, LineChart, stale_note, weather_icon
 from ui.board.night import NightScreen
-from ui.dialogs import RemarkDialog
+from ui.dialogs import ControlsDialog, RemarkDialog
 from ui.dialogs.agents import AgentsDialog
 from ui.dialogs.arrange import ArrangeDialog, PageDialog
 from ui.dialogs.backup import BackupDialog, RestoreDialog
@@ -162,7 +159,7 @@ def grouped_pages(main='home'):
 
 def one_full_group():
     book = own_pages(MOST_OWN)
-    for page in [p for p in book.ids if p not in ('home', *book.groups[0].pages)][-(MOST_IN_GROUP - 6):]:
+    for page in [p for p in book.ids if p not in ('home', *book.groups[0].pages)][-(MOST_IN_GROUP - 5):]:
         book.set_group(page, 'server')
     assert len(book.groups[0].pages) == MOST_IN_GROUP
     return book
@@ -185,7 +182,7 @@ def six_calendars():
     return book
 
 
-ALL_PAGES = [HomePage, SystemPage, ContainersPage, NetworkPage, MarketsPage, NewsPage, LogsPage, CalendarPage, ControlsPage]
+ALL_PAGES = [HomePage, SystemPage, ContainersPage, NetworkPage, MarketsPage, NewsPage, LogsPage, CalendarPage]
 
 
 def snapshot(**extra) -> dict:
@@ -301,15 +298,6 @@ class TestPageStates:
         page.update_data(snapshot(news=[{'title': '<b>x</b>', 'link': 'l', 'published': 1}] * 2))
         page.grab()
 
-    def test_controls_show_updates_and_a_needed_reboot(self, qapp):
-        page = ControlsPage()
-        page.update_data(snapshot(updates={'count': 14, 'reboot': True}))
-        assert page.state.text() == "14 updates waiting, reboot needed"
-        page.update_data(snapshot(updates={'count': 0, 'reboot': False}))
-        assert page.state.text() == "Up to date"
-        page.update_data(snapshot(updates={}))
-        assert page.state.text() == "Controls"
-
 
 class TestChartRanges:
     @pytest.mark.parametrize("page_cls", [SystemPage, NetworkPage])
@@ -419,8 +407,8 @@ class TestMainWindow:
         for current in range(len(PAGES)):
             window.stack.currentIndex.return_value = current
             window.rotation.turn()
-        assert not {LOGS, REMOTE, CONTROLS} & set(seen)
-        assert seen == [5, 5, 9, 9, 9, 6, 2, 9, 9, 0, 9]
+        assert not {LOGS, REMOTE} & set(seen)
+        assert seen == [5, 5, 9, 9, 9, 6, 2, 9, 9, 0]
 
     def test_rotation_follows_your_order_and_can_be_paused(self, window):
         window.book.set_order(['logs', 'news'])
@@ -476,7 +464,7 @@ class TestDialogs:
         lambda: LogDialog("Entry", ""),
         lambda: ContainerDialog({'name': 'web', 'status': 'running', 'mem_usage': 1e6}),
         lambda: ContainerDialog({'name': 'db', 'status': 'exited'}),
-        lambda: SystemControlDialog(MagicMock()),
+        lambda: ControlsDialog({'count': 14, 'reboot': True}),
         lambda: SystemDetailDialog({}),
         lambda: StorageDetailDialog([{'mountpoint': '/', 'percent': 91, 'total': 100 * GB, 'free': 9 * GB}]),
         lambda: ProcessDetailDialog([{'name': 'a' * 90, 'cpu_percent': None, 'pid': 1, 'cmdline_str': '<b>x</b>'}]),
@@ -510,7 +498,7 @@ class TestDialogs:
         lambda: looked_into(Found("x", 0, False, 0, "The folder Backups grew " * 12, True, ('container', 'start', "w" * 30), "Restart " + "w" * 20)),
         lambda: ConfirmDialog("Reboot the server?", "Everything on this machine goes offline for a few minutes.", "Reboot now"),
         lambda: ContainerDialog({'name': 'web', 'image': 'x' * 200, 'status': 'running', 'mem_usage': 1e6}),
-        lambda: SystemControlDialog(MagicMock()),
+        lambda: ControlsDialog({'count': 14, 'reboot': True}),
         lambda: SystemDetailDialog({'extended': {'cpu_per_core': [50] * 32, 'swap': {'total': 8 * GB, 'used': GB, 'percent': 12}}}),
         lambda: StorageDetailDialog([{'mountpoint': f'/{i}', 'percent': 9, 'total': GB, 'free': GB} for i in range(4)]),
         lambda: ProcessDetailDialog([{'name': f'p{i}' * 30, 'cpu_percent': i, 'pid': i, 'cmdline_str': 'x ' * 900} for i in range(30)]),
@@ -607,18 +595,6 @@ class TestDialogs:
         dialog = LogDialog("Logs for web", "ok\nERROR bad\nfine")
         dialog._problems.setChecked(True)
         assert dialog._log_label.text() == "ERROR bad"
-
-    def test_power_buttons_ask_first(self, qapp):
-        control = MagicMock()
-        dialog = SystemControlDialog(control)
-        with patch('ui.dialogs.system.ask', return_value=False):
-            dialog.reboot()
-            dialog.shutdown()
-            dialog.restart_net()
-        assert not control.method_calls
-        with patch('ui.dialogs.system.ask', return_value=True):
-            dialog.reboot()
-        control.reboot.assert_called_once()
 
     def test_night_settings_are_saved(self, qapp, tmp_path):
         ConfigManager.reset_instance()

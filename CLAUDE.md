@@ -135,7 +135,7 @@ src/
     ├── pointer.py       # The pointer of a phone used as trackpad
     ├── boot.py          # Start screen
     ├── alerts.py        # AlertOverlay (toasts, in turn) and Notices (past ones)
-    ├── board/           # The eleven pages and their parts (see below)
+    ├── board/           # The ten pages and their parts (see below)
     ├── dialogs/         # Modal dialogs; shared parts in parts.py, ConfirmDialog in confirm.py
     └── templates/       # Phone app: mobile.html, sw.js, manifest.json
 install.sh               # Installs, updates and removes the service; piped from the internet it fetches the program first
@@ -151,7 +151,7 @@ scripts/
 └── make-certs.sh        # Local CA and certificate for the phone app
 ```
 
-### UI Carousel (11 pages, big and calm)
+### UI Carousel (10 pages, big and calm)
 The owner asked for one large main item per page, big type, few or no boxes and details on tap. Type sits
 straight on the "Black Signal" wallpaper of their desktop theme
 ([AraneaDev/aranea-desktop](https://github.com/AraneaDev/aranea-desktop)), whose colours are in `theme.py`:
@@ -174,7 +174,9 @@ top edge lit from mint to violet, a web in the corner, and a name like `SYSTEM /
 | 7 Logs | `logs.py` | Journal with severity filter, lines alike as one row (`wording.group_logs`). Only when opened |
 | 8 AI | `own.py` | What is left of the AI agents' limits, the server and a clock: a page of widgets that can't be changed |
 | 9 Calendar | `calendar.py` | Today large with a bar of its hours, beside it the coming days on which something begins (empty ones are left out); a button shows a month (up to six ahead) with only dots and lines, and the chosen day written out beside it. The owner found titles in the squares too crowded. A tap on a day opens it. Without a calendar, how to add one |
-| 10 Controls | `machine.py` | Whether updates wait, and six tiles: updates, restarts, Settings, power. All but Settings ask first. Only when opened |
+
+Controls was a page until 1.6 and is a sheet now (`dialogs/controls.py`, behind the shade): whether updates wait, and seven tiles that each ask first. `pagebook.SHEETS` keeps its name for
+`page open controls`, messages and spoken words, so no page or group can be called that. `DashboardApp.show_controls` does what got a yes, after the PIN for power.
 
 People can add up to eight pages of their own (`own.py`), each a layout with a widget (`widgets.py`) in every place; the
 widgets and layouts are listed in `pagebook.py`. In the pager they come after the built-in ones, whose numbers never
@@ -266,7 +268,7 @@ long press. On News only the words open a story, so the photo is free to swipe o
 
 The phone turns through them in the same order (`shown` in its state).
 
-Pages can stand in groups (`PageBook.groups`, at most four, with `MOST_IN_GROUP` pages each; the bar holds `MOST_IN_BAR` names), which share one name in the bar. Server is the first, with System, Controls, Containers, Network, Logs
+Pages can stand in groups (`PageBook.groups`, at most four, with `MOST_IN_GROUP` pages each; the bar holds `MOST_IN_BAR` names), which share one name in the bar. Server is the first, with System, Containers, Network, Logs
 and AI; it is read from the older `ui.server` until someone changes a group, and then everything goes into `ui.groups`. A page is in one group at most, Home in none, and no page and group share a name.
 On a page of a group `NavRail.items` is an arrow back and the names of that group; elsewhere group number k stands there as `GROUP - k`. `PageBook.order` keeps each group together, so a swipe comes past it
 in one go, and trouble on one of its pages colours the name. The phone turns through the same order without groups. On screen they are arranged in `dialogs/arrange.py` and `dialogs/groups.py`.
@@ -364,8 +366,8 @@ The PIN is optional and lives as a salted hash in `~/.nuc-dashboard/pin.json`. R
 through `ask_pin()`. The phone app has its own pairing and doesn't ask for it.
 
 ### Page turning
-Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media, Logs and
-Controls only show when opened unless someone gives them one. A group gets one turn, for its first page with a time; the usual time of its others is 0
+Pages turn by themselves (`Rotation.turn`, `PageBook.following`), each with its own time; Media and
+Logs only show when opened unless someone gives them one. A group gets one turn, for its first page with a time; the usual time of its others is 0
 (`PageBook.usual_seconds`), and the bar doesn't go into a group by itself (`NavRail.set_current(by_itself)`). The dashboard starts with the main page and returns to it when a
 hold ends, and with `between` on also between all other pages. Any touch, or a page chosen
 on the phone, holds the page for `hold_minutes`; a story someone taps is held as long. The shade can pause it for good. The kiosk never opens
@@ -570,6 +572,7 @@ Import modules as the program does (`from logic.system import …`, never `src.l
 - `test_docs.py`: Everything public has a docstring
 - `test_glitches.py`: Things that once went wrong on the pages and sheets
 - `test_polish.py`: Times in words, things in line with each other, empty sheets
+- `test_controls.py`: The Controls sheet, everything that opens it, and settings from when it was a page
 - `test_touch.py`: A finger on the whole window, made by `tests/app.py` with stand-ins: swipes, sheets, shade, keyboard, order, lock
 - `test_commands.py`: Page order and turning, settings and their limits, commands, the command line
 - `test_two_fingers.py`: Touches made through Qt itself, and what the assistant hears about a page

@@ -68,7 +68,8 @@ class Group:
 BUILT_IN = (Page('home', "Home"), Page('remote', "Media", 0), Page('system', "System"), Page('containers', "Containers"),
             Page('network', "Network"), Page('markets', "Markets"), Page('news', "News"), Page('logs', "Logs", 0),
             Page('ai', "AI", None, 'large-two', ('usage', 'status', 'clock')),
-            Page('calendar', "Calendar"), Page('controls', "Controls", 0))
+            Page('calendar', "Calendar"))
+SHEETS = {'controls': "Controls"}   # Opens like a page, but lies over the one that shows: it has no place in the order
 LAYOUTS = {
     'one': Layout("One large", ((0, 0, 6, 2),)),
     'large-two': Layout("Large and two small", ((0, 0, 4, 2), (4, 0, 2, 1), (4, 1, 2, 1))),
@@ -92,8 +93,7 @@ MOST_IN_BAR, MOST_IN_GROUP = 15, 14      # As many as the Arrange sheet shows wi
 SERVER = 'server'                  # The group there is until someone changes that; also the setting from when there was only one
 MOST_GROUPS = 4
 NO_GROUP_NAMES = ('on', 'off', 'none')      # These mean something else in the commands
-USUAL_GROUP = ('system', 'controls', 'containers', 'network', 'logs', 'ai')
-AFTER = {'controls': 'system'}      # Where a page goes until someone moves it; others join at the end
+USUAL_GROUP = ('system', 'containers', 'network', 'logs', 'ai')
 HOME = 'home'                      # Always there, and always first
 USUAL_SECONDS, NEWS_MINUTES = 60, 10
 SHORTEST, LONGEST = 10, 4 * 3600
@@ -112,6 +112,12 @@ def parse_time(text: str) -> int | None:
     if not found or found[2] not in UNITS:
         raise Refused(f"“{text}” is not a time. Use something like 30s, 5m or 1h, or usual, or never.")
     return int(found[1]) * UNITS[found[2]]
+
+
+def sheet_of(text) -> str | None:
+    """The one of SHEETS with this id or name."""
+    text = str(text).strip().lower()
+    return next((key for key, name in SHEETS.items() if text in (key, name.lower())), None)
 
 
 def time_text(seconds: int) -> str:
@@ -197,12 +203,9 @@ class PageBook:
     # -- order ---------------------------------------------------------------------
     @property
     def order(self) -> list[str]:
-        """All pages. Home comes first; ones the config doesn't know yet join at the end, or stand where AFTER says. Those in a group stand together."""
+        """All pages. Home comes first; ones the config doesn't know yet join at the end. Those in a group stand together."""
         listed = self._listed('pages')
-        order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed and p not in AFTER] if p != HOME]
-        for page, before in AFTER.items():
-            if page not in listed:
-                order.insert(order.index(before) + 1, page)
+        order = [HOME] + [p for p in listed + [p for p in self.ids if p not in listed] if p != HOME]
         unit = {p: g.id for g in self._kept_groups() for p in g.pages}
         last = {(p in unit, unit.get(p, p)): i for i, p in enumerate(order)}       # Each group stands where the last of its pages does
         return sorted(order, key=lambda p: last[p in unit, unit.get(p, p)])
@@ -406,6 +409,8 @@ class PageBook:
             return name            # From before groups, a page and a group may both be called Server
         if group and name.lower() in NO_GROUP_NAMES:
             raise Refused(f"A group can't be called “{name}”. Choose another name.")
+        if sheet_of(name):
+            raise Refused(f"{SHEETS[sheet_of(name)]} is a sheet in the shade. Choose another name.")
         there = self.find_group(name)
         if there and (there.id != own or not group):
             raise self._taken(name, "group", there.name)
@@ -422,7 +427,7 @@ class PageBook:
 
     def _new_id(self, name: str) -> str:
         """An id that looks like the name and that nothing else has."""
-        return self._free_id(name, {*self.pages, *(g.id for g in self._kept_groups())})
+        return self._free_id(name, {*self.pages, *SHEETS, *(g.id for g in self._kept_groups())})
 
     @staticmethod
     def _free_id(name: str, taken: set) -> str:
